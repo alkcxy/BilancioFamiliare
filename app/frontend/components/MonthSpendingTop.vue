@@ -50,7 +50,7 @@ onMounted(async () => {
               <span>{{ e.typeName }}</span>
               <span>
                 <strong>{{ currency(e.total) }}</strong>
-                <small v-if="e.roof !== null" class="text-muted"> / tetto {{ currency(e.roof) }}</small>
+                <small v-if="e.roof !== null" class="text-muted"> (tetto {{ currency(e.roof) }}/mese)</small>
               </span>
             </li>
           </ul>
@@ -65,8 +65,8 @@ onMounted(async () => {
             >
               <span>{{ e.typeName }}</span>
               <span>
-                <strong>+{{ currency(e.overAmount) }}</strong>
-                <small class="text-muted"> (mese {{ currency(e.total) }}, media {{ currency(e.yearAvg) }} / tetto {{ currency(e.roof) }})</small>
+                <strong>+{{ currency(e.overAmount) }}/mese</strong>
+                <small class="text-muted d-block"> tetto {{ currency(e.roof) }} · mese {{ currency(e.total) }} · media annua {{ currency(e.yearAvg) }}</small>
               </span>
             </li>
           </ul>
@@ -83,7 +83,7 @@ onMounted(async () => {
               <span>{{ e.typeName }}</span>
               <span>
                 <strong>+{{ e.overPct!.toFixed(0) }}%</strong>
-                <small class="text-muted"> (mese {{ currency(e.total) }}, media {{ currency(e.yearAvg) }} / tetto {{ currency(e.roof) }})</small>
+                <small class="text-muted d-block"> tetto {{ currency(e.roof) }} · mese {{ currency(e.total) }} · media annua {{ currency(e.yearAvg) }}</small>
               </span>
             </li>
           </ul>
