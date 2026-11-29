@@ -9,7 +9,7 @@ function type(id: number, name: string, extra: Record<string, unknown> = {}) {
 }
 
 function monthOp(id: number, amount: number, t: ReturnType<typeof type>, month = 11) {
-  return op({ id, amount, type: t, year: 2026, month, day: 1, date: `2026-${String(month).padStart(2, '0')}-01` })
+  return op({ id, amount, type: t, type_id: t.id, year: 2026, month, day: 1, date: `2026-${String(month).padStart(2, '0')}-01` })
 }
 
 describe('monthSpendingTop', () => {
