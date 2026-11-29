@@ -633,4 +633,29 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       assert_equal 83.33, json['last_month']['income_ref']
     end
   end
+
+  test "spending_vs_income limits section averages category limits over the current year applying variations" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      u = users(:one)
+      t = types(:one)
+      12.times { |i| Operation.create!(sign: '+', amount: 1000, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 15) - i.months) }
+
+      limited = Type.create!(name: "Con tetto", spending_roof: 500)
+      limited.update_column(:spending_limit, { "1" => { year: 2026, month: 6, amount: 800 } })
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+
+      limits = json['limits']
+      assert_equal 2026, limits['year']
+      assert_equal 1000.0, limits['income_ref']
+      # mesi 1-5 a 500, mesi 6-12 a 800 -> (5*500 + 7*800) / 12 = 675
+      assert_equal 675.0, limits['total_limit']
+      assert_equal false, limits['over']
+      entry = limits['by_type'].find { |r| r['name'] == 'Con tetto' }
+      assert_equal 675.0, entry['amount']
+    end
+  end
 end

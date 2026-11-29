@@ -67,7 +67,39 @@ class Operation < ApplicationRecord
         over: current_year_spending.sum(:amount) > where(sign: '+', year: today.year).sum(:amount),
         by_type: spending_by_type(current_year_spending),
       },
+      limits: limits_vs_income(today, avg_monthly_income),
     }
+  end
+
+  def self.limits_vs_income(today, avg_monthly_income)
+    by_type = Type.all.filter_map do |t|
+      avg = monthly_limit_avg_for_year(t, today.year)
+      avg > 0 ? { type_id: t.id, name: t.name, amount: avg.to_f } : nil
+    end.sort_by { |row| -row[:amount] }
+    total = by_type.sum { |row| row[:amount] }.round(2)
+    {
+      year: today.year,
+      income_ref: avg_monthly_income.to_f,
+      total_limit: total,
+      over: total > avg_monthly_income,
+      by_type: by_type,
+    }
+  end
+
+  def self.monthly_limit_avg_for_year(type, year)
+    entries = (type.spending_limit || {}).values.filter_map do |e|
+      next unless e.is_a?(Hash)
+      y = e['year'] || e[:year]
+      m = e['month'] || e[:month]
+      a = e['amount'] || e[:amount]
+      { year: y.to_i, month: m.to_i, amount: a.to_f } if y && m && a
+    end
+    total = (1..12).sum do |m|
+      e = entries.select { |x| x[:year] < year || (x[:year] == year && x[:month] <= m) }
+                 .max_by { |x| [x[:year], x[:month]] }
+      (e ? e[:amount] : type.spending_roof).to_f
+    end
+    (total / 12).round(2)
   end
 
   def self.spending_by_type(relation)

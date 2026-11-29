@@ -57,6 +57,13 @@ export interface SpendingVsIncome {
     over: boolean
     by_type: SpendingSegment[]
   }
+  limits: {
+    year: number
+    income_ref: number
+    total_limit: number
+    over: boolean
+    by_type: SpendingSegment[]
+  }
 }
 
 export interface CablePayload {

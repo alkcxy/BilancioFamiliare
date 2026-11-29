@@ -62,6 +62,13 @@ function onYearsChanged(years: number[]) {
         :by-type="spendingVsIncome.current_year.by_type"
         :over="spendingVsIncome.current_year.over"
       />
+      <SpendingVsIncomeBar
+        :title="`Limiti di spesa ${spendingVsIncome.limits.year} vs stipendio medio (12 mesi)`"
+        :income-ref="spendingVsIncome.limits.income_ref"
+        :total-spending="spendingVsIncome.limits.total_limit"
+        :by-type="spendingVsIncome.limits.by_type"
+        :over="spendingVsIncome.limits.over"
+      />
     </template>
 
     <MonthSpendingTop />
