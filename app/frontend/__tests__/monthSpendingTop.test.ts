@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { monthSpendingTop, yearOpsForType, yearSpendingTop, yearAllCategories } from '../utils/monthSpendingTop'
+import { monthSpendingTop, yearOpsForType, yearSpendingTop } from '../utils/monthSpendingTop'
 import { op } from './fixtures/operation'
 
 const REF = '2026-11-27'
@@ -108,17 +108,6 @@ describe('monthSpendingTop', () => {
     const res = yearSpendingTop(yOps, REF)
     expect(res.topOverAmount[0].roof).toBe(100)
     expect(res.topOverAmount[0].overAmount).toBeCloseTo(600)
-  })
-
-  it('yearAllCategories returns every category sorted by year total desc, roofless included', () => {
-    const yOps = [
-      ...Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 100, type(1, 'Sport', { spending_roof: 50 }), (i % 12) + 1)),
-      ...Array.from({ length: 12 }, (_, i) => monthOp(50 + i, 10, type(2, 'Extra'), (i % 12) + 1)),
-    ]
-    const res = yearAllCategories(yOps, REF)
-    expect(res.map((e) => e.typeName)).toEqual(['Sport', 'Extra'])
-    expect(res[0].roof).toBe(50)
-    expect(res[1].roof).toBeNull()
   })
 
   it('yearOpsForType returns the category ops of the year, newest first', () => {

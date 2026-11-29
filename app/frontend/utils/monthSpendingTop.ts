@@ -99,10 +99,6 @@ export function yearSpendingTop(yearOps: Operation[], refDate: string, limit = 5
   return topLists(buildYearEntries(yearOps, refDate), limit)
 }
 
-export function yearAllCategories(yearOps: Operation[], refDate: string): MonthSpendingEntry[] {
-  return buildYearEntries(yearOps, refDate).sort((a, b) => b.total - a.total)
-}
-
 export function yearOpsForType(yearOps: Operation[], typeId: number): Operation[] {
   return yearOps
     .filter((o) => o.type_id === typeId)

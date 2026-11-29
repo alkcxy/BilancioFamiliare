@@ -4,9 +4,7 @@ import { operationService } from '../services/operationService'
 import {
   monthSpendingTop,
   yearSpendingTop,
-  yearAllCategories,
   yearOpsForType,
-  type MonthSpendingEntry,
   type SpendingTop,
 } from '../utils/monthSpendingTop'
 import type { Operation } from '../types'
@@ -22,7 +20,6 @@ const loading = ref(true)
 const failed = ref(false)
 const result = ref<SpendingTop | null>(null)
 const yearTop = ref<SpendingTop | null>(null)
-const yearAll = ref<MonthSpendingEntry[]>([])
 const yearOps = ref<Operation[]>([])
 const modalEntry = ref<{ typeId: number; typeName: string } | null>(null)
 
@@ -44,7 +41,6 @@ onMounted(async () => {
     yearOps.value = ops
     result.value = monthSpendingTop(ops.filter((o) => o.month === month), ops, refDate, 1000)
     yearTop.value = yearSpendingTop(ops, refDate)
-    yearAll.value = yearAllCategories(ops, refDate)
   } catch {
     failed.value = true
   } finally {
@@ -173,18 +169,13 @@ onMounted(async () => {
     </div>
   </div>
 
-  <div v-if="yearAll.length" class="card border-secondary mb-3">
+  <div v-if="yearTop" class="card border-secondary mb-3">
     <div class="card-header bg-secondary text-white">
-      <h3 class="card-title mb-0">Anno {{ year }} — tutte le categorie per spesa</h3>
+      <h3 class="card-title mb-0">Anno {{ year }} — top 5 categorie per spesa</h3>
     </div>
     <div class="card-body">
       <ul class="list-group">
-        <li
-          v-for="e in yearAll"
-          :key="e.typeId"
-          class="list-group-item"
-          :class="{ 'list-group-item-danger': e.overAmount !== null }"
-        >
+        <li v-for="e in yearTop.topAbsolute" :key="e.typeId" class="list-group-item">
           <div class="d-flex justify-content-between">
             <span>
               <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
@@ -193,7 +184,7 @@ onMounted(async () => {
             <strong>{{ currency(e.total) }}</strong>
           </div>
           <small class="text-muted d-block">
-            <template v-if="e.roof !== null"> tetto {{ currency(e.roof) }}/mese<span v-if="e.overAmount !== null"> · <strong class="text-danger">+{{ currency(e.overAmount) }} anno</strong></span></template>
+            <template v-if="e.roof !== null"> tetto {{ currency(e.roof) }}/mese</template>
             <template v-else>senza tetto</template>
           </small>
         </li>
