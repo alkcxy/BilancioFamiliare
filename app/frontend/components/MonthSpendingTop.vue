@@ -18,8 +18,9 @@ const monthLabel = computed(() => `${MONTHS[month - 1].name} ${year}`)
 
 onMounted(async () => {
   try {
-    const ops = await operationService.month(year, month)
-    result.value = monthSpendingTop(ops, refDate)
+    const yearOps = await operationService.year(year)
+    const monthOps = yearOps.filter((o) => o.month === month)
+    result.value = monthSpendingTop(monthOps, yearOps, refDate)
   } catch {
     failed.value = true
   } finally {
@@ -65,7 +66,7 @@ onMounted(async () => {
               <span>{{ e.typeName }}</span>
               <span>
                 <strong>+{{ currency(e.overAmount) }}</strong>
-                <small class="text-muted"> ({{ currency(e.total) }} / {{ currency(e.roof) }})</small>
+                <small class="text-muted"> (mese {{ currency(e.total) }}, media {{ currency(e.yearAvg) }} / tetto {{ currency(e.roof) }})</small>
               </span>
             </li>
           </ul>
@@ -82,7 +83,7 @@ onMounted(async () => {
               <span>{{ e.typeName }}</span>
               <span>
                 <strong>+{{ e.overPct!.toFixed(0) }}%</strong>
-                <small class="text-muted"> ({{ currency(e.total) }} / {{ currency(e.roof) }})</small>
+                <small class="text-muted"> (mese {{ currency(e.total) }}, media {{ currency(e.yearAvg) }} / tetto {{ currency(e.roof) }})</small>
               </span>
             </li>
           </ul>

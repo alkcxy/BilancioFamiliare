@@ -8,70 +8,84 @@ function type(id: number, name: string, extra: Record<string, unknown> = {}) {
   return { id, name, ...extra }
 }
 
+function monthOp(id: number, amount: number, t: ReturnType<typeof type>, month = 11) {
+  return op({ id, amount, type: t, year: 2026, month, day: 1, date: `2026-${String(month).padStart(2, '0')}-01` })
+}
+
 describe('monthSpendingTop', () => {
-  it('groups expenses by category name and ignores income', () => {
-    const ops = [
-      op({ id: 1, amount: 30, type: type(1, 'Alimentari') }),
-      op({ id: 2, amount: 20, type: type(1, 'Alimentari') }),
-      op({ id: 3, amount: 999, sign: '+', type: type(1, 'Alimentari') }),
-      op({ id: 4, amount: 10, type: type(2, 'Sport') }),
+  it('groups current-month expenses by category and ignores income', () => {
+    const mOps = [
+      monthOp(1, 30, type(1, 'Alimentari')),
+      monthOp(2, 20, type(1, 'Alimentari')),
+      monthOp(3, 999, type(1, 'Alimentari'), 11),
     ]
-    const res = monthSpendingTop(ops, REF)
-    expect(res.topAbsolute).toHaveLength(2)
+    const res = monthSpendingTop([mOps[0], mOps[1], { ...mOps[2], sign: '+' }], [], REF)
+    expect(res.topAbsolute).toHaveLength(1)
     expect(res.topAbsolute[0]).toMatchObject({ typeName: 'Alimentari', total: 50 })
-    expect(res.topAbsolute[1]).toMatchObject({ typeName: 'Sport', total: 10 })
   })
 
-  it('limits each list to 5 entries ordered by the right metric', () => {
-    const ops = Array.from({ length: 8 }, (_, i) =>
-      op({ id: i + 1, amount: (i + 1) * 100, type: type(i + 1, `Cat${i + 1}`) }),
-    )
-    const res = monthSpendingTop(ops, REF, 5)
+  it('limits the absolute list to 5 entries ordered by current-month total', () => {
+    const mOps = Array.from({ length: 8 }, (_, i) => monthOp(i + 1, (i + 1) * 100, type(i + 1, `Cat${i + 1}`)))
+    const res = monthSpendingTop(mOps, [], REF, 5)
     expect(res.topAbsolute.map((e) => e.typeName)).toEqual(['Cat8', 'Cat7', 'Cat6', 'Cat5', 'Cat4'])
   })
 
-  it('computes overage vs spending_roof and sorts over lists desc', () => {
-    const ops = [
-      op({ id: 1, amount: 150, type: type(1, 'Sport', { spending_roof: 100 }) }), // +50 EUR, +50%
-      op({ id: 2, amount: 400, type: type(2, 'Auto', { spending_roof: 300 }) }), // +100 EUR, +33%
-      op({ id: 3, amount: 90, type: type(3, 'Casa', { spending_roof: 100 }) }), // under roof
-      op({ id: 4, amount: 10, type: type(4, 'Extra') }), // no roof
+  it('computes overage on the yearly average (year total / 12) vs the roof', () => {
+    const roof = type(1, 'Sport', { spending_roof: 100 })
+    // November: 150; rest of year: 11 x 90 = 990 -> year total 1140 -> avg 95 -> under roof
+    const mOps = [monthOp(1, 150, roof)]
+    const yOps = [monthOp(1, 150, roof), ...Array.from({ length: 11 }, (_, i) => monthOp(10 + i, 90, roof, (i % 11) + 1))]
+    const res = monthSpendingTop(mOps, yOps, REF)
+    expect(res.topOverAmount).toHaveLength(0)
+
+    // now year total 2400 -> avg 200 -> over by 100 EUR, 100%
+    const yOps2 = Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 200, roof, (i % 12) + 1))
+    const res2 = monthSpendingTop(mOps, yOps2, REF)
+    const sport = res2.topOverAmount[0]
+    expect(sport.yearAvg).toBeCloseTo(200)
+    expect(sport.overAmount).toBeCloseTo(100)
+    expect(sport.overPct).toBeCloseTo(100)
+    expect(res2.topAbsolute[0].total).toBe(150) // absolute stays current-month
+  })
+
+  it('sorts overage lists desc and includes categories with no current-month spend', () => {
+    const a = type(1, 'Auto', { spending_roof: 100 })
+    const b = type(2, 'Casa', { spending_roof: 100 })
+    // Auto: year 1200 -> avg 100, not over; make it 1560 -> avg 130 -> +30
+    // Casa: year 2400 -> avg 200 -> +100, no November ops
+    const yOps = [
+      ...Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 130, a, (i % 12) + 1)),
+      ...Array.from({ length: 12 }, (_, i) => monthOp(100 + i, 200, b, (i % 12) + 1)),
     ]
-    const res = monthSpendingTop(ops, REF)
-    expect(res.topOverAmount.map((e) => e.typeName)).toEqual(['Auto', 'Sport'])
-    expect(res.topOverPct.map((e) => e.typeName)).toEqual(['Sport', 'Auto'])
-    const sport = res.topOverAmount.find((e) => e.typeName === 'Sport')!
-    expect(sport.roof).toBe(100)
-    expect(sport.overAmount).toBeCloseTo(50)
-    expect(sport.overPct).toBeCloseTo(50)
+    const mOps = [monthOp(200, 130, a, 11)]
+    const res = monthSpendingTop(mOps, yOps, REF)
+    expect(res.topOverAmount.map((e) => e.typeName)).toEqual(['Casa', 'Auto'])
+    expect(res.topOverPct.map((e) => e.typeName)).toEqual(['Casa', 'Auto'])
+    expect(res.topOverAmount[0].overAmount).toBeCloseTo(100)
+    expect(res.topOverAmount[1].overAmount).toBeCloseTo(30)
   })
 
   it('prefers the spending_limit entry over spending_roof for the current month', () => {
-    const ops = [
-      op({
-        id: 1,
-        amount: 120,
-        type: type(1, 'Sport', {
-          spending_roof: 500,
-          spending_limit: { '1': { year: 2026, month: 11, amount: 100 } },
-        }),
-      }),
-    ]
-    const res = monthSpendingTop(ops, REF)
-    const sport = res.topOverAmount[0]
-    expect(sport.roof).toBe(100)
-    expect(sport.overAmount).toBeCloseTo(20)
+    const t = type(1, 'Sport', {
+      spending_roof: 500,
+      spending_limit: { '1': { year: 2026, month: 11, amount: 100 } },
+    })
+    const yOps = Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 150, t, (i % 12) + 1)) // avg 150
+    const res = monthSpendingTop([monthOp(99, 150, t, 11)], yOps, REF)
+    expect(res.topOverAmount[0].roof).toBe(100)
+    expect(res.topOverAmount[0].overAmount).toBeCloseTo(50)
   })
 
-  it('excludes under-roof and roofless categories from the overage lists', () => {
-    const ops = [
-      op({ id: 1, amount: 80, type: type(1, 'Casa', { spending_roof: 100 }) }),
-      op({ id: 2, amount: 10, type: type(2, 'Extra') }),
+  it('excludes under-roof and roofless categories from overage lists', () => {
+    const withRoof = type(1, 'Casa', { spending_roof: 1000 })
+    const noRoof = type(2, 'Extra')
+    const yOps = [
+      ...Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 50, withRoof, (i % 12) + 1)), // avg 50 < 1000
+      ...Array.from({ length: 12 }, (_, i) => monthOp(50 + i, 10, noRoof, (i % 12) + 1)),
     ]
-    const res = monthSpendingTop(ops, REF)
+    const res = monthSpendingTop(yOps, yOps, REF)
     expect(res.topOverAmount).toHaveLength(0)
     expect(res.topOverPct).toHaveLength(0)
-    expect(res.topAbsolute).toHaveLength(2)
     expect(res.topAbsolute.find((e) => e.typeName === 'Extra')!.roof).toBeNull()
   })
 })

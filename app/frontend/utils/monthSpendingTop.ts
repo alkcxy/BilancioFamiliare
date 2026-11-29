@@ -5,6 +5,7 @@ export interface MonthSpendingEntry {
   typeId: number
   typeName: string
   total: number
+  yearAvg: number
   roof: number | null
   overAmount: number | null
   overPct: number | null
@@ -16,26 +17,44 @@ export interface MonthSpendingTop {
   topOverPct: MonthSpendingEntry[]
 }
 
-export function monthSpendingTop(operations: Operation[], refDate: string, limit = 5): MonthSpendingTop {
-  const groups = new Map<string, { typeId: number; typeName: string; type: Operation['type']; total: number }>()
-  for (const o of operations) {
+function sumExpensesByType(ops: Operation[]): Map<string, { typeId: number; type: Operation['type']; total: number }> {
+  const groups = new Map<string, { typeId: number; type: Operation['type']; total: number }>()
+  for (const o of ops) {
     if (o.sign !== '-') continue
     const key = o.type.name
-    const g = groups.get(key) ?? { typeId: o.type.id, typeName: o.type.name, type: o.type, total: 0 }
+    const g = groups.get(key) ?? { typeId: o.type.id, type: o.type, total: 0 }
     g.total += o.amount
     groups.set(key, g)
   }
+  return groups
+}
 
-  const entries: MonthSpendingEntry[] = [...groups.values()].map((g) => {
-    const roof = effectiveRoof(g.type, refDate)
-    const over = roof !== null && g.total > roof
+export function monthSpendingTop(
+  monthOps: Operation[],
+  yearOps: Operation[],
+  refDate: string,
+  limit = 5,
+): MonthSpendingTop {
+  const monthGroups = sumExpensesByType(monthOps)
+  const yearGroups = sumExpensesByType(yearOps)
+
+  const keys = new Set([...monthGroups.keys(), ...yearGroups.keys()])
+  const entries: MonthSpendingEntry[] = [...keys].map((key) => {
+    const m = monthGroups.get(key)
+    const y = yearGroups.get(key)
+    const type = m?.type ?? y!.type
+    const total = m?.total ?? 0
+    const yearAvg = (y?.total ?? 0) / 12
+    const roof = effectiveRoof(type, refDate)
+    const over = roof !== null && yearAvg > roof
     return {
-      typeId: g.typeId,
-      typeName: g.typeName,
-      total: g.total,
+      typeId: m?.typeId ?? y!.typeId,
+      typeName: key,
+      total,
+      yearAvg,
       roof,
-      overAmount: over ? g.total - roof : null,
-      overPct: over && roof > 0 ? ((g.total - roof) / roof) * 100 : null,
+      overAmount: over ? yearAvg - roof : null,
+      overPct: over && roof > 0 ? ((yearAvg - roof) / roof) * 100 : null,
     }
   })
 
