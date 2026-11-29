@@ -87,7 +87,9 @@ class Operation < ApplicationRecord
   end
 
   def self.monthly_limit_avg_for_year(type, year)
-    entries = (type.spending_limit || {}).values.filter_map do |e|
+    raw = type.spending_limit
+    raw_entries = raw.is_a?(Array) ? raw : (raw || {}).values
+    entries = raw_entries.filter_map do |e|
       next unless e.is_a?(Hash)
       y = e['year'] || e[:year]
       m = e['month'] || e[:month]

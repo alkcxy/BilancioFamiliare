@@ -11,10 +11,12 @@ const props = defineProps<{
   over: boolean
 }>()
 
-function colorFor(name: string): string {
-  let h = 0
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360
-  return `hsl(${h}, 65%, 50%)`
+// golden-angle hue per segment index: maximally separated colors
+const GOLDEN_ANGLE = 137.508
+
+function colorForIndex(i: number): string {
+  const h = (i * GOLDEN_ANGLE) % 360
+  return `hsl(${h.toFixed(1)}, 70%, 45%)`
 }
 
 const LUMP_THRESHOLD = 0.1
@@ -29,7 +31,7 @@ const segments = computed(() => {
   const lumped = small.length
     ? [...big, { type_id: -1, name: 'Altro', amount: small.reduce((s, t) => s + t.amount, 0) }]
     : big
-  return lumped.map((t) => ({ ...t, pct: (t.amount / scale.value) * 100, color: colorFor(t.name) }))
+  return lumped.map((t, i) => ({ ...t, pct: (t.amount / scale.value) * 100, color: colorForIndex(i) }))
 })
 
 const markerPct = computed(() => (scale.value > 0 ? (props.incomeRef / scale.value) * 100 : 100))

@@ -68,7 +68,7 @@ describe('SpendingVsIncomeBar', () => {
     expect(under.find('.spending-bar').classes()).not.toContain('over')
   })
 
-  it('gives each category a stable color', () => {
+  it('gives each category a stable and well-separated color', () => {
     const a = mount(SpendingVsIncomeBar, {
       props: { title: 'A', incomeRef: 1000, totalSpending: 900, byType: [byType[0]], over: false },
     })
@@ -77,5 +77,11 @@ describe('SpendingVsIncomeBar', () => {
     })
     expect(a.find('.spending-segment').attributes('style')).toContain('background-color')
     expect(a.find('.spending-segment').attributes('style')).toBe(b.find('.spending-segment').attributes('style'))
+
+    const two = mount(SpendingVsIncomeBar, {
+      props: { title: 'C', incomeRef: 1000, totalSpending: 1500, byType, over: true },
+    })
+    const colors = two.findAll('.spending-segment').map((s) => s.attributes('style'))
+    expect(colors[0]).not.toBe(colors[1])
   })
 })

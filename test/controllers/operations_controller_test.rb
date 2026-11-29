@@ -643,6 +643,8 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
       limited = Type.create!(name: "Con tetto", spending_roof: 500)
       limited.update_column(:spending_limit, { "1" => { year: 2026, month: 6, amount: 800 } })
+      array_limited = Type.create!(name: "Tetto array", spending_roof: 100)
+      array_limited.update_column(:spending_limit, [{ year: 2026, month: 3, amount: 300 }])
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_response :success
@@ -652,10 +654,13 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       assert_equal 2026, limits['year']
       assert_equal 1000.0, limits['income_ref']
       # mesi 1-5 a 500, mesi 6-12 a 800 -> (5*500 + 7*800) / 12 = 675
-      assert_equal 675.0, limits['total_limit']
+      # array legacy: mesi 1-2 a 100, mesi 3-12 a 300 -> (2*100 + 10*300) / 12 = 266.67
+      assert_equal 941.67, limits['total_limit']
       assert_equal false, limits['over']
       entry = limits['by_type'].find { |r| r['name'] == 'Con tetto' }
       assert_equal 675.0, entry['amount']
+      entry = limits['by_type'].find { |r| r['name'] == 'Tetto array' }
+      assert_equal 266.67, entry['amount']
     end
   end
 end
