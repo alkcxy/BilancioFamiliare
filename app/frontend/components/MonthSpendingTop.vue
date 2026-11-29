@@ -74,7 +74,7 @@ onMounted(async () => {
               <div class="d-flex justify-content-between">
                 <span>
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                  <router-link :to="`/types/${e.typeId}/edit`" class="btn btn-outline-secondary btn-sm ms-1 py-0" title="Modifica categoria">✏</router-link>
+                  
                 </span>
                 <strong>{{ currency(e.total) }}</strong>
               </div>
@@ -89,7 +89,7 @@ onMounted(async () => {
               <div class="d-flex justify-content-between">
                 <span>
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                  <router-link :to="`/types/${e.typeId}/edit`" class="btn btn-outline-secondary btn-sm ms-1 py-0" title="Modifica categoria">✏</router-link>
+                  
                 </span>
                 <strong>+{{ currency(e.overAmount) }}/mese</strong>
               </div>
@@ -105,7 +105,7 @@ onMounted(async () => {
               <div class="d-flex justify-content-between">
                 <span>
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                  <router-link :to="`/types/${e.typeId}/edit`" class="btn btn-outline-secondary btn-sm ms-1 py-0" title="Modifica categoria">✏</router-link>
+                  
                 </span>
                 <strong>+{{ e.overPct!.toFixed(0) }}%</strong>
               </div>
@@ -131,7 +131,7 @@ onMounted(async () => {
               <div class="d-flex justify-content-between">
                 <span>
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                  <router-link :to="`/types/${e.typeId}/edit`" class="btn btn-outline-secondary btn-sm ms-1 py-0" title="Modifica categoria">✏</router-link>
+                  
                 </span>
                 <strong>{{ currency(e.total) }}</strong>
               </div>
@@ -146,7 +146,7 @@ onMounted(async () => {
               <div class="d-flex justify-content-between">
                 <span>
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                  <router-link :to="`/types/${e.typeId}/edit`" class="btn btn-outline-secondary btn-sm ms-1 py-0" title="Modifica categoria">✏</router-link>
+                  
                 </span>
                 <strong>+{{ currency(e.overAmount) }}</strong>
               </div>
@@ -162,7 +162,7 @@ onMounted(async () => {
               <div class="d-flex justify-content-between">
                 <span>
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                  <router-link :to="`/types/${e.typeId}/edit`" class="btn btn-outline-secondary btn-sm ms-1 py-0" title="Modifica categoria">✏</router-link>
+                  
                 </span>
                 <strong>+{{ e.overPct!.toFixed(0) }}%</strong>
               </div>
