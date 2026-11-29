@@ -29,6 +29,36 @@ function sumExpensesByType(ops: Operation[]): Map<string, { typeId: number; type
   return groups
 }
 
+export interface YearOverEntry {
+  typeId: number
+  typeName: string
+  yearTotal: number
+  roof: number | null
+  overAmount: number | null
+  overPct: number | null
+}
+
+export function yearOverTop(yearOps: Operation[], refDate: string, limit = 5): YearOverEntry[] {
+  const groups = sumExpensesByType(yearOps)
+  const entries: YearOverEntry[] = [...groups.entries()].map(([name, g]) => {
+    const roof = effectiveRoof(g.type, refDate)
+    const yearTotal = g.total
+    const over = roof !== null && yearTotal > roof * 12
+    return {
+      typeId: g.typeId,
+      typeName: name,
+      yearTotal,
+      roof,
+      overAmount: over ? yearTotal - roof * 12 : null,
+      overPct: over && roof > 0 ? ((yearTotal - roof * 12) / (roof * 12)) * 100 : null,
+    }
+  })
+  return entries
+    .filter((e) => e.overAmount !== null)
+    .sort((a, b) => (b.overAmount ?? 0) - (a.overAmount ?? 0))
+    .slice(0, limit)
+}
+
 export function yearOpsForType(yearOps: Operation[], typeId: number): Operation[] {
   return yearOps
     .filter((o) => o.type_id === typeId)

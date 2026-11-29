@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { monthSpendingTop, yearOpsForType } from '../utils/monthSpendingTop'
+import { monthSpendingTop, yearOpsForType, yearOverTop } from '../utils/monthSpendingTop'
 import { op } from './fixtures/operation'
 
 const REF = '2026-11-27'
@@ -74,6 +74,30 @@ describe('monthSpendingTop', () => {
     const res = monthSpendingTop([monthOp(99, 150, t, 11)], yOps, REF)
     expect(res.topOverAmount[0].roof).toBe(100)
     expect(res.topOverAmount[0].overAmount).toBeCloseTo(50)
+  })
+
+  it('yearOverTop returns categories over the yearly roof (yearTotal vs roof*12), sorted desc', () => {
+    const t = type(1, 'Sport', { spending_roof: 100 }) // yearly roof 1200
+    const yOps = [
+      ...Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 150, t, (i % 12) + 1)), // 1800 -> +600, +50%
+      ...Array.from({ length: 12 }, (_, i) => monthOp(50 + i, 80, type(2, 'Casa', { spending_roof: 100 }), (i % 12) + 1)), // 960 < 1200
+    ]
+    const res = yearOverTop(yOps, REF)
+    expect(res).toHaveLength(1)
+    expect(res[0]).toMatchObject({ typeName: 'Sport', yearTotal: 1800, roof: 100 })
+    expect(res[0].overAmount).toBeCloseTo(600)
+    expect(res[0].overPct).toBeCloseTo(50)
+  })
+
+  it('yearOverTop prefers the spending_limit entry for the yearly roof', () => {
+    const t = type(1, 'Sport', {
+      spending_roof: 500,
+      spending_limit: { '1': { year: 2026, month: 1, amount: 100 } }, // yearly 1200
+    })
+    const yOps = Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 150, t, (i % 12) + 1)) // 1800
+    const res = yearOverTop(yOps, REF)
+    expect(res[0].roof).toBe(100)
+    expect(res[0].overAmount).toBeCloseTo(600)
   })
 
   it('yearOpsForType returns the category ops of the year, newest first', () => {

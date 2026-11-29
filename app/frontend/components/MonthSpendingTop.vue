@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { operationService } from '../services/operationService'
-import { monthSpendingTop, yearOpsForType, type MonthSpendingEntry, type MonthSpendingTop } from '../utils/monthSpendingTop'
+import { monthSpendingTop, yearOpsForType, yearOverTop, type MonthSpendingTop, type YearOverEntry } from '../utils/monthSpendingTop'
 import type { Operation } from '../types'
 import { MONTHS } from '../utils/months'
 import { currency } from '../utils/format'
@@ -14,13 +14,14 @@ const refDate = now.toISOString().slice(0, 10)
 const loading = ref(true)
 const failed = ref(false)
 const result = ref<MonthSpendingTop | null>(null)
+const yearOver = ref<YearOverEntry[]>([])
 const yearOps = ref<Operation[]>([])
-const modalEntry = ref<MonthSpendingEntry | null>(null)
+const modalEntry = ref<{ typeId: number; typeName: string } | null>(null)
 
 const monthLabel = computed(() => `${MONTHS[month - 1].name} ${year}`)
 const modalOps = computed(() => (modalEntry.value ? yearOpsForType(yearOps.value, modalEntry.value.typeId) : []))
 
-function openModal(e: MonthSpendingEntry) {
+function openModal(e: { typeId: number; typeName: string }) {
   modalEntry.value = e
 }
 
@@ -33,6 +34,7 @@ onMounted(async () => {
     const ops = await operationService.year(year)
     yearOps.value = ops
     result.value = monthSpendingTop(ops.filter((o) => o.month === month), ops, refDate)
+    yearOver.value = yearOverTop(ops, refDate)
   } catch {
     failed.value = true
   } finally {
@@ -102,6 +104,23 @@ onMounted(async () => {
           <p v-else class="text-muted">Nessuna categoria oltre il tetto.</p>
         </div>
       </div>
+    </div>
+  </div>
+
+  <div v-if="yearOver.length" class="card border-danger mb-3">
+    <div class="card-header bg-danger text-white">
+      <h3 class="card-title mb-0">Sforamento anno {{ year }} — categorie oltre il tetto annuo</h3>
+    </div>
+    <div class="card-body">
+      <ul class="list-group">
+        <li v-for="e in yearOver" :key="e.typeId" class="list-group-item list-group-item-danger">
+          <div class="d-flex justify-content-between">
+            <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
+            <strong>+{{ currency(e.overAmount) }} (+{{ e.overPct!.toFixed(0) }}%)</strong>
+          </div>
+          <small class="text-muted d-block"> tot anno {{ currency(e.yearTotal) }} · tetto {{ currency(e.roof) }}/mese × 12 = {{ currency(e.roof! * 12) }}</small>
+        </li>
+      </ul>
     </div>
   </div>
 
