@@ -2,7 +2,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { typeService } from '../../services/typeService'
-import { entriesToLimitJson, limitJsonToEntries, validateLimitEntries, type SpendingLimitEntry } from '../../utils/spendingLimit'
+import { entriesToLimitJson, extractLimitExtras, limitJsonToEntries, validateLimitEntries, type SpendingLimitEntry } from '../../utils/spendingLimit'
 import type { Type } from '../../types'
 
 const route = useRoute()
@@ -12,6 +12,7 @@ const isEdit = computed(() => !!route.params.id)
 const type = ref<Partial<Type>>({})
 const allTypes = ref<Type[]>([])
 const limitEntries = ref<SpendingLimitEntry[]>([])
+const limitExtras = ref<Record<string, unknown>>({})
 const submitted = ref(false)
 const errors = ref<string[]>([])
 
@@ -21,6 +22,7 @@ onMounted(async () => {
     const data = await typeService.get(route.params.id as string)
     type.value = { ...data }
     limitEntries.value = limitJsonToEntries(data.spending_limit)
+    limitExtras.value = extractLimitExtras(data.spending_limit)
   }
 })
 
@@ -47,7 +49,7 @@ async function submit() {
     errors.value.push(...limitErrors)
     return
   }
-  type.value.spending_limit = entriesToLimitJson(limitEntries.value)
+  type.value.spending_limit = entriesToLimitJson(limitEntries.value, limitExtras.value)
 
   const payload = {
     name: type.value.name,

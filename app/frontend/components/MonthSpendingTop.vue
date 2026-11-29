@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { operationService } from '../services/operationService'
 import {
   monthSpendingTop,
@@ -11,10 +11,11 @@ import type { Operation } from '../types'
 import { MONTHS } from '../utils/months'
 import { currency } from '../utils/format'
 
+const pad2 = (n: number) => String(n).padStart(2, '0')
 const now = new Date()
 const year = now.getFullYear()
 const month = now.getMonth() + 1
-const refDate = now.toISOString().slice(0, 10)
+const refDate = `${year}-${pad2(month)}-${pad2(now.getDate())}`
 
 const loading = ref(true)
 const failed = ref(false)
@@ -35,12 +36,31 @@ function closeModal() {
   modalEntry.value = null
 }
 
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') closeModal()
+}
+
+watch(modalEntry, (v) => {
+  if (v) {
+    document.addEventListener('keydown', onKeydown)
+    document.body.style.overflow = 'hidden'
+  } else {
+    document.removeEventListener('keydown', onKeydown)
+    document.body.style.overflow = ''
+  }
+})
+
+onUnmounted(() => {
+  document.removeEventListener('keydown', onKeydown)
+  document.body.style.overflow = ''
+})
+
 onMounted(async () => {
   try {
     const ops = await operationService.year(year)
     yearOps.value = ops
     result.value = monthSpendingTop(ops.filter((o) => o.month === month), ops, refDate, 1000)
-    yearTop.value = yearSpendingTop(ops, refDate)
+    yearTop.value = yearSpendingTop(ops, year, refDate)
   } catch {
     failed.value = true
   } finally {
@@ -86,7 +106,7 @@ onMounted(async () => {
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
                 </span>
                 <strong v-if="e.overAmount !== null">+{{ currency(e.overAmount) }}/mese</strong>
-                <span v-else class="text-warning">manca {{ currency(e.roof! - e.total) }} al tetto</span>
+                <span v-else class="text-warning">manca {{ currency(e.base! - e.total) }} al tetto</span>
               </div>
               <small class="text-muted d-block"> mese {{ currency(e.total) }} · tetto {{ currency(e.roof) }}/mese</small>
             </li>
@@ -102,7 +122,7 @@ onMounted(async () => {
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
                 </span>
                 <strong v-if="e.overPct !== null">+{{ e.overPct.toFixed(0) }}%</strong>
-                <span v-else class="text-warning">{{ ((e.total / e.roof!) * 100).toFixed(0) }}% del tetto</span>
+                <span v-else class="text-warning">{{ ((e.total / e.base!) * 100).toFixed(0) }}% del tetto</span>
               </div>
               <small class="text-muted d-block"> mese {{ currency(e.total) }} · tetto {{ currency(e.roof) }}/mese</small>
             </li>
@@ -142,9 +162,9 @@ onMounted(async () => {
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
                 </span>
                 <strong v-if="e.overAmount !== null">+{{ currency(e.overAmount) }}</strong>
-                <span v-else class="text-warning">manca {{ currency(e.roof! * 12 - e.total) }} al tetto annuo</span>
+                <span v-else class="text-warning">manca {{ currency(e.base! - e.total) }} al tetto annuo</span>
               </div>
-              <small class="text-muted d-block"> tot anno {{ currency(e.total) }} · tetto {{ currency(e.roof) }}/mese × 12 = {{ currency(e.roof! * 12) }}</small>
+              <small class="text-muted d-block"> tot anno {{ currency(e.total) }} · tetto annuo {{ currency(e.base) }}</small>
             </li>
           </ul>
           <p v-else class="text-muted">Nessuna categoria oltre il tetto annuo.</p>
@@ -158,9 +178,9 @@ onMounted(async () => {
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
                 </span>
                 <strong v-if="e.overPct !== null">+{{ e.overPct.toFixed(0) }}%</strong>
-                <span v-else class="text-warning">{{ ((e.total / (e.roof! * 12)) * 100).toFixed(0) }}% del tetto annuo</span>
+                <span v-else class="text-warning">{{ ((e.total / e.base!) * 100).toFixed(0) }}% del tetto annuo</span>
               </div>
-              <small class="text-muted d-block"> tot anno {{ currency(e.total) }} · tetto {{ currency(e.roof) }}/mese × 12 = {{ currency(e.roof! * 12) }}</small>
+              <small class="text-muted d-block"> tot anno {{ currency(e.total) }} · tetto annuo {{ currency(e.base) }}</small>
             </li>
           </ul>
           <p v-else class="text-muted">Nessuna categoria oltre il tetto annuo.</p>
@@ -196,6 +216,9 @@ onMounted(async () => {
     v-if="modalEntry"
     class="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
     style="background: rgba(0,0,0,0.5); z-index: 1050"
+    role="dialog"
+    aria-modal="true"
+    :aria-label="`Operazioni ${modalEntry.typeName}`"
     @click.self="closeModal"
   >
     <div class="card shadow" style="width: min(720px, 92vw); max-height: 85vh; display: flex; flex-direction: column">
@@ -207,7 +230,7 @@ onMounted(async () => {
         <ul class="list-group list-group-flush">
           <li v-for="op in modalOps" :key="op.id" class="list-group-item d-flex justify-content-between">
             <span>
-              <router-link :to="`/operations/${op.id}/edit`" target="_blank">{{ op.date }}</router-link>
+              <router-link :to="`/operations/${op.id}/edit`" target="_blank" rel="noopener noreferrer">{{ op.date }}</router-link>
               <small v-if="op.note" class="text-muted"> — {{ op.note }}</small>
             </span>
             <span>{{ currency(op.amount) }}</span>

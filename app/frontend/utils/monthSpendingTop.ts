@@ -6,7 +6,8 @@ export interface MonthSpendingEntry {
   typeName: string
   total: number
   yearAvg: number
-  roof: number | null
+  roof: number | null // monthly roof, for display
+  base: number | null // roof used for the overage comparison (month: monthly, year: sum of the 12 monthly roofs)
   overAmount: number | null
   overPct: number | null
 }
@@ -19,16 +20,33 @@ export interface SpendingTop {
 
 export type MonthSpendingTop = SpendingTop
 
-function sumExpensesByType(ops: Operation[]): Map<string, { typeId: number; type: Operation['type']; total: number }> {
-  const groups = new Map<string, { typeId: number; type: Operation['type']; total: number }>()
+function sumExpensesByType(ops: Operation[]): Map<number, { typeId: number; type: Operation['type']; total: number }> {
+  const groups = new Map<number, { typeId: number; type: Operation['type']; total: number }>()
   for (const o of ops) {
     if (o.sign !== '-') continue
-    const key = o.type.name
-    const g = groups.get(key) ?? { typeId: o.type.id, type: o.type, total: 0 }
+    const g = groups.get(o.type_id) ?? { typeId: o.type_id, type: o.type, total: 0 }
     g.total += o.amount
-    groups.set(key, g)
+    groups.set(o.type_id, g)
   }
   return groups
+}
+
+function positiveRoof(r: number | null): number | null {
+  return r !== null && r > 0 ? r : null
+}
+
+// sum of the effective monthly roof over the whole year, so mid-year limit changes are honored
+function yearRoof(type: Operation['type'], year: number): number | null {
+  let sum = 0
+  let found = false
+  for (let m = 1; m <= 12; m++) {
+    const r = positiveRoof(effectiveRoof(type, `${year}-${String(m).padStart(2, '0')}-01`))
+    if (r !== null) {
+      sum += r
+      found = true
+    }
+  }
+  return found ? sum : null
 }
 
 function topLists(entries: MonthSpendingEntry[], limit: number): SpendingTop {
@@ -36,12 +54,12 @@ function topLists(entries: MonthSpendingEntry[], limit: number): SpendingTop {
   const over = entries.filter((e) => e.overAmount !== null)
   // fill the remaining slots with roofed categories closest to the roof
   const near = entries
-    .filter((e) => e.overAmount === null && e.roof !== null && e.roof > 0)
-    .sort((a, b) => a.roof! - a.total - (b.roof! - b.total))
+    .filter((e) => e.overAmount === null && e.base !== null && e.base > 0 && e.total > 0)
+    .sort((a, b) => a.base! - a.total - (b.base! - b.total))
   const topOverAmount = [...over.sort((a, b) => (b.overAmount ?? 0) - (a.overAmount ?? 0)), ...near].slice(0, limit)
   const topOverPct = [
     ...over.sort((a, b) => (b.overPct ?? 0) - (a.overPct ?? 0)),
-    ...[...near].sort((a, b) => b.total / b.roof! - a.total / a.roof!),
+    ...[...near].sort((a, b) => b.total / b.base! - a.total / a.base!),
   ].slice(0, limit)
   return { topAbsolute, topOverAmount, topOverPct }
 }
@@ -55,21 +73,18 @@ export function monthSpendingTop(
   const monthGroups = sumExpensesByType(monthOps)
   const yearGroups = sumExpensesByType(yearOps)
 
-  const keys = new Set([...monthGroups.keys(), ...yearGroups.keys()])
-  const entries: MonthSpendingEntry[] = [...keys].map((key) => {
-    const m = monthGroups.get(key)
-    const y = yearGroups.get(key)
-    const type = m?.type ?? y!.type
-    const total = m?.total ?? 0
-    const yearAvg = (y?.total ?? 0) / 12
-    const roof = effectiveRoof(type, refDate)
+  const entries: MonthSpendingEntry[] = [...monthGroups.values()].map((g) => {
+    const total = g.total
+    const yearAvg = (yearGroups.get(g.typeId)?.total ?? 0) / 12
+    const roof = positiveRoof(effectiveRoof(g.type, refDate))
     const over = roof !== null && total > roof
     return {
-      typeId: m?.typeId ?? y!.typeId,
-      typeName: key,
+      typeId: g.typeId,
+      typeName: g.type.name,
       total,
       yearAvg,
       roof,
+      base: roof,
       overAmount: over ? total - roof : null,
       overPct: over && roof > 0 ? ((total - roof) / roof) * 100 : null,
     }
@@ -77,26 +92,28 @@ export function monthSpendingTop(
   return topLists(entries, limit)
 }
 
-function buildYearEntries(yearOps: Operation[], refDate: string): MonthSpendingEntry[] {
+function buildYearEntries(yearOps: Operation[], year: number, refDate: string): MonthSpendingEntry[] {
   const groups = sumExpensesByType(yearOps)
-  return [...groups.entries()].map(([name, g]) => {
-    const roof = effectiveRoof(g.type, refDate)
+  return [...groups.values()].map((g) => {
     const yearTotal = g.total
-    const over = roof !== null && yearTotal > roof * 12
+    const roof = positiveRoof(effectiveRoof(g.type, refDate))
+    const base = yearRoof(g.type, year)
+    const over = base !== null && yearTotal > base
     return {
       typeId: g.typeId,
-      typeName: name,
+      typeName: g.type.name,
       total: yearTotal,
       yearAvg: yearTotal,
       roof,
-      overAmount: over ? yearTotal - roof * 12 : null,
-      overPct: over && roof > 0 ? ((yearTotal - roof * 12) / (roof * 12)) * 100 : null,
+      base,
+      overAmount: over ? yearTotal - base : null,
+      overPct: over && base > 0 ? ((yearTotal - base) / base) * 100 : null,
     }
   })
 }
 
-export function yearSpendingTop(yearOps: Operation[], refDate: string, limit = 5): SpendingTop {
-  return topLists(buildYearEntries(yearOps, refDate), limit)
+export function yearSpendingTop(yearOps: Operation[], year: number, refDate: string, limit = 5): SpendingTop {
+  return topLists(buildYearEntries(yearOps, year, refDate), limit)
 }
 
 export function yearOpsForType(yearOps: Operation[], typeId: number): Operation[] {

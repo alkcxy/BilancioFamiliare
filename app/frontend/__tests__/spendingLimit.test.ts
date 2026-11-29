@@ -4,6 +4,7 @@ import {
   effectiveRoof,
   limitJsonToEntries,
   entriesToLimitJson,
+  extractLimitExtras,
   validateLimitEntries,
 } from '../utils/spendingLimit'
 
@@ -26,6 +27,30 @@ describe('limitAmount', () => {
   it('ignores non-numeric keys and future entries', () => {
     const withJunk = { ...limit, note: { year: 2027, month: 1, amount: 999 } as never }
     expect(limitAmount(withJunk, '2026-11-20')).toEqual({ year: 2026, month: 3, amount: 300 })
+  })
+
+  it('picks the right entry on day-01 dates regardless of the local timezone', () => {
+    const l = {
+      '1': { year: 2026, month: 11, amount: 100 },
+      '2': { year: 2026, month: 12, amount: 300 },
+    }
+    expect(limitAmount(l, '2026-12-01')).toEqual({ year: 2026, month: 12, amount: 300 })
+    expect(limitAmount(l, '2026-11-01')).toEqual({ year: 2026, month: 11, amount: 100 })
+  })
+
+  it('ignores structurally invalid entries (bad month, NaN amount, odd keys)', () => {
+    const dirty = {
+      '1': { year: 2025, month: 6, amount: 100 },
+      '2': { year: 2025, month: 13, amount: 999 },
+      '3': { year: 2025, month: 7, amount: NaN },
+      Infinity: { year: 2025, month: 1, amount: 777 },
+      '0x10': { year: 2025, month: 1, amount: 888 },
+    } as never
+    expect(limitAmount(dirty, '2026-11-27')).toEqual({ year: 2025, month: 6, amount: 100 })
+  })
+
+  it('returns undefined for an unparseable date', () => {
+    expect(limitAmount(limit, 'not-a-date')).toBeUndefined()
   })
 })
 
@@ -56,10 +81,11 @@ describe('effectiveRoof', () => {
 })
 
 describe('limit JSON <-> entries', () => {
-  it('limitJsonToEntries sorts entries by date and ignores non-numeric keys', () => {
+  it('limitJsonToEntries sorts entries by date and ignores non-numeric or invalid entries', () => {
     const limit = {
       '2': { year: 2026, month: 6, amount: 200 },
       '1': { year: 2019, month: 4, amount: 100 },
+      '3': { year: 2026, month: 13, amount: 500 }, // invalid month, dropped
       note: { year: 2027, month: 1, amount: 999 } as never,
     }
     expect(limitJsonToEntries(limit)).toEqual([
@@ -80,6 +106,20 @@ describe('limit JSON <-> entries', () => {
     expect(entriesToLimitJson([])).toBeUndefined()
   })
 
+  it('extractLimitExtras keeps non-numeric keys and entriesToLimitJson preserves them on save', () => {
+    const limit = {
+      note: 'legacy metadata',
+      '1': { year: 2026, month: 1, amount: 100 },
+    } as never
+    const extras = extractLimitExtras(limit)
+    expect(extras).toEqual({ note: 'legacy metadata' })
+    expect(entriesToLimitJson([{ year: 2026, month: 2, amount: 200 }], extras)).toEqual({
+      note: 'legacy metadata',
+      '1': { year: 2026, month: 2, amount: 200 },
+    })
+    expect(extractLimitExtras(null)).toEqual({})
+  })
+
   it('round-trips through JSON', () => {
     const entries = [{ year: 2026, month: 1, amount: 100 }]
     expect(limitJsonToEntries(entriesToLimitJson(entries))).toEqual(entries)
@@ -91,11 +131,14 @@ describe('limit JSON <-> entries', () => {
       { year: 2026, month: 1, amount: 200 },
       { year: 2026, month: 13, amount: 50 },
       { year: 0, month: 3, amount: -5 },
+      { year: 1, month: 3, amount: 10 },
+      { year: 10000, month: 3, amount: 10 },
     ])
     expect(errs.some((e) => e.includes('duplicata'))).toBe(true)
     expect(errs.some((e) => e.includes('mese tra 1 e 12'))).toBe(true)
     expect(errs.some((e) => e.includes('anno valido'))).toBe(true)
     expect(errs.some((e) => e.includes('maggiore di zero'))).toBe(true)
     expect(validateLimitEntries([{ year: 2026, month: 1, amount: 100 }])).toEqual([])
+    expect(validateLimitEntries([{ year: 2000, month: 12, amount: 1 }])).toEqual([])
   })
 })

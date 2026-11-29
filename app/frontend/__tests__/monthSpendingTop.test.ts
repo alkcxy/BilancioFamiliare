@@ -90,7 +90,7 @@ describe('monthSpendingTop', () => {
       ...Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 150, t, (i % 12) + 1)), // 1800 -> +600, +50%
       ...Array.from({ length: 12 }, (_, i) => monthOp(50 + i, 80, type(2, 'Casa', { spending_roof: 100 }), (i % 12) + 1)), // 960 < 1200
     ]
-    const res = yearSpendingTop(yOps, REF)
+    const res = yearSpendingTop(yOps, 2026, REF)
     expect(res.topAbsolute[0]).toMatchObject({ typeName: 'Sport', total: 1800 })
     expect(res.topOverAmount.map((e) => e.typeName)).toEqual(['Sport', 'Casa'])
     expect(res.topOverAmount[0]).toMatchObject({ typeName: 'Sport', roof: 100 })
@@ -105,9 +105,72 @@ describe('monthSpendingTop', () => {
       spending_limit: { '1': { year: 2026, month: 1, amount: 100 } }, // yearly 1200
     })
     const yOps = Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 150, t, (i % 12) + 1)) // 1800
-    const res = yearSpendingTop(yOps, REF)
+    const res = yearSpendingTop(yOps, 2026, REF)
     expect(res.topOverAmount[0].roof).toBe(100)
     expect(res.topOverAmount[0].overAmount).toBeCloseTo(600)
+  })
+
+  it('groups by type id, so two categories with the same name stay separate', () => {
+    const a = type(1, 'Dup', { spending_roof: 100 })
+    const b = type(2, 'Dup', { spending_roof: 1000 })
+    const mOps = [monthOp(1, 150, a, 11), monthOp(2, 150, b, 11)]
+    const res = monthSpendingTop(mOps, [], REF, 1000)
+    expect(res.topAbsolute).toHaveLength(2)
+    expect(res.topAbsolute.map((e) => e.typeId).sort()).toEqual([1, 2])
+    const over = res.topOverAmount.find((e) => e.typeId === 1)!
+    expect(over.overAmount).toBeCloseTo(50)
+    expect(res.topOverAmount.find((e) => e.typeId === 2)!.overAmount).toBeNull()
+  })
+
+  it('treats roof <= 0 as no roof (no Infinity% path)', () => {
+    const t = type(1, 'Casa', { spending_roof: 0 })
+    const res = monthSpendingTop([monthOp(1, 50, t, 11)], [], REF, 1000)
+    expect(res.topOverAmount).toHaveLength(0)
+    expect(res.topOverPct).toHaveLength(0)
+    expect(res.topAbsolute[0].roof).toBeNull()
+    expect(res.topAbsolute[0].overAmount).toBeNull()
+  })
+
+  it('returns empty lists when the month has no expenses', () => {
+    const yOps = [monthOp(1, 100, type(1, 'Casa', { spending_roof: 50 }), 10)]
+    const res = monthSpendingTop([], yOps, REF, 5)
+    expect(res.topAbsolute).toHaveLength(0)
+    expect(res.topOverAmount).toHaveLength(0)
+    expect(res.topOverPct).toHaveLength(0)
+  })
+
+  it('does not use year-only categories as month overage fillers', () => {
+    const roofed = type(1, 'Casa', { spending_roof: 100 })
+    const yOps = [monthOp(1, 500, roofed, 10)] // last month only
+    const res = monthSpendingTop([monthOp(2, 30, type(2, 'Bar'), 11)], yOps, REF, 5)
+    expect(res.topOverAmount).toHaveLength(0)
+    expect(res.topOverPct).toHaveLength(0)
+    expect(res.topAbsolute.map((e) => e.typeName)).toEqual(['Bar'])
+  })
+
+  it('computes the yearly roof as the sum of the 12 monthly roofs (mid-year limit change)', () => {
+    const t = type(1, 'Sport', {
+      spending_limit: {
+        '1': { year: 2026, month: 1, amount: 100 },
+        '2': { year: 2026, month: 7, amount: 200 },
+      },
+    })
+    // 6*100 + 6*200 = 1800 yearly roof
+    const yOps = Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 150, t, (i % 12) + 1)) // 1800
+    const res = yearSpendingTop(yOps, 2026, REF)
+    expect(res.topOverAmount[0].base).toBeCloseTo(1800)
+    expect(res.topOverAmount[0].overAmount).toBeNull() // exactly at roof, not over
+    const yOps2 = Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 160, t, (i % 12) + 1)) // 1920
+    const res2 = yearSpendingTop(yOps2, 2026, REF)
+    expect(res2.topOverAmount[0].overAmount).toBeCloseTo(120)
+    expect(res2.topOverPct[0].overPct).toBeCloseTo((120 / 1800) * 100)
+  })
+
+  it('applies the limit to the overage lists too', () => {
+    const mOps = Array.from({ length: 8 }, (_, i) => monthOp(i + 1, (i + 1) * 100, type(i + 1, `Cat${i + 1}`, { spending_roof: 10 })))
+    const res = monthSpendingTop(mOps, [], REF, 3)
+    expect(res.topOverAmount.map((e) => e.typeName)).toEqual(['Cat8', 'Cat7', 'Cat6'])
+    expect(res.topOverPct.map((e) => e.typeName)).toEqual(['Cat8', 'Cat7', 'Cat6'])
   })
 
   it('yearOpsForType returns the category ops of the year, newest first', () => {
