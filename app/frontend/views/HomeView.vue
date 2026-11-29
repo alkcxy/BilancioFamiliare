@@ -7,6 +7,7 @@ import { buildChartData } from '../utils/chartData'
 import { currency } from '../utils/format'
 import FilterYears from './FilterYears.vue'
 import FilterTypes from './FilterTypes.vue'
+import MonthSpendingTop from '../components/MonthSpendingTop.vue'
 import BarChart from '../components/charts/BarChart.vue'
 import LineChart from '../components/charts/LineChart.vue'
 import type { Type } from '../types'
@@ -39,6 +40,8 @@ function onYearsChanged(years: number[]) {
     <div class="page-header">
       <h1>Grafici generali</h1>
     </div>
+
+    <MonthSpendingTop />
 
     <FilterYears @changed="onYearsChanged" />
     <FilterTypes @changed="selectedTypes = $event" />

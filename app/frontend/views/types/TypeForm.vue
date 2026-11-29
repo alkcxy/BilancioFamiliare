@@ -2,6 +2,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { typeService } from '../../services/typeService'
+import { entriesToLimitJson, extractLimitExtras, limitJsonToEntries, validateLimitEntries, type SpendingLimitEntry } from '../../utils/spendingLimit'
 import type { Type } from '../../types'
 
 const route = useRoute()
@@ -10,7 +11,8 @@ const router = useRouter()
 const isEdit = computed(() => !!route.params.id)
 const type = ref<Partial<Type>>({})
 const allTypes = ref<Type[]>([])
-const spendingLimitJson = ref('')
+const limitEntries = ref<SpendingLimitEntry[]>([])
+const limitExtras = ref<Record<string, unknown>>({})
 const submitted = ref(false)
 const errors = ref<string[]>([])
 
@@ -19,9 +21,19 @@ onMounted(async () => {
   if (isEdit.value) {
     const data = await typeService.get(route.params.id as string)
     type.value = { ...data }
-    spendingLimitJson.value = data.spending_limit ? JSON.stringify(data.spending_limit, null, 2) : ''
+    limitEntries.value = limitJsonToEntries(data.spending_limit)
+    limitExtras.value = extractLimitExtras(data.spending_limit)
   }
 })
+
+function addLimitEntry() {
+  const now = new Date()
+  limitEntries.value.push({ year: now.getFullYear(), month: now.getMonth() + 1, amount: 0 })
+}
+
+function removeLimitEntry(i: number) {
+  limitEntries.value.splice(i, 1)
+}
 
 async function submit() {
   submitted.value = true
@@ -32,16 +44,14 @@ async function submit() {
     return
   }
 
-  if (spendingLimitJson.value.trim()) {
-    try {
-      type.value.spending_limit = JSON.parse(spendingLimitJson.value)
-    } catch {
-      errors.value.push('spending_limit non è un JSON valido.')
-      return
-    }
-  } else {
-    type.value.spending_limit = undefined
+  const limitErrors = validateLimitEntries(limitEntries.value)
+  if (limitErrors.length) {
+    errors.value.push(...limitErrors)
+    return
   }
+  const limitJson = entriesToLimitJson(limitEntries.value, limitExtras.value)
+  // on edit, no rows means "clear the limit": send {} so the server overwrites the column
+  type.value.spending_limit = limitJson ?? (isEdit.value ? {} : undefined)
 
   const payload = {
     name: type.value.name,
@@ -106,9 +116,19 @@ async function submit() {
       </div>
 
       <div class="row mb-3">
-        <label for="type-limit" class="col-sm-2 col-form-label">Spending limit (JSON)</label>
+        <label class="col-sm-2 col-form-label">Tetto di spesa datato (spending limit)</label>
         <div class="col-sm-10">
-          <textarea id="type-limit" v-model="spendingLimitJson" class="form-control" rows="4" />
+          <p class="text-muted small">
+            Voci con data di inizio validità: da quel mese in poi il tetto è l'importo indicato.
+            Se presente, ha precedenza sul tetto mensualle.
+          </p>
+          <div v-for="(e, i) in limitEntries" :key="i" class="d-flex gap-2 mb-2 align-items-center">
+            <input v-model.number="e.year" type="number" min="2000" class="form-control form-control-sm" style="max-width: 110px" title="Anno" placeholder="Anno" />
+            <input v-model.number="e.month" type="number" min="1" max="12" class="form-control form-control-sm" style="max-width: 90px" title="Mese" placeholder="Mese" />
+            <input v-model.number="e.amount" type="number" min="0" step="0.01" class="form-control form-control-sm" title="Importo" placeholder="Importo €" />
+            <button type="button" class="btn btn-danger btn-sm" @click="removeLimitEntry(i)">🗑</button>
+          </div>
+          <button type="button" class="btn btn-outline-primary btn-sm" @click="addLimitEntry">+ Aggiungi voce</button>
         </div>
       </div>
 
