@@ -46,12 +46,12 @@ onMounted(async () => {
         <div class="col-md-4">
           <h4>Top 5 per importo</h4>
           <ul class="list-group">
-            <li v-for="e in result.topAbsolute" :key="e.typeId" class="list-group-item d-flex justify-content-between">
-              <span>{{ e.typeName }}</span>
-              <span>
+            <li v-for="e in result.topAbsolute" :key="e.typeId" class="list-group-item">
+              <div class="d-flex justify-content-between">
+                <span>{{ e.typeName }}</span>
                 <strong>{{ currency(e.total) }}</strong>
-                <small v-if="e.roof !== null" class="text-muted"> (tetto {{ currency(e.roof) }}/mese)</small>
-              </span>
+              </div>
+              <small v-if="e.roof !== null" class="text-muted d-block"> tetto {{ currency(e.roof) }}/mese</small>
             </li>
           </ul>
         </div>
@@ -61,13 +61,13 @@ onMounted(async () => {
             <li
               v-for="e in result.topOverAmount"
               :key="e.typeId"
-              class="list-group-item list-group-item-danger d-flex justify-content-between"
+              class="list-group-item list-group-item-danger"
             >
-              <span>{{ e.typeName }}</span>
-              <span>
+              <div class="d-flex justify-content-between">
+                <span>{{ e.typeName }}</span>
                 <strong>+{{ currency(e.overAmount) }}/mese</strong>
-                <small class="text-muted d-block"> tetto {{ currency(e.roof) }} · mese {{ currency(e.total) }} · media annua {{ currency(e.yearAvg) }}</small>
-              </span>
+              </div>
+              <small class="text-muted d-block"> tetto {{ currency(e.roof) }} · mese {{ currency(e.total) }} · media annua {{ currency(e.yearAvg) }}</small>
             </li>
           </ul>
           <p v-else class="text-muted">Nessuna categoria oltre il tetto.</p>
@@ -78,13 +78,13 @@ onMounted(async () => {
             <li
               v-for="e in result.topOverPct"
               :key="e.typeId"
-              class="list-group-item list-group-item-danger d-flex justify-content-between"
+              class="list-group-item list-group-item-danger"
             >
-              <span>{{ e.typeName }}</span>
-              <span>
+              <div class="d-flex justify-content-between">
+                <span>{{ e.typeName }}</span>
                 <strong>+{{ e.overPct!.toFixed(0) }}%</strong>
-                <small class="text-muted d-block"> tetto {{ currency(e.roof) }} · mese {{ currency(e.total) }} · media annua {{ currency(e.yearAvg) }}</small>
-              </span>
+              </div>
+              <small class="text-muted d-block"> tetto {{ currency(e.roof) }} · mese {{ currency(e.total) }} · media annua {{ currency(e.yearAvg) }}</small>
             </li>
           </ul>
           <p v-else class="text-muted">Nessuna categoria oltre il tetto.</p>
