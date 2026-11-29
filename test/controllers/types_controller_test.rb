@@ -65,6 +65,40 @@ class TypesControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
   end
 
+  test "update keeps valid dated entries and legacy non-numeric spending_limit keys" do
+    patch type_path(id: @type.id), params: {
+      type: { name: @type.name, spending_limit: { '1' => { year: 2026, month: 1, amount: 100 }, 'note' => 'keep me' } },
+    }, headers: @headers, as: :json
+    assert_response :success
+    limit = @type.reload.spending_limit
+    assert_equal 100, limit['1']['amount']
+    assert_equal 'keep me', limit['note']
+  end
+
+  test "update drops malformed dated spending_limit entries" do
+    patch type_path(id: @type.id), params: {
+      type: { name: @type.name, spending_limit: { '1' => { year: 2026, month: 13, amount: 100 }, '2' => { year: 2026, month: 2, amount: 50 } } },
+    }, headers: @headers, as: :json
+    assert_response :success
+    limit = @type.reload.spending_limit
+    assert_nil limit['1']
+    assert_equal 50, limit['2']['amount']
+  end
+
+  test "update with empty spending_limit object clears the column" do
+    @type.update!(spending_limit: { '1' => { year: 2026, month: 1, amount: 100 } })
+    patch type_path(id: @type.id), params: { type: { name: @type.name, spending_limit: {} } }, headers: @headers, as: :json
+    assert_response :success
+    assert_equal({}, @type.reload.spending_limit)
+  end
+
+  test "update without spending_limit key leaves the column unchanged" do
+    @type.update!(spending_limit: { '1' => { year: 2026, month: 1, amount: 100 } })
+    patch type_path(id: @type.id), params: { type: { name: @type.name } }, headers: @headers, as: :json
+    assert_response :success
+    assert_equal 100, @type.reload.spending_limit['1']['amount']
+  end
+
   test "show response contains expected fields" do
     get type_path(id: @type.id), headers: @headers, as: :json
     json = JSON.parse(response.body)

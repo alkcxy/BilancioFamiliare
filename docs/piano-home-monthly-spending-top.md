@@ -9,7 +9,7 @@
 
 ## Approccio
 1. `app/frontend/utils/spendingLimit.ts` — estrae `limitAmount` da operationService + nuova `effectiveRoof(type, dateStr)` (spending_limit applicabile al mese corrente, altrimenti spending_roof). `operationService` riusa la util (API invariata).
-2. `app/frontend/utils/monthSpendingTop.ts` — funzione pura: raggruppa spese (sign '-') per `type.name`, calcola totale, tetto effettivo, sforamento EUR e %, restituisce le 3 top-5.
+2. `app/frontend/utils/monthSpendingTop.ts` — funzione pura: raggruppa spese (sign '-') per `type_id`, calcola totale, tetto effettivo, sforamento EUR e %, restituisce le 3 top-5.
 3. `app/frontend/components/MonthSpendingTop.vue` — carica il mese corrente, renderizza le 3 liste in una card; mountato in cima a `HomeView.vue`.
 4. Test: `app/frontend/__tests__/monthSpendingTop.test.ts` (grouping, ordinamenti, Risoluzione tetto limit vs roof, overage EUR/%, solo spese) + test util spendingLimit.
 

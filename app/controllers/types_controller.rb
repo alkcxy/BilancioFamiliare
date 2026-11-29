@@ -76,7 +76,29 @@ class TypesController < ApplicationController
 
     # Never trust parameters from the scary internet, only allow the white list through.
     def type_params
-      params.require(:type).permit(:name, :description, {spending_limit: [:amount, :month, :year]}, :master_type_id, :spending_roof)
+      permitted = params.require(:type).permit(:name, :description, :master_type_id, :spending_roof)
+      # spending_limit is a free-form JSON column: keep dated entries and legacy keys,
+      # and allow clearing it with an explicit empty object
+      if params[:type].key?(:spending_limit)
+        permitted[:spending_limit] = sanitize_spending_limit(params[:type][:spending_limit])
+      end
+      permitted
+    end
+
+    # dated entries must be well-formed; legacy non-numeric keys pass through untouched
+    def sanitize_spending_limit(raw)
+      return {} unless raw.respond_to?(:to_unsafe_h)
+      raw.to_unsafe_h.each_with_object({}) do |(key, value), out|
+        entry = value.respond_to?(:to_unsafe_h) ? value.to_unsafe_h : value
+        if key.to_s.match?(/\A\d+\z/) && entry.is_a?(Hash)
+          year = entry['year'].to_i
+          month = entry['month'].to_i
+          amount = entry['amount']
+          out[key] = { 'year' => year, 'month' => month, 'amount' => amount } if year > 0 && month.between?(1, 12) && amount.is_a?(Numeric)
+        else
+          out[key] = entry
+        end
+      end
     end
 
     def types_list

@@ -49,7 +49,9 @@ async function submit() {
     errors.value.push(...limitErrors)
     return
   }
-  type.value.spending_limit = entriesToLimitJson(limitEntries.value, limitExtras.value)
+  const limitJson = entriesToLimitJson(limitEntries.value, limitExtras.value)
+  // on edit, no rows means "clear the limit": send {} so the server overwrites the column
+  type.value.spending_limit = limitJson ?? (isEdit.value ? {} : undefined)
 
   const payload = {
     name: type.value.name,
