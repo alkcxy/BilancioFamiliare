@@ -33,9 +33,16 @@ function sumExpensesByType(ops: Operation[]): Map<string, { typeId: number; type
 
 function topLists(entries: MonthSpendingEntry[], limit: number): SpendingTop {
   const topAbsolute = [...entries].sort((a, b) => b.total - a.total).slice(0, limit)
-  const withOver = entries.filter((e) => e.overAmount !== null)
-  const topOverAmount = [...withOver].sort((a, b) => (b.overAmount ?? 0) - (a.overAmount ?? 0)).slice(0, limit)
-  const topOverPct = [...withOver].sort((a, b) => (b.overPct ?? 0) - (a.overPct ?? 0)).slice(0, limit)
+  const over = entries.filter((e) => e.overAmount !== null)
+  // fill the remaining slots with roofed categories closest to the roof
+  const near = entries
+    .filter((e) => e.overAmount === null && e.roof !== null && e.roof > 0)
+    .sort((a, b) => a.roof! - a.total - (b.roof! - b.total))
+  const topOverAmount = [...over.sort((a, b) => (b.overAmount ?? 0) - (a.overAmount ?? 0)), ...near].slice(0, limit)
+  const topOverPct = [
+    ...over.sort((a, b) => (b.overPct ?? 0) - (a.overPct ?? 0)),
+    ...[...near].sort((a, b) => b.total / b.roof! - a.total / a.roof!),
+  ].slice(0, limit)
   return { topAbsolute, topOverAmount, topOverPct }
 }
 

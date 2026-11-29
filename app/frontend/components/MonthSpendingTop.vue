@@ -74,7 +74,6 @@ onMounted(async () => {
               <div class="d-flex justify-content-between">
                 <span>
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                  
                 </span>
                 <strong>{{ currency(e.total) }}</strong>
               </div>
@@ -85,13 +84,13 @@ onMounted(async () => {
         <div class="col-md-4">
           <h4>Top 5 per sforamento (EUR, mese)</h4>
           <ul v-if="result.topOverAmount.length" class="list-group">
-            <li v-for="e in result.topOverAmount.slice(0, 5)" :key="e.typeId" class="list-group-item list-group-item-danger">
+            <li v-for="e in result.topOverAmount.slice(0, 5)" :key="e.typeId" class="list-group-item" :class="{ 'list-group-item-danger': e.overAmount !== null }">
               <div class="d-flex justify-content-between">
                 <span>
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                  
                 </span>
-                <strong>+{{ currency(e.overAmount) }}/mese</strong>
+                <strong v-if="e.overAmount !== null">+{{ currency(e.overAmount) }}/mese</strong>
+                <span v-else class="text-warning">manca {{ currency(e.roof! - e.total) }} al tetto</span>
               </div>
               <small class="text-muted d-block"> mese {{ currency(e.total) }} · tetto {{ currency(e.roof) }}/mese</small>
             </li>
@@ -101,13 +100,13 @@ onMounted(async () => {
         <div class="col-md-4">
           <h4>Top 5 per sforamento (%, mese)</h4>
           <ul v-if="result.topOverPct.length" class="list-group">
-            <li v-for="e in result.topOverPct.slice(0, 5)" :key="e.typeId" class="list-group-item list-group-item-danger">
+            <li v-for="e in result.topOverPct.slice(0, 5)" :key="e.typeId" class="list-group-item" :class="{ 'list-group-item-danger': e.overAmount !== null }">
               <div class="d-flex justify-content-between">
                 <span>
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                  
                 </span>
-                <strong>+{{ e.overPct!.toFixed(0) }}%</strong>
+                <strong v-if="e.overPct !== null">+{{ e.overPct.toFixed(0) }}%</strong>
+                <span v-else class="text-warning">{{ ((e.total / e.roof!) * 100).toFixed(0) }}% del tetto</span>
               </div>
               <small class="text-muted d-block"> mese {{ currency(e.total) }} · tetto {{ currency(e.roof) }}/mese</small>
             </li>
@@ -131,7 +130,6 @@ onMounted(async () => {
               <div class="d-flex justify-content-between">
                 <span>
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                  
                 </span>
                 <strong>{{ currency(e.total) }}</strong>
               </div>
@@ -142,13 +140,13 @@ onMounted(async () => {
         <div class="col-md-4">
           <h4>Top 5 per sforamento anno (EUR)</h4>
           <ul v-if="yearTop.topOverAmount.length" class="list-group">
-            <li v-for="e in yearTop.topOverAmount" :key="e.typeId" class="list-group-item list-group-item-danger">
+            <li v-for="e in yearTop.topOverAmount" :key="e.typeId" class="list-group-item" :class="{ 'list-group-item-danger': e.overAmount !== null }">
               <div class="d-flex justify-content-between">
                 <span>
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                  
                 </span>
-                <strong>+{{ currency(e.overAmount) }}</strong>
+                <strong v-if="e.overAmount !== null">+{{ currency(e.overAmount) }}</strong>
+                <span v-else class="text-warning">manca {{ currency(e.roof! * 12 - e.total) }} al tetto annuo</span>
               </div>
               <small class="text-muted d-block"> tot anno {{ currency(e.total) }} · tetto {{ currency(e.roof) }}/mese × 12 = {{ currency(e.roof! * 12) }}</small>
             </li>
@@ -158,13 +156,13 @@ onMounted(async () => {
         <div class="col-md-4">
           <h4>Top 5 per sforamento anno (%)</h4>
           <ul v-if="yearTop.topOverPct.length" class="list-group">
-            <li v-for="e in yearTop.topOverPct" :key="e.typeId" class="list-group-item list-group-item-danger">
+            <li v-for="e in yearTop.topOverPct" :key="e.typeId" class="list-group-item" :class="{ 'list-group-item-danger': e.overAmount !== null }">
               <div class="d-flex justify-content-between">
                 <span>
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                  
                 </span>
-                <strong>+{{ e.overPct!.toFixed(0) }}%</strong>
+                <strong v-if="e.overPct !== null">+{{ e.overPct.toFixed(0) }}%</strong>
+                <span v-else class="text-warning">{{ ((e.total / (e.roof! * 12)) * 100).toFixed(0) }}% del tetto annuo</span>
               </div>
               <small class="text-muted d-block"> tot anno {{ currency(e.total) }} · tetto {{ currency(e.roof) }}/mese × 12 = {{ currency(e.roof! * 12) }}</small>
             </li>

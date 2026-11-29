@@ -64,6 +64,26 @@ describe('monthSpendingTop', () => {
     expect(res.topOverAmount[0].overAmount).toBeCloseTo(50)
   })
 
+  it('fills the overage top-5 with the closest under-roof categories when fewer over', () => {
+    const over1 = type(1, 'Sport', { spending_roof: 100 })
+    const near1 = type(2, 'Casa', { spending_roof: 100 }) // 90 -> manca 10
+    const near2 = type(3, 'Auto', { spending_roof: 200 }) // 150 -> manca 50
+    const far = type(4, 'Extra', { spending_roof: 1000 }) // 100 -> manca 900
+    const noRoof = type(5, 'Altro')
+    const mOps = [
+      monthOp(1, 150, over1, 11),
+      monthOp(2, 90, near1, 11),
+      monthOp(3, 150, near2, 11),
+      monthOp(4, 100, far, 11),
+      monthOp(5, 500, noRoof, 11),
+    ]
+    const res = monthSpendingTop(mOps, [], REF, 5)
+    expect(res.topOverAmount.map((e) => e.typeName)).toEqual(['Sport', 'Casa', 'Auto', 'Extra'])
+    expect(res.topOverAmount[0].overAmount).toBeCloseTo(50)
+    expect(res.topOverAmount[1].overAmount).toBeNull() // filler, closest to roof
+    expect(res.topOverPct.map((e) => e.typeName)).toEqual(['Sport', 'Casa', 'Auto', 'Extra'])
+  })
+
   it('yearSpendingTop returns three top-5 lists on yearly totals (over vs roof*12)', () => {
     const t = type(1, 'Sport', { spending_roof: 100 }) // yearly roof 1200
     const yOps = [
