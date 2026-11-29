@@ -56,51 +56,65 @@ onMounted(async () => {
 <template>
   <div class="card border-primary mb-3">
     <div class="card-header bg-primary text-white">
-      <h3 class="card-title mb-0">Spese di {{ monthLabel }}</h3>
+      <h3 class="card-title mb-0">Spese di {{ monthLabel }} — top per categoria</h3>
     </div>
     <div class="card-body">
       <div v-if="loading" class="text-muted">Caricamento…</div>
       <div v-else-if="failed" class="alert alert-danger mb-0">
         Impossibile caricare le operazioni del mese corrente. Ricarica la pagina.
       </div>
-      <template v-else-if="result">
-        <div v-if="!result.topAbsolute.length" class="text-muted mb-3">
-          Nessuna spesa registrata a {{ monthLabel }}.
+      <div v-else-if="result && !result.topAbsolute.length" class="text-muted mb-0">
+        Nessuna spesa registrata a {{ monthLabel }}.
+      </div>
+      <div v-else-if="result" class="row">
+        <div class="col-md-4">
+          <h4>Top 5 per importo (mese)</h4>
+          <ul class="list-group">
+            <li v-for="e in monthTopAbsolute" :key="e.typeId" class="list-group-item">
+              <div class="d-flex justify-content-between">
+                <span>
+                  <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
+                  <router-link :to="`/types/${e.typeId}/edit`" class="btn btn-outline-secondary btn-sm ms-1 py-0" title="Modifica categoria">✏</router-link>
+                </span>
+                <strong>{{ currency(e.total) }}</strong>
+              </div>
+              <small v-if="e.roof !== null" class="text-muted d-block"> tetto {{ currency(e.roof) }}/mese</small>
+            </li>
+          </ul>
         </div>
-        <div v-else class="row">
-          <div class="col-md-6">
-            <h4>Top 5 per importo (mese)</h4>
-            <ul class="list-group">
-              <li v-for="e in monthTopAbsolute" :key="e.typeId" class="list-group-item">
-                <div class="d-flex justify-content-between">
-                  <span>
-                    <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                    <router-link :to="`/types/${e.typeId}/edit`" class="btn btn-outline-secondary btn-sm ms-1 py-0" title="Modifica categoria">✏</router-link>
-                  </span>
-                  <strong>{{ currency(e.total) }}</strong>
-                </div>
-                <small v-if="e.roof !== null" class="text-muted d-block"> tetto {{ currency(e.roof) }}/mese</small>
-              </li>
-            </ul>
-          </div>
-          <div class="col-md-6">
-            <h4>Oltre il tetto (mese)</h4>
-            <ul v-if="result.topOverAmount.length" class="list-group">
-              <li v-for="e in result.topOverAmount" :key="e.typeId" class="list-group-item list-group-item-danger">
-                <div class="d-flex justify-content-between">
-                  <span>
-                    <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                    <router-link :to="`/types/${e.typeId}/edit`" class="btn btn-outline-secondary btn-sm ms-1 py-0" title="Modifica categoria">✏</router-link>
-                  </span>
-                  <strong>+{{ currency(e.overAmount) }}/mese (+{{ e.overPct!.toFixed(0) }}%)</strong>
-                </div>
-                <small class="text-muted d-block"> mese {{ currency(e.total) }} · tetto {{ currency(e.roof) }}/mese</small>
-              </li>
-            </ul>
-            <p v-else class="text-muted">Nessuna categoria oltre il tetto a {{ monthLabel }}.</p>
-          </div>
+        <div class="col-md-4">
+          <h4>Top 5 per sforamento (EUR, mese)</h4>
+          <ul v-if="result.topOverAmount.length" class="list-group">
+            <li v-for="e in result.topOverAmount.slice(0, 5)" :key="e.typeId" class="list-group-item list-group-item-danger">
+              <div class="d-flex justify-content-between">
+                <span>
+                  <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
+                  <router-link :to="`/types/${e.typeId}/edit`" class="btn btn-outline-secondary btn-sm ms-1 py-0" title="Modifica categoria">✏</router-link>
+                </span>
+                <strong>+{{ currency(e.overAmount) }}/mese</strong>
+              </div>
+              <small class="text-muted d-block"> mese {{ currency(e.total) }} · tetto {{ currency(e.roof) }}/mese</small>
+            </li>
+          </ul>
+          <p v-else class="text-muted">Nessuna categoria oltre il tetto a {{ monthLabel }}.</p>
         </div>
-      </template>
+        <div class="col-md-4">
+          <h4>Top 5 per sforamento (%, mese)</h4>
+          <ul v-if="result.topOverPct.length" class="list-group">
+            <li v-for="e in result.topOverPct.slice(0, 5)" :key="e.typeId" class="list-group-item list-group-item-danger">
+              <div class="d-flex justify-content-between">
+                <span>
+                  <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
+                  <router-link :to="`/types/${e.typeId}/edit`" class="btn btn-outline-secondary btn-sm ms-1 py-0" title="Modifica categoria">✏</router-link>
+                </span>
+                <strong>+{{ e.overPct!.toFixed(0) }}%</strong>
+              </div>
+              <small class="text-muted d-block"> mese {{ currency(e.total) }} · tetto {{ currency(e.roof) }}/mese</small>
+            </li>
+          </ul>
+          <p v-else class="text-muted">Nessuna categoria oltre il tetto a {{ monthLabel }}.</p>
+        </div>
+      </div>
     </div>
   </div>
 
