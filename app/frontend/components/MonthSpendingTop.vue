@@ -215,9 +215,9 @@ onMounted(async () => {
               <router-link
                 :to="`/types/${e.typeId}/edit`"
                 class="btn btn-outline-secondary btn-sm"
-                title="Modifica il tetto di spesa della categoria"
-                aria-label="Modifica il tetto di spesa della categoria"
-              >✏️ Tetto</router-link>
+                title="Modifica la categoria e il suo tetto di spesa"
+                aria-label="Modifica la categoria e il suo tetto di spesa"
+              >✏️ Modifica</router-link>
             </span>
           </div>
           <small class="text-muted d-block">senza tetto</small>
