@@ -81,7 +81,60 @@ describe('SpendingVsIncomeBar', () => {
     const two = mount(SpendingVsIncomeBar, {
       props: { title: 'C', incomeRef: 1000, totalSpending: 1500, byType, over: true },
     })
-    const colors = two.findAll('.spending-segment').map((s) => s.attributes('style'))
-    expect(colors[0]).not.toBe(colors[1])
+    const bg = two.findAll('.spending-segment').map((s) => /background-color: ([^;]+)/.exec(s.attributes('style')!)![1])
+    expect(bg[0]).not.toBe(bg[1])
+    expect(bg[0]).not.toContain('hsl(0')
+  })
+
+  it('handles zero income reference without crashing', () => {
+    const wrapper = mount(SpendingVsIncomeBar, {
+      props: { title: 'Vuoto', incomeRef: 0, totalSpending: 0, byType: [], over: false },
+    })
+    expect(wrapper.findAll('.spending-segment')).toHaveLength(0)
+    expect(wrapper.find('.spending-marker').attributes('style')).toContain('left: 100%')
+
+    const withSpending = mount(SpendingVsIncomeBar, {
+      props: { title: 'Solo spese', incomeRef: 0, totalSpending: 500, byType: [{ type_id: 1, name: 'A', amount: 500 }], over: true },
+    })
+    expect(withSpending.find('.spending-marker').attributes('style')).toContain('left: 0%')
+    expect(withSpending.findAll('.spending-segment')[0].attributes('style')).toContain('width: 100%')
+  })
+
+  it('keeps a category at exactly 10% and lumps below it', () => {
+    const wrapper = mount(SpendingVsIncomeBar, {
+      props: {
+        title: 'Boundary',
+        incomeRef: 1000,
+        totalSpending: 1000,
+        byType: [
+          { type_id: 1, name: 'Grande', amount: 900 },
+          { type_id: 2, name: 'Esatta', amount: 100 },
+          { type_id: 3, name: 'Sotto', amount: 0.01 },
+        ],
+        over: false,
+      },
+    })
+    const segments = wrapper.findAll('.spending-segment')
+    expect(segments).toHaveLength(3)
+    expect(wrapper.text()).toContain('Esatta')
+    expect(wrapper.text()).toContain('Altro')
+    expect(wrapper.text()).not.toContain('Sotto')
+  })
+
+  it('clamps negative amounts to zero width', () => {
+    const wrapper = mount(SpendingVsIncomeBar, {
+      props: {
+        title: 'Neg',
+        incomeRef: 1000,
+        totalSpending: 100,
+        byType: [
+          { type_id: 1, name: 'A', amount: 100 },
+          { type_id: 2, name: 'Neg', amount: -50 },
+        ],
+        over: false,
+      },
+    })
+    const styles = wrapper.findAll('.spending-segment').map((s) => s.attributes('style')!)
+    expect(styles[1]).not.toContain('width: -')
   })
 })

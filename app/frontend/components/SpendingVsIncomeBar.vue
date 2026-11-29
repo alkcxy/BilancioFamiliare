@@ -11,11 +11,12 @@ const props = defineProps<{
   over: boolean
 }>()
 
-// golden-angle hue per segment index: maximally separated colors
+// golden-angle hue per segment index, offset to keep red (reserved for the
+// "over" state) out of the category palette
 const GOLDEN_ANGLE = 137.508
 
 function colorForIndex(i: number): string {
-  const h = (i * GOLDEN_ANGLE) % 360
+  const h = (i * GOLDEN_ANGLE + 210) % 360
   return `hsl(${h.toFixed(1)}, 70%, 45%)`
 }
 
@@ -31,10 +32,13 @@ const segments = computed(() => {
   const lumped = small.length
     ? [...big, { type_id: -1, name: 'Altro', amount: small.reduce((s, t) => s + t.amount, 0) }]
     : big
-  return lumped.map((t, i) => ({ ...t, pct: (t.amount / scale.value) * 100, color: colorForIndex(i) }))
+  return lumped.map((t, i) => ({ ...t, pct: Math.max(0, (t.amount / scale.value) * 100), color: colorForIndex(i) }))
 })
 
-const markerPct = computed(() => (scale.value > 0 ? (props.incomeRef / scale.value) * 100 : 100))
+const markerPct = computed(() => {
+  if (scale.value <= 0) return 100
+  return Math.min(100, Math.max(0, (props.incomeRef / scale.value) * 100))
+})
 </script>
 
 <template>

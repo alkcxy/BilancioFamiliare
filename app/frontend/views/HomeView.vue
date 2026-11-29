@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useOperationsStore } from '../stores/operations'
 import { operationService } from '../services/operationService'
 import { filterByOr } from '../utils/operationsGrouping'
@@ -19,10 +19,19 @@ const selectedYears = ref<number[]>([])
 const selectedTypes = ref<Type[]>([])
 const failed = ref(false)
 const spendingVsIncome = ref<SpendingVsIncome | null>(null)
+const summaryFailed = ref(false)
 
-onMounted(() => {
-  operationService.spendingVsIncome().then((d) => (spendingVsIncome.value = d)).catch(() => (failed.value = true))
-})
+function loadSummary() {
+  summaryFailed.value = false
+  operationService
+    .spendingVsIncome()
+    .then((d) => (spendingVsIncome.value = d))
+    .catch(() => (summaryFailed.value = true))
+}
+
+onMounted(loadSummary)
+// live updates via ActionCable mutate the store: refresh the summary too
+watch(() => store.maxByYear, loadSummary)
 
 const allOps = computed(() => selectedYears.value.flatMap((y) => store.byYear.get(y) ?? []))
 
@@ -45,6 +54,10 @@ function onYearsChanged(years: number[]) {
   <div>
     <div class="page-header">
       <h1>Grafici generali</h1>
+    </div>
+
+    <div v-if="summaryFailed" class="alert alert-warning mt-3">
+      Impossibile caricare il riepilogo spese vs entrate.
     </div>
 
     <template v-if="spendingVsIncome">
