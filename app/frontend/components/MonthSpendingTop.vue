@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { operationService } from '../services/operationService'
-import { monthSpendingTop, yearOpsForType, type MonthSpendingTop } from '../utils/monthSpendingTop'
+import { monthSpendingTop, yearOpsForType, type MonthSpendingEntry, type MonthSpendingTop } from '../utils/monthSpendingTop'
 import type { Operation } from '../types'
 import { MONTHS } from '../utils/months'
 import { currency } from '../utils/format'
@@ -15,16 +15,17 @@ const loading = ref(true)
 const failed = ref(false)
 const result = ref<MonthSpendingTop | null>(null)
 const yearOps = ref<Operation[]>([])
-const expanded = ref<number | null>(null)
+const modalEntry = ref<MonthSpendingEntry | null>(null)
 
 const monthLabel = computed(() => `${MONTHS[month - 1].name} ${year}`)
+const modalOps = computed(() => (modalEntry.value ? yearOpsForType(yearOps.value, modalEntry.value.typeId) : []))
 
-function toggleType(typeId: number) {
-  expanded.value = expanded.value === typeId ? null : typeId
+function openModal(e: MonthSpendingEntry) {
+  modalEntry.value = e
 }
 
-function opsFor(typeId: number): Operation[] {
-  return yearOpsForType(yearOps.value, typeId)
+function closeModal() {
+  modalEntry.value = null
 }
 
 onMounted(async () => {
@@ -59,16 +60,10 @@ onMounted(async () => {
           <ul class="list-group">
             <li v-for="e in result.topAbsolute" :key="e.typeId" class="list-group-item">
               <div class="d-flex justify-content-between">
-                <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="toggleType(e.typeId)">{{ e.typeName }}</button>
+                <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
                 <strong>{{ currency(e.total) }}</strong>
               </div>
               <small v-if="e.roof !== null" class="text-muted d-block"> tetto {{ currency(e.roof) }}/mese</small>
-              <ul v-if="expanded === e.typeId" class="list-group list-group-flush mt-1">
-                <li v-for="op in opsFor(e.typeId)" :key="op.id" class="list-group-item d-flex justify-content-between px-2 py-1">
-                  <span>{{ op.date }}<small v-if="op.note" class="text-muted"> — {{ op.note }}</small></span>
-                  <span>{{ currency(op.amount) }}</span>
-                </li>
-              </ul>
             </li>
           </ul>
         </div>
@@ -81,16 +76,10 @@ onMounted(async () => {
               class="list-group-item list-group-item-danger"
             >
               <div class="d-flex justify-content-between">
-                <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="toggleType(e.typeId)">{{ e.typeName }}</button>
+                <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
                 <strong>+{{ currency(e.overAmount) }}/mese</strong>
               </div>
               <small class="text-muted d-block"> tetto {{ currency(e.roof) }} · mese {{ currency(e.total) }} · media annua {{ currency(e.yearAvg) }}</small>
-              <ul v-if="expanded === e.typeId" class="list-group list-group-flush mt-1">
-                <li v-for="op in opsFor(e.typeId)" :key="op.id" class="list-group-item d-flex justify-content-between px-2 py-1">
-                  <span>{{ op.date }}<small v-if="op.note" class="text-muted"> — {{ op.note }}</small></span>
-                  <span>{{ currency(op.amount) }}</span>
-                </li>
-              </ul>
             </li>
           </ul>
           <p v-else class="text-muted">Nessuna categoria oltre il tetto.</p>
@@ -104,20 +93,40 @@ onMounted(async () => {
               class="list-group-item list-group-item-danger"
             >
               <div class="d-flex justify-content-between">
-                <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="toggleType(e.typeId)">{{ e.typeName }}</button>
+                <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
                 <strong>+{{ e.overPct!.toFixed(0) }}%</strong>
               </div>
               <small class="text-muted d-block"> tetto {{ currency(e.roof) }} · mese {{ currency(e.total) }} · media annua {{ currency(e.yearAvg) }}</small>
-              <ul v-if="expanded === e.typeId" class="list-group list-group-flush mt-1">
-                <li v-for="op in opsFor(e.typeId)" :key="op.id" class="list-group-item d-flex justify-content-between px-2 py-1">
-                  <span>{{ op.date }}<small v-if="op.note" class="text-muted"> — {{ op.note }}</small></span>
-                  <span>{{ currency(op.amount) }}</span>
-                </li>
-              </ul>
             </li>
           </ul>
           <p v-else class="text-muted">Nessuna categoria oltre il tetto.</p>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div
+    v-if="modalEntry"
+    class="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
+    style="background: rgba(0,0,0,0.5); z-index: 1050"
+    @click.self="closeModal"
+  >
+    <div class="card shadow" style="width: min(720px, 92vw); max-height: 85vh; display: flex; flex-direction: column">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <strong>{{ modalEntry.typeName }} — operazioni {{ year }} ({{ modalOps.length }})</strong>
+        <button type="button" class="btn-close" aria-label="Chiudi" @click="closeModal"></button>
+      </div>
+      <div class="card-body overflow-auto p-0">
+        <ul class="list-group list-group-flush">
+          <li v-for="op in modalOps" :key="op.id" class="list-group-item d-flex justify-content-between">
+            <span>
+              <router-link :to="`/operations/${op.id}/edit`" target="_blank">{{ op.date }}</router-link>
+              <small v-if="op.note" class="text-muted"> — {{ op.note }}</small>
+            </span>
+            <span>{{ currency(op.amount) }}</span>
+          </li>
+        </ul>
+        <p v-if="!modalOps.length" class="text-muted p-3 mb-0">Nessuna operazione a {{ year }}.</p>
       </div>
     </div>
   </div>
