@@ -1,23 +1,7 @@
 import { api } from '../lib/api'
 import { useOperationsStore } from '../stores/operations'
+import { limitAmount } from '../utils/spendingLimit'
 import type { Operation, MaxEntry, OperationType } from '../types'
-
-function limitAmount(
-  spending_limit: Record<string, { year: number; month: number; amount: number }>,
-  opDate: string,
-): { year: number; month: number; amount: number } | undefined {
-  const date = new Date(opDate)
-  const checkers = Object.keys(spending_limit)
-    .filter((k) => !isNaN(Number(k)))
-    .map((k) => spending_limit[k])
-    .filter(
-      (entry) =>
-        entry.year < date.getFullYear() ||
-        (entry.year === date.getFullYear() && entry.month <= date.getMonth() + 1),
-    )
-    .sort((a, b) => (a.year === b.year ? b.month - a.month : b.year - a.year))
-  return checkers[0]
-}
 
 export interface OperationPayload {
   date: string
@@ -115,4 +99,5 @@ export const operationService = {
   ) {
     return limitAmount(spending_limit, opDate)
   },
+
 }
