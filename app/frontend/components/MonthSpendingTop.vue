@@ -236,9 +236,17 @@ onMounted(async () => {
     @click.self="closeModal"
   >
     <div class="card shadow" style="width: min(720px, 92vw); max-height: 85vh; display: flex; flex-direction: column">
-      <div class="card-header d-flex justify-content-between align-items-center">
-        <strong>{{ modalEntry.typeName }} — operazioni {{ year }} ({{ modalOps.length }})</strong>
-        <button type="button" class="btn-close" aria-label="Chiudi" @click="closeModal"></button>
+      <div class="card-header d-flex justify-content-between align-items-center gap-2">
+        <strong class="text-break">{{ modalEntry.typeName }} — operazioni {{ year }} ({{ modalOps.length }})</strong>
+        <span class="d-flex align-items-center gap-2 flex-shrink-0">
+          <router-link
+            :to="`/types/${modalEntry.typeId}/edit`"
+            class="btn btn-outline-secondary btn-sm"
+            title="Modifica la categoria e il suo tetto di spesa"
+            aria-label="Modifica la categoria e il suo tetto di spesa"
+          >✏️ Modifica</router-link>
+          <button type="button" class="btn-close" aria-label="Chiudi" @click="closeModal"></button>
+        </span>
       </div>
       <div class="card-body overflow-auto p-0">
         <ul class="list-group list-group-flush">
