@@ -104,3 +104,20 @@ describe('App navbar year/month selection', () => {
     expect(toggles).toContain('Mese')
   })
 })
+
+describe('App navbar sticky behaviour', () => {
+  it('keeps the navbar sticky at the top of the viewport', () => {
+    const wrapper = mountApp()
+    const nav = wrapper.find('nav.navbar')
+    expect(nav.exists()).toBe(true)
+    expect(nav.classes()).toContain('sticky-top')
+  })
+
+  it('spans the full viewport width with content aligned in a container', () => {
+    const wrapper = mountApp()
+    const nav = wrapper.find('nav.navbar')
+    expect(nav.exists()).toBe(true)
+    expect(nav.element.parentElement?.classList.contains('container')).toBe(false)
+    expect(nav.find(':scope > .container').exists()).toBe(true)
+  })
+})

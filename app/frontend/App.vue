@@ -57,8 +57,8 @@ watch(
 </script>
 
 <template>
-  <div class="container" @click.self="close">
-    <nav v-if="auth.isAuthenticated" class="navbar navbar-expand-lg navbar-light bg-light mb-3 px-2">
+  <nav v-if="auth.isAuthenticated" class="navbar navbar-expand-lg navbar-light bg-light mb-3 sticky-top">
+    <div class="container">
       <router-link to="/" class="navbar-brand" @click="close">Bilancio</router-link>
 
       <button class="navbar-toggler ms-auto" type="button" @click.stop="navOpen = !navOpen; openMenu = null">
@@ -143,8 +143,10 @@ watch(
           <router-link to="/logout" class="nav-link text-danger" @click="close">Esci</router-link>
         </div>
       </div>
-    </nav>
+    </div>
+  </nav>
 
+  <div class="container" @click.self="close">
     <router-view :key="route.fullPath" @click="close" />
 
     <router-link
