@@ -62,11 +62,11 @@ function onYearsChanged(years: number[]) {
 
     <template v-if="spendingVsIncome">
       <SpendingVsIncomeBar
-        title="Ultimo mese vs entrate medie (12 mesi)"
+        title="Mese corrente vs entrate medie (12 mesi)"
         :income-ref="spendingVsIncome.avg_monthly_income_12m"
-        :total-spending="spendingVsIncome.last_month.total_spending"
-        :by-type="spendingVsIncome.last_month.by_type"
-        :over="spendingVsIncome.last_month.over"
+        :total-spending="spendingVsIncome.current_month.total_spending"
+        :by-type="spendingVsIncome.current_month.by_type"
+        :over="spendingVsIncome.current_month.over"
       />
       <SpendingVsIncomeBar
         :title="`Anno ${spendingVsIncome.current_year.year} vs guadagni anno in corso`"

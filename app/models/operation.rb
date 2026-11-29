@@ -47,21 +47,21 @@ class Operation < ApplicationRecord
     income_12m = where(sign: '+').where('date > ? AND date <= ?', today - 12.months, today).sum(:amount)
     avg_monthly_income = (income_12m / 12.0).round(2)
 
-    last_month_date = today.beginning_of_month - 1.day
-    last_month_total = by_month(last_month_date.year, last_month_date.month).where(sign: '-').sum(:amount)
+    current_month_spending = by_month(today.year, today.month).where(sign: '-')
+    current_month_total = current_month_spending.sum(:amount)
 
     cy_income = where(sign: '+', year: today.year).sum(:amount)
     cy_total = where(sign: '-', year: today.year).sum(:amount)
 
     {
       avg_monthly_income_12m: avg_monthly_income.to_f,
-      last_month: {
-        year: last_month_date.year,
-        month: last_month_date.month,
+      current_month: {
+        year: today.year,
+        month: today.month,
         income_ref: avg_monthly_income.to_f,
-        total_spending: last_month_total.to_f,
-        over: last_month_total.round(2) > avg_monthly_income,
-        by_type: spending_by_type(by_month(last_month_date.year, last_month_date.month).where(sign: '-')),
+        total_spending: current_month_total.to_f,
+        over: current_month_total.round(2) > avg_monthly_income,
+        by_type: spending_by_type(current_month_spending),
       },
       current_year: {
         year: today.year,

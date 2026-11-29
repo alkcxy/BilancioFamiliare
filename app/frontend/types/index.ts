@@ -42,7 +42,7 @@ export interface SpendingSegment {
 
 export interface SpendingVsIncome {
   avg_monthly_income_12m: number
-  last_month: {
+  current_month: {
     year: number
     month: number
     income_ref: number

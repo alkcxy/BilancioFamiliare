@@ -587,9 +587,9 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       (0..11).each do |i|
         Operation.create!(sign: '+', amount: 1000, type_id: type_b.id, user_id: u.id, date: Date.new(2026, 6, 15) - i.months, note: 'in')
       end
-      Operation.create!(sign: '-', amount: 900, type_id: type_a.id, user_id: u.id, date: Date.new(2026, 5, 10))
-      Operation.create!(sign: '-', amount: 600, type_id: type_b.id, user_id: u.id, date: Date.new(2026, 5, 20))
-      Operation.create!(sign: '-', amount: 500, type_id: type_a.id, user_id: u.id, date: Date.new(2026, 6, 10))
+      Operation.create!(sign: '-', amount: 900, type_id: type_a.id, user_id: u.id, date: Date.new(2026, 6, 10))
+      Operation.create!(sign: '-', amount: 600, type_id: type_b.id, user_id: u.id, date: Date.new(2026, 6, 11))
+      Operation.create!(sign: '-', amount: 500, type_id: type_a.id, user_id: u.id, date: Date.new(2026, 6, 12))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_response :success
@@ -597,11 +597,11 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
       assert_equal 1000.0, json['avg_monthly_income_12m'].to_f
 
-      lm = json['last_month']
+      lm = json['current_month']
       assert_equal 2026, lm['year']
-      assert_equal 5, lm['month']
+      assert_equal 6, lm['month']
       assert_equal 1000.0, lm['income_ref'].to_f
-      assert_equal 1500.0, lm['total_spending'].to_f
+      assert_equal 2000.0, lm['total_spending'].to_f
       assert_equal true, lm['over']
       assert_equal 2, lm['by_type'].size
 
@@ -635,7 +635,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       json = JSON.parse(response.body)
       assert_equal 83.33, json['avg_monthly_income_12m']
-      assert_equal 83.33, json['last_month']['income_ref']
+      assert_equal 83.33, json['current_month']['income_ref']
     end
   end
 
@@ -675,17 +675,17 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       u = users(:one)
       t = types(:one)
       Operation.create!(sign: '+', amount: 1200, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
-      Operation.create!(sign: '-', amount: 100, type_id: t.id, user_id: u.id, date: Date.new(2026, 5, 1))
+      Operation.create!(sign: '-', amount: 100, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       json = JSON.parse(response.body)
       assert_kind_of Float, json['avg_monthly_income_12m']
-      assert_kind_of Float, json['last_month']['total_spending']
-      assert_kind_of Float, json['last_month']['income_ref']
+      assert_kind_of Float, json['current_month']['total_spending']
+      assert_kind_of Float, json['current_month']['income_ref']
       assert_kind_of Float, json['current_year']['income']
       assert_kind_of Float, json['current_year']['total_spending']
       assert_kind_of Float, json['limits']['total_limit']
-      json['last_month']['by_type'].each { |r| assert_kind_of Float, r['amount'] }
+      json['current_month']['by_type'].each { |r| assert_kind_of Float, r['amount'] }
     end
   end
 
@@ -696,16 +696,16 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       json = JSON.parse(response.body)
       assert_equal 0.0, json['avg_monthly_income_12m']
-      assert_equal 0.0, json['last_month']['total_spending']
-      assert_equal false, json['last_month']['over']
-      assert_empty json['last_month']['by_type']
+      assert_equal 0.0, json['current_month']['total_spending']
+      assert_equal false, json['current_month']['over']
+      assert_empty json['current_month']['by_type']
       assert_equal 0.0, json['current_year']['income']
       assert_empty json['current_year']['by_type']
       assert_equal 0.0, json['limits']['total_limit']
     end
   end
 
-  test "spending_vs_income last month crosses year boundary in January and excludes future income" do
+  test "spending_vs_income current month in January and excludes future income" do
     travel_to Date.new(2026, 1, 15) do
       Operation.delete_all
       u = users(:one)
@@ -714,17 +714,17 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       Operation.create!(sign: '+', amount: 1200, type_id: t.id, user_id: u.id, date: Date.new(2025, 1, 20))
       # futura: non deve contare
       Operation.create!(sign: '+', amount: 99999, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
-      # dicembre 2025: ultimo mese completo
-      Operation.create!(sign: '-', amount: 300, type_id: t.id, user_id: u.id, date: Date.new(2025, 12, 10))
+      # gennaio 2026: mese corrente
+      Operation.create!(sign: '-', amount: 300, type_id: t.id, user_id: u.id, date: Date.new(2026, 1, 10))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       json = JSON.parse(response.body)
       assert_equal 100.0, json['avg_monthly_income_12m']
-      assert_equal 2025, json['last_month']['year']
-      assert_equal 12, json['last_month']['month']
-      assert_equal 300.0, json['last_month']['total_spending']
+      assert_equal 2026, json['current_month']['year']
+      assert_equal 1, json['current_month']['month']
+      assert_equal 300.0, json['current_month']['total_spending']
       assert_equal 2026, json['current_year']['year']
-      assert_equal 0.0, json['current_year']['total_spending']
+      assert_equal 300.0, json['current_year']['total_spending']
     end
   end
 
@@ -735,14 +735,14 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       u2 = users(:two)
       master = Type.create!(name: "Master")
       synonym = Type.create!(name: "Sinonimo", master_type_id: master.id)
-      Operation.create!(sign: '-', amount: 100, type_id: master.id, user_id: u1.id, date: Date.new(2026, 5, 5))
-      Operation.create!(sign: '-', amount: 50, type_id: synonym.id, user_id: u2.id, date: Date.new(2026, 5, 6))
+      Operation.create!(sign: '-', amount: 100, type_id: master.id, user_id: u1.id, date: Date.new(2026, 6, 5))
+      Operation.create!(sign: '-', amount: 50, type_id: synonym.id, user_id: u2.id, date: Date.new(2026, 6, 6))
       Operation.create!(sign: '+', amount: 2400, type_id: master.id, user_id: u2.id, date: Date.new(2026, 6, 1))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       json = JSON.parse(response.body)
       assert_equal 200.0, json['avg_monthly_income_12m']
-      lm = json['last_month']
+      lm = json['current_month']
       assert_equal 150.0, lm['total_spending']
       assert_equal 1, lm['by_type'].size
       assert_equal 'Master', lm['by_type'][0]['name']
