@@ -576,4 +576,46 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     json = JSON.parse(response.body)
     assert json.none? { |m| m['id'] == @operation.id }
   end
+
+  test "spending_vs_income returns breakdown for last month and current year" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      type_a = Type.create!(name: "Spesa A")
+      type_b = types(:one)
+      u = users(:one)
+
+      (0..11).each do |i|
+        Operation.create!(sign: '+', amount: 1000, type_id: type_b.id, user_id: u.id, date: Date.new(2026, 6, 15) - i.months, note: 'in')
+      end
+      Operation.create!(sign: '-', amount: 900, type_id: type_a.id, user_id: u.id, date: Date.new(2026, 5, 10))
+      Operation.create!(sign: '-', amount: 600, type_id: type_b.id, user_id: u.id, date: Date.new(2026, 5, 20))
+      Operation.create!(sign: '-', amount: 500, type_id: type_a.id, user_id: u.id, date: Date.new(2026, 6, 10))
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+
+      assert_equal 1000.0, json['avg_monthly_income_12m'].to_f
+
+      lm = json['last_month']
+      assert_equal 2026, lm['year']
+      assert_equal 5, lm['month']
+      assert_equal 1000.0, lm['income_ref'].to_f
+      assert_equal 1500.0, lm['total_spending'].to_f
+      assert_equal true, lm['over']
+      assert_equal 2, lm['by_type'].size
+
+      cy = json['current_year']
+      assert_equal 2026, cy['year']
+      assert_equal 6000.0, cy['income'].to_f
+      assert_equal 2000.0, cy['total_spending'].to_f
+      assert_equal false, cy['over']
+      assert_equal 2, cy['by_type'].size
+    end
+  end
+
+  test "spending_vs_income returns 401 without auth token" do
+    get spending_vs_income_operations_path, as: :json
+    assert_response :unauthorized
+  end
 end

@@ -34,6 +34,31 @@ export interface MaxEntry {
   id?: number
 }
 
+export interface SpendingSegment {
+  type_id: number
+  name: string
+  amount: number
+}
+
+export interface SpendingVsIncome {
+  avg_monthly_income_12m: number
+  last_month: {
+    year: number
+    month: number
+    income_ref: number
+    total_spending: number
+    over: boolean
+    by_type: SpendingSegment[]
+  }
+  current_year: {
+    year: number
+    income: number
+    total_spending: number
+    over: boolean
+    by_type: SpendingSegment[]
+  }
+}
+
 export interface CablePayload {
   method: 'create' | 'update' | 'destroy'
   message: Operation | Operation[]

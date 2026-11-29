@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useOperationsStore } from '../stores/operations'
 import { operationService } from '../services/operationService'
 import { filterByOr } from '../utils/operationsGrouping'
@@ -8,15 +8,21 @@ import { currency } from '../utils/format'
 import FilterYears from './FilterYears.vue'
 import FilterTypes from './FilterTypes.vue'
 import MonthSpendingTop from '../components/MonthSpendingTop.vue'
+import SpendingVsIncomeBar from '../components/SpendingVsIncomeBar.vue'
 import BarChart from '../components/charts/BarChart.vue'
 import LineChart from '../components/charts/LineChart.vue'
-import type { Type } from '../types'
+import type { Type, SpendingVsIncome } from '../types'
 
 const store = useOperationsStore()
 
 const selectedYears = ref<number[]>([])
 const selectedTypes = ref<Type[]>([])
 const failed = ref(false)
+const spendingVsIncome = ref<SpendingVsIncome | null>(null)
+
+onMounted(() => {
+  operationService.spendingVsIncome().then((d) => (spendingVsIncome.value = d)).catch(() => (failed.value = true))
+})
 
 const allOps = computed(() => selectedYears.value.flatMap((y) => store.byYear.get(y) ?? []))
 
@@ -40,6 +46,23 @@ function onYearsChanged(years: number[]) {
     <div class="page-header">
       <h1>Grafici generali</h1>
     </div>
+
+    <template v-if="spendingVsIncome">
+      <SpendingVsIncomeBar
+        title="Ultimo mese vs entrate medie (12 mesi)"
+        :income-ref="spendingVsIncome.avg_monthly_income_12m"
+        :total-spending="spendingVsIncome.last_month.total_spending"
+        :by-type="spendingVsIncome.last_month.by_type"
+        :over="spendingVsIncome.last_month.over"
+      />
+      <SpendingVsIncomeBar
+        :title="`Anno ${spendingVsIncome.current_year.year} vs guadagni anno in corso`"
+        :income-ref="spendingVsIncome.current_year.income"
+        :total-spending="spendingVsIncome.current_year.total_spending"
+        :by-type="spendingVsIncome.current_year.by_type"
+        :over="spendingVsIncome.current_year.over"
+      />
+    </template>
 
     <MonthSpendingTop />
 
