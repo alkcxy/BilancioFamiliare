@@ -201,12 +201,24 @@ onMounted(async () => {
       <p v-if="!yearNoRoofTop.length" class="text-muted mb-0">Tutte le categorie con spese hanno un tetto.</p>
       <ul v-else class="list-group">
         <li v-for="e in yearNoRoofTop" :key="e.typeId" class="list-group-item">
-          <div class="d-flex justify-content-between">
-            <span>
-              <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-              <router-link :to="`/types/${e.typeId}/edit`" class="btn btn-outline-secondary btn-sm ms-1 py-0" title="Modifica categoria">✏</router-link>
+          <div class="d-flex justify-content-between align-items-center gap-2">
+            <span class="text-break">{{ e.typeName }}</span>
+            <span class="d-flex align-items-center gap-1 flex-shrink-0">
+              <strong>{{ currency(e.total) }}</strong>
+              <button
+                type="button"
+                class="btn btn-outline-primary btn-sm"
+                title="Mostra le operazioni dell'anno per questa categoria"
+                aria-label="Mostra le operazioni dell'anno per questa categoria"
+                @click="openModal(e)"
+              >📋 Operazioni</button>
+              <router-link
+                :to="`/types/${e.typeId}/edit`"
+                class="btn btn-outline-secondary btn-sm"
+                title="Modifica il tetto di spesa della categoria"
+                aria-label="Modifica il tetto di spesa della categoria"
+              >✏️ Tetto</router-link>
             </span>
-            <strong>{{ currency(e.total) }}</strong>
           </div>
           <small class="text-muted d-block">senza tetto</small>
         </li>
