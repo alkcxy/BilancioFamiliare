@@ -29,6 +29,12 @@ function sumExpensesByType(ops: Operation[]): Map<string, { typeId: number; type
   return groups
 }
 
+export function yearOpsForType(yearOps: Operation[], typeId: number): Operation[] {
+  return yearOps
+    .filter((o) => o.type_id === typeId)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+}
+
 export function monthSpendingTop(
   monthOps: Operation[],
   yearOps: Operation[],
