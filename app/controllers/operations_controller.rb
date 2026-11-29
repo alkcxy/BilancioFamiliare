@@ -25,6 +25,13 @@ class OperationsController < ApplicationController
     end
   end
 
+  # GET /operations/spending_vs_income.json
+  def spending_vs_income
+    respond_to do |format|
+      format.json { render json: Operation.spending_vs_income }
+    end
+  end
+
   def calendar_month
     respond_to do |format|
       format.json do

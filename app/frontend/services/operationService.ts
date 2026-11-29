@@ -1,7 +1,7 @@
 import { api } from '../lib/api'
 import { useOperationsStore } from '../stores/operations'
 import { limitAmount } from '../utils/spendingLimit'
-import type { Operation, MaxEntry, OperationType } from '../types'
+import type { Operation, MaxEntry, OperationType, SpendingVsIncome } from '../types'
 
 export interface OperationPayload {
   date: string
@@ -27,6 +27,8 @@ export const operationService = {
       return data
     })
   },
+
+  spendingVsIncome: () => api.get<SpendingVsIncome>('/operations/spending_vs_income.json'),
 
   async getList(key?: string): Promise<Operation[]> {
     await this.getMax()

@@ -576,4 +576,221 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     json = JSON.parse(response.body)
     assert json.none? { |m| m['id'] == @operation.id }
   end
+
+  test "spending_vs_income returns breakdown for last month and current year" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      type_a = Type.create!(name: "Spesa A")
+      type_b = types(:one)
+      u = users(:one)
+
+      (0..11).each do |i|
+        Operation.create!(sign: '+', amount: 1000, type_id: type_b.id, user_id: u.id, date: Date.new(2026, 6, 15) - i.months, note: 'in')
+      end
+      Operation.create!(sign: '-', amount: 900, type_id: type_a.id, user_id: u.id, date: Date.new(2026, 6, 10))
+      Operation.create!(sign: '-', amount: 600, type_id: type_b.id, user_id: u.id, date: Date.new(2026, 6, 11))
+      Operation.create!(sign: '-', amount: 500, type_id: type_a.id, user_id: u.id, date: Date.new(2026, 6, 12))
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+
+      assert_equal 1000.0, json['avg_monthly_income_12m'].to_f
+
+      lm = json['current_month']
+      assert_equal 2026, lm['year']
+      assert_equal 6, lm['month']
+      assert_equal 1000.0, lm['income_ref'].to_f
+      assert_equal 2000.0, lm['total_spending'].to_f
+      assert_equal true, lm['over']
+      assert_equal 2, lm['by_type'].size
+
+      cy = json['current_year']
+      assert_equal 2026, cy['year']
+      assert_equal 6000.0, cy['income'].to_f
+      assert_equal 2000.0, cy['total_spending'].to_f
+      assert_equal false, cy['over']
+      assert_equal 2, cy['by_type'].size
+    end
+  end
+
+  test "spending_vs_income returns 401 without auth token" do
+    get spending_vs_income_operations_path, as: :json
+    assert_response :unauthorized
+  end
+
+  test "spending_vs_income returns 401 with a malformed token instead of 500" do
+    get spending_vs_income_operations_path, headers: { authorization: 'Bearer not-a-jwt' }, as: :json
+    assert_response :unauthorized
+  end
+
+  test "spending_vs_income rounds the average income to 2 decimals" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      u = users(:one)
+      t = types(:one)
+      Operation.create!(sign: '+', amount: 1000, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal 83.33, json['avg_monthly_income_12m']
+      assert_equal 83.33, json['current_month']['income_ref']
+    end
+  end
+
+  test "spending_vs_income limits section averages category limits over the current year applying variations" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      u = users(:one)
+      t = types(:one)
+      12.times { |i| Operation.create!(sign: '+', amount: 1000, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 15) - i.months) }
+
+      limited = Type.create!(name: "Con tetto", spending_roof: 500)
+      limited.update_column(:spending_limit, { "1" => { year: 2026, month: 6, amount: 800 } })
+      array_limited = Type.create!(name: "Tetto array", spending_roof: 100)
+      array_limited.update_column(:spending_limit, [{ year: 2026, month: 3, amount: 300 }])
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+
+      limits = json['limits']
+      assert_equal 2026, limits['year']
+      assert_equal 1000.0, limits['income_ref']
+      # mesi 1-5 a 500, mesi 6-12 a 800 -> (5*500 + 7*800) / 12 = 675
+      # array legacy: mesi 1-2 a 100, mesi 3-12 a 300 -> (2*100 + 10*300) / 12 = 266.67
+      assert_equal 941.67, limits['total_limit']
+      assert_equal false, limits['over']
+      entry = limits['by_type'].find { |r| r['name'] == 'Con tetto' }
+      assert_equal 675.0, entry['amount']
+      entry = limits['by_type'].find { |r| r['name'] == 'Tetto array' }
+      assert_equal 266.67, entry['amount']
+    end
+  end
+
+  test "spending_vs_income returns numeric JSON types" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      u = users(:one)
+      t = types(:one)
+      Operation.create!(sign: '+', amount: 1200, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '-', amount: 100, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      json = JSON.parse(response.body)
+      assert_kind_of Float, json['avg_monthly_income_12m']
+      assert_kind_of Float, json['current_month']['total_spending']
+      assert_kind_of Float, json['current_month']['income_ref']
+      assert_kind_of Float, json['current_year']['income']
+      assert_kind_of Float, json['current_year']['total_spending']
+      assert_kind_of Float, json['limits']['total_limit']
+      json['current_month']['by_type'].each { |r| assert_kind_of Float, r['amount'] }
+    end
+  end
+
+  test "spending_vs_income handles zero operations" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal 0.0, json['avg_monthly_income_12m']
+      assert_equal 0.0, json['current_month']['total_spending']
+      assert_equal false, json['current_month']['over']
+      assert_empty json['current_month']['by_type']
+      assert_equal 0.0, json['current_year']['income']
+      assert_empty json['current_year']['by_type']
+      assert_equal 0.0, json['limits']['total_limit']
+    end
+  end
+
+  test "spending_vs_income current month in January and excludes future income" do
+    travel_to Date.new(2026, 1, 15) do
+      Operation.delete_all
+      u = users(:one)
+      t = types(:one)
+      # 12 mesi fa: 2025-01-15, dentro la finestra (2025-01-15, 2026-01-15]
+      Operation.create!(sign: '+', amount: 1200, type_id: t.id, user_id: u.id, date: Date.new(2025, 1, 20))
+      # futura: non deve contare
+      Operation.create!(sign: '+', amount: 99999, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      # gennaio 2026: mese corrente
+      Operation.create!(sign: '-', amount: 300, type_id: t.id, user_id: u.id, date: Date.new(2026, 1, 10))
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      json = JSON.parse(response.body)
+      assert_equal 100.0, json['avg_monthly_income_12m']
+      assert_equal 2026, json['current_month']['year']
+      assert_equal 1, json['current_month']['month']
+      assert_equal 300.0, json['current_month']['total_spending']
+      assert_equal 2026, json['current_year']['year']
+      assert_equal 300.0, json['current_year']['total_spending']
+    end
+  end
+
+  test "spending_vs_income aggregates across users and groups by master type" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      u1 = users(:one)
+      u2 = users(:two)
+      master = Type.create!(name: "Master")
+      synonym = Type.create!(name: "Sinonimo", master_type_id: master.id)
+      Operation.create!(sign: '-', amount: 100, type_id: master.id, user_id: u1.id, date: Date.new(2026, 6, 5))
+      Operation.create!(sign: '-', amount: 50, type_id: synonym.id, user_id: u2.id, date: Date.new(2026, 6, 6))
+      Operation.create!(sign: '+', amount: 2400, type_id: master.id, user_id: u2.id, date: Date.new(2026, 6, 1))
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      json = JSON.parse(response.body)
+      assert_equal 200.0, json['avg_monthly_income_12m']
+      lm = json['current_month']
+      assert_equal 150.0, lm['total_spending']
+      assert_equal 1, lm['by_type'].size
+      assert_equal 'Master', lm['by_type'][0]['name']
+      assert_equal 150.0, lm['by_type'][0]['amount']
+    end
+  end
+
+  test "spending_vs_income survives malformed spending_limit data" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      u = users(:one)
+      t = types(:one)
+      Operation.create!(sign: '+', amount: 1200, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
+
+      Type.create!(name: "Scalar limit", spending_roof: 100).update_column(:spending_limit, "garbage string")
+      Type.create!(name: "Bad entries", spending_roof: 200).update_column(:spending_limit, [
+        { "year" => "x", "month" => 1, "amount" => "abc" },
+        "garbage",
+        nil,
+        { "year" => 2026, "month" => 13, "amount" => 50 },
+        { "year" => 2026, "month" => 3, "amount" => { "x" => 1 } },
+        { "year" => 2026, "month" => 4, "amount" => 400 },
+      ])
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      limits = json['limits']
+      # solo l'entry valida (2026-04, 400) conta: mesi 1-3 a 200 (roof), 4-12 a 400 -> (600 + 3600)/12 = 350
+      entry = limits['by_type'].find { |r| r['name'] == 'Bad entries' }
+      assert_equal 350.0, entry['amount']
+      assert limits['by_type'].any? { |r| r['name'] == 'Scalar limit' }
+    end
+  end
+
+  test "spending_vs_income limits over flag is true when total limit exceeds avg income" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      u = users(:one)
+      t = types(:one)
+      Operation.create!(sign: '+', amount: 1200, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Type.create!(name: "Tetto alto", spending_roof: 500)
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      json = JSON.parse(response.body)
+      assert_equal 100.0, json['limits']['income_ref']
+      assert_equal 500.0, json['limits']['total_limit']
+      assert_equal true, json['limits']['over']
+    end
+  end
 end

@@ -14,7 +14,7 @@ class ApplicationController < ActionController::Base
         @current_user ||= JWT.decode token, hmac_secret, true, { exp_leeway: 30, algorithm: 'HS512' }
         User.where(blocked: false).find @current_user[0]["user"]["id"]
         return
-      rescue JWT::ExpiredSignature, ActiveRecord::RecordNotFound
+      rescue JWT::DecodeError, ActiveRecord::RecordNotFound
       end
     end
     render json: { error: 'Not Authorized' }, status: 401
