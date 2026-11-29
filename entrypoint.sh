@@ -36,7 +36,8 @@ until mysqladmin ping -h"db" -u"root" -p"root" --silent; do
     sleep 2
 done
 
-# bundle exec rails db:migrate
+echo "--- MIGRAZIONI DATABASE ---"
+bundle exec rails db:migrate
 
 echo "--- COMPILAZIONE ASSET FRONTEND ---"
 bundle exec vite build --watch &
