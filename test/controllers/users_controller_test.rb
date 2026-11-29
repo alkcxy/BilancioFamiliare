@@ -46,6 +46,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create is allowed without auth token only when no users exist (bootstrap)" do
+    Operation.delete_all
     User.delete_all
     assert_difference('User.count', 1) do
       post users_path, params: { user: { name: 'First', email: 'first@first.it', password: 'abcdefghi', password_confirmation: 'abcdefghi' } }, as: :json
@@ -61,6 +62,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index returns 200 with empty list when no users exist (anonymous bootstrap allowed)" do
+    Operation.delete_all
     User.delete_all
     get users_path, as: :json
     assert_response :success

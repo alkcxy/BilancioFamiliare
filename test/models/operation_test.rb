@@ -81,4 +81,20 @@ class OperationTest < ActiveSupport::TestCase
     op = operations(:one)
     assert_kind_of User, op.user
   end
+
+  test "rejects orphan type_id via foreign key" do
+    op = operations(:one)
+    assert_raises(ActiveRecord::InvalidForeignKey) do
+      Operation.insert!({ sign: '-', amount: 10, type_id: 999_999, user_id: op.user_id, date: Date.current,
+                          year: Date.current.year, month: Date.current.month, day: Date.current.day })
+    end
+  end
+
+  test "rejects orphan user_id via foreign key" do
+    op = operations(:one)
+    assert_raises(ActiveRecord::InvalidForeignKey) do
+      Operation.insert!({ sign: '-', amount: 10, type_id: op.type_id, user_id: 999_999, date: Date.current,
+                          year: Date.current.year, month: Date.current.month, day: Date.current.day })
+    end
+  end
 end

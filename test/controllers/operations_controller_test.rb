@@ -619,6 +619,11 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
+  test "spending_vs_income returns 401 with a malformed token instead of 500" do
+    get spending_vs_income_operations_path, headers: { authorization: 'Bearer not-a-jwt' }, as: :json
+    assert_response :unauthorized
+  end
+
   test "spending_vs_income rounds the average income to 2 decimals" do
     travel_to Date.new(2026, 6, 15) do
       Operation.delete_all
