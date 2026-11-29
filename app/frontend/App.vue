@@ -58,7 +58,7 @@ watch(
 
 <template>
   <div class="container" @click.self="close">
-    <nav v-if="auth.isAuthenticated" class="navbar navbar-expand-lg navbar-light bg-light mb-3 px-2">
+    <nav v-if="auth.isAuthenticated" class="navbar navbar-expand-lg navbar-light bg-light mb-3 px-2 sticky-top">
       <router-link to="/" class="navbar-brand" @click="close">Bilancio</router-link>
 
       <button class="navbar-toggler ms-auto" type="button" @click.stop="navOpen = !navOpen; openMenu = null">
