@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { monthSpendingTop, yearOpsForType, yearSpendingTop } from '../utils/monthSpendingTop'
+import { monthSpendingTop, yearOpsForType, yearSpendingTop, yearTopBySpendNoRoof } from '../utils/monthSpendingTop'
 import { op } from './fixtures/operation'
 
 const REF = '2026-11-27'
@@ -171,6 +171,22 @@ describe('monthSpendingTop', () => {
     const res = monthSpendingTop(mOps, [], REF, 3)
     expect(res.topOverAmount.map((e) => e.typeName)).toEqual(['Cat8', 'Cat7', 'Cat6'])
     expect(res.topOverPct.map((e) => e.typeName)).toEqual(['Cat8', 'Cat7', 'Cat6'])
+  })
+
+  it('yearTopBySpendNoRoof returns only categories without an effective roof, top by spend', () => {
+    const withRoof = type(1, 'Casa', { spending_roof: 100 })
+    const withLimit = type(2, 'Sport', { spending_limit: { '1': { year: 2026, month: 1, amount: 50 } } })
+    const noRoof1 = type(3, 'Bar')
+    const noRoof2 = type(4, 'Extra')
+    const yOps = [
+      ...Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 100, withRoof, (i % 12) + 1)), // 1200, roofed
+      ...Array.from({ length: 12 }, (_, i) => monthOp(20 + i, 50, withLimit, (i % 12) + 1)), // 600, limited
+      monthOp(40, 30, noRoof1, 11),
+      monthOp(41, 70, noRoof2, 11),
+    ]
+    const res = yearTopBySpendNoRoof(yOps, 2026, REF, 5)
+    expect(res.map((e) => e.typeName)).toEqual(['Extra', 'Bar'])
+    expect(res.every((e) => e.roof === null)).toBe(true)
   })
 
   it('yearOpsForType returns the category ops of the year, newest first', () => {

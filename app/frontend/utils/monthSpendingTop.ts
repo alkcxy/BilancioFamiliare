@@ -116,6 +116,19 @@ export function yearSpendingTop(yearOps: Operation[], year: number, refDate: str
   return topLists(buildYearEntries(yearOps, year, refDate), limit)
 }
 
+// top categories by yearly spend among those without any effective roof (no spending_limit, no spending_roof)
+export function yearTopBySpendNoRoof(
+  yearOps: Operation[],
+  year: number,
+  refDate: string,
+  limit = 5,
+): MonthSpendingEntry[] {
+  return buildYearEntries(yearOps, year, refDate)
+    .filter((e) => e.roof === null)
+    .sort((a, b) => b.total - a.total)
+    .slice(0, limit)
+}
+
 export function yearOpsForType(yearOps: Operation[], typeId: number): Operation[] {
   return yearOps
     .filter((o) => o.type_id === typeId)
