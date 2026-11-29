@@ -70,9 +70,9 @@ export function monthSpendingTop(
   return topLists(entries, limit)
 }
 
-export function yearSpendingTop(yearOps: Operation[], refDate: string, limit = 5): SpendingTop {
+function buildYearEntries(yearOps: Operation[], refDate: string): MonthSpendingEntry[] {
   const groups = sumExpensesByType(yearOps)
-  const entries: MonthSpendingEntry[] = [...groups.entries()].map(([name, g]) => {
+  return [...groups.entries()].map(([name, g]) => {
     const roof = effectiveRoof(g.type, refDate)
     const yearTotal = g.total
     const over = roof !== null && yearTotal > roof * 12
@@ -86,7 +86,14 @@ export function yearSpendingTop(yearOps: Operation[], refDate: string, limit = 5
       overPct: over && roof > 0 ? ((yearTotal - roof * 12) / (roof * 12)) * 100 : null,
     }
   })
-  return topLists(entries, limit)
+}
+
+export function yearSpendingTop(yearOps: Operation[], refDate: string, limit = 5): SpendingTop {
+  return topLists(buildYearEntries(yearOps, refDate), limit)
+}
+
+export function yearAllCategories(yearOps: Operation[], refDate: string): MonthSpendingEntry[] {
+  return buildYearEntries(yearOps, refDate).sort((a, b) => b.total - a.total)
 }
 
 export function yearOpsForType(yearOps: Operation[], typeId: number): Operation[] {
