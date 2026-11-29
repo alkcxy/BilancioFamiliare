@@ -34,12 +34,12 @@ describe('monthSpendingTop', () => {
     const roof = type(1, 'Sport', { spending_roof: 100 })
     const mOps = [monthOp(1, 150, roof), monthOp(2, 90, type(2, 'Casa', { spending_roof: 100 }))]
     const res = monthSpendingTop(mOps, [], REF, 1000)
-    expect(res.topOverAmount).toHaveLength(1)
+    expect(res.topOverAmount.map((e) => e.typeName)).toEqual(['Sport', 'Casa'])
     const sport = res.topOverAmount[0]
-    expect(sport.typeName).toBe('Sport')
     expect(sport.overAmount).toBeCloseTo(50)
     expect(sport.overPct).toBeCloseTo(50)
     expect(sport.total).toBe(150)
+    expect(res.topOverAmount[1].overAmount).toBeNull() // Casa: under roof, filler
     expect(res.topAbsolute[0].total).toBe(150)
   })
 
@@ -92,9 +92,10 @@ describe('monthSpendingTop', () => {
     ]
     const res = yearSpendingTop(yOps, REF)
     expect(res.topAbsolute[0]).toMatchObject({ typeName: 'Sport', total: 1800 })
-    expect(res.topOverAmount).toHaveLength(1)
+    expect(res.topOverAmount.map((e) => e.typeName)).toEqual(['Sport', 'Casa'])
     expect(res.topOverAmount[0]).toMatchObject({ typeName: 'Sport', roof: 100 })
     expect(res.topOverAmount[0].overAmount).toBeCloseTo(600)
+    expect(res.topOverAmount[1].overAmount).toBeNull() // Casa under yearly roof, filler
     expect(res.topOverPct[0].overPct).toBeCloseTo(50)
   })
 
@@ -140,8 +141,9 @@ describe('monthSpendingTop', () => {
       ...Array.from({ length: 12 }, (_, i) => monthOp(50 + i, 10, noRoof, (i % 12) + 1)),
     ]
     const res = monthSpendingTop(yOps, yOps, REF)
-    expect(res.topOverAmount).toHaveLength(0)
-    expect(res.topOverPct).toHaveLength(0)
+    // no category is over, but the roofed one appears as filler with overAmount null
+    expect(res.topOverAmount.map((e) => [e.typeName, e.overAmount])).toEqual([['Casa', null]])
+    expect(res.topOverPct.map((e) => [e.typeName, e.overPct])).toEqual([['Casa', null]])
     expect(res.topAbsolute.find((e) => e.typeName === 'Extra')!.roof).toBeNull()
   })
 })
