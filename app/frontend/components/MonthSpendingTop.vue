@@ -34,7 +34,7 @@ onMounted(async () => {
   try {
     const ops = await operationService.year(year)
     yearOps.value = ops
-    result.value = monthSpendingTop(ops.filter((o) => o.month === month), ops, refDate)
+    result.value = monthSpendingTop(ops.filter((o) => o.month === month), ops, refDate, 1000)
     yearTop.value = yearSpendingTop(ops, refDate)
     yearAll.value = yearAllCategories(ops, refDate)
   } catch {
@@ -48,7 +48,7 @@ onMounted(async () => {
 <template>
   <div class="card border-primary mb-3">
     <div class="card-header bg-primary text-white">
-      <h3 class="card-title mb-0">Spese di {{ monthLabel }} — top per categoria</h3>
+      <h3 class="card-title mb-0">Spese di {{ monthLabel }} — categorie oltre il tetto</h3>
     </div>
     <div class="card-body">
       <div v-if="loading" class="text-muted">Caricamento…</div>
@@ -58,54 +58,22 @@ onMounted(async () => {
       <div v-else-if="result && !result.topAbsolute.length" class="text-muted mb-0">
         Nessuna spesa registrata a {{ monthLabel }}.
       </div>
-      <div v-else-if="result" class="row">
-        <div class="col-md-4">
-          <h4>Top 5 per importo</h4>
-          <ul class="list-group">
-            <li v-for="e in result.topAbsolute" :key="e.typeId" class="list-group-item">
-              <div class="d-flex justify-content-between">
-                <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                <strong>{{ currency(e.total) }}</strong>
-              </div>
-              <small v-if="e.roof !== null" class="text-muted d-block"> tetto {{ currency(e.roof) }}/mese</small>
-            </li>
-          </ul>
-        </div>
-        <div class="col-md-4">
-          <h4>Top 5 per sforamento (EUR)</h4>
-          <ul v-if="result.topOverAmount.length" class="list-group">
-            <li
-              v-for="e in result.topOverAmount"
-              :key="e.typeId"
-              class="list-group-item list-group-item-danger"
-            >
-              <div class="d-flex justify-content-between">
-                <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                <strong>+{{ currency(e.overAmount) }}/mese</strong>
-              </div>
-              <small class="text-muted d-block"> tetto {{ currency(e.roof) }} · mese {{ currency(e.total) }} · media annua {{ currency(e.yearAvg) }}</small>
-            </li>
-          </ul>
-          <p v-else class="text-muted">Nessuna categoria oltre il tetto.</p>
-        </div>
-        <div class="col-md-4">
-          <h4>Top 5 per sforamento (%)</h4>
-          <ul v-if="result.topOverPct.length" class="list-group">
-            <li
-              v-for="e in result.topOverPct"
-              :key="e.typeId"
-              class="list-group-item list-group-item-danger"
-            >
-              <div class="d-flex justify-content-between">
-                <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                <strong>+{{ e.overPct!.toFixed(0) }}%</strong>
-              </div>
-              <small class="text-muted d-block"> tetto {{ currency(e.roof) }} · mese {{ currency(e.total) }} · media annua {{ currency(e.yearAvg) }}</small>
-            </li>
-          </ul>
-          <p v-else class="text-muted">Nessuna categoria oltre il tetto.</p>
-        </div>
-      </div>
+      <template v-else-if="result">
+        <ul v-if="result.topOverAmount.length" class="list-group">
+          <li
+            v-for="e in result.topOverAmount"
+            :key="e.typeId"
+            class="list-group-item list-group-item-danger"
+          >
+            <div class="d-flex justify-content-between">
+              <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
+              <strong>+{{ currency(e.overAmount) }}/mese (+{{ e.overPct!.toFixed(0) }}%)</strong>
+            </div>
+            <small class="text-muted d-block"> mese {{ currency(e.total) }} · tetto {{ currency(e.roof) }}/mese</small>
+          </li>
+        </ul>
+        <p v-else class="text-muted mb-0">Nessuna categoria oltre il tetto a {{ monthLabel }}.</p>
+      </template>
     </div>
   </div>
 

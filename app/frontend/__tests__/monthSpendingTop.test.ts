@@ -30,38 +30,27 @@ describe('monthSpendingTop', () => {
     expect(res.topAbsolute.map((e) => e.typeName)).toEqual(['Cat8', 'Cat7', 'Cat6', 'Cat5', 'Cat4'])
   })
 
-  it('computes overage on the yearly average (year total / 12) vs the roof', () => {
+  it('computes month overage (current-month total vs roof)', () => {
     const roof = type(1, 'Sport', { spending_roof: 100 })
-    // November: 150; rest of year: 11 x 90 = 990 -> year total 1140 -> avg 95 -> under roof
-    const mOps = [monthOp(1, 150, roof)]
-    const yOps = [monthOp(1, 150, roof), ...Array.from({ length: 11 }, (_, i) => monthOp(10 + i, 90, roof, (i % 11) + 1))]
-    const res = monthSpendingTop(mOps, yOps, REF)
-    expect(res.topOverAmount).toHaveLength(0)
-
-    // now year total 2400 -> avg 200 -> over by 100 EUR, 100%
-    const yOps2 = Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 200, roof, (i % 12) + 1))
-    const res2 = monthSpendingTop(mOps, yOps2, REF)
-    const sport = res2.topOverAmount[0]
-    expect(sport.yearAvg).toBeCloseTo(200)
-    expect(sport.overAmount).toBeCloseTo(100)
-    expect(sport.overPct).toBeCloseTo(100)
-    expect(res2.topAbsolute[0].total).toBe(150) // absolute stays current-month
+    const mOps = [monthOp(1, 150, roof), monthOp(2, 90, type(2, 'Casa', { spending_roof: 100 }))]
+    const res = monthSpendingTop(mOps, [], REF, 1000)
+    expect(res.topOverAmount).toHaveLength(1)
+    const sport = res.topOverAmount[0]
+    expect(sport.typeName).toBe('Sport')
+    expect(sport.overAmount).toBeCloseTo(50)
+    expect(sport.overPct).toBeCloseTo(50)
+    expect(sport.total).toBe(150)
+    expect(res.topAbsolute[0].total).toBe(150)
   })
 
-  it('sorts overage lists desc and includes categories with no current-month spend', () => {
+  it('sorts month overage lists desc by overage', () => {
     const a = type(1, 'Auto', { spending_roof: 100 })
     const b = type(2, 'Casa', { spending_roof: 100 })
-    // Auto: year 1200 -> avg 100, not over; make it 1560 -> avg 130 -> +30
-    // Casa: year 2400 -> avg 200 -> +100, no November ops
-    const yOps = [
-      ...Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 130, a, (i % 12) + 1)),
-      ...Array.from({ length: 12 }, (_, i) => monthOp(100 + i, 200, b, (i % 12) + 1)),
-    ]
-    const mOps = [monthOp(200, 130, a, 11)]
-    const res = monthSpendingTop(mOps, yOps, REF)
+    const mOps = [monthOp(1, 130, a, 11), monthOp(2, 300, b, 11)]
+    const res = monthSpendingTop(mOps, [], REF, 1000)
     expect(res.topOverAmount.map((e) => e.typeName)).toEqual(['Casa', 'Auto'])
     expect(res.topOverPct.map((e) => e.typeName)).toEqual(['Casa', 'Auto'])
-    expect(res.topOverAmount[0].overAmount).toBeCloseTo(100)
+    expect(res.topOverAmount[0].overAmount).toBeCloseTo(200)
     expect(res.topOverAmount[1].overAmount).toBeCloseTo(30)
   })
 
@@ -70,8 +59,7 @@ describe('monthSpendingTop', () => {
       spending_roof: 500,
       spending_limit: { '1': { year: 2026, month: 11, amount: 100 } },
     })
-    const yOps = Array.from({ length: 12 }, (_, i) => monthOp(i + 1, 150, t, (i % 12) + 1)) // avg 150
-    const res = monthSpendingTop([monthOp(99, 150, t, 11)], yOps, REF)
+    const res = monthSpendingTop([monthOp(99, 150, t, 11)], [], REF, 1000)
     expect(res.topOverAmount[0].roof).toBe(100)
     expect(res.topOverAmount[0].overAmount).toBeCloseTo(50)
   })

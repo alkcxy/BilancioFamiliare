@@ -56,15 +56,15 @@ export function monthSpendingTop(
     const total = m?.total ?? 0
     const yearAvg = (y?.total ?? 0) / 12
     const roof = effectiveRoof(type, refDate)
-    const over = roof !== null && yearAvg > roof
+    const over = roof !== null && total > roof
     return {
       typeId: m?.typeId ?? y!.typeId,
       typeName: key,
       total,
       yearAvg,
       roof,
-      overAmount: over ? yearAvg - roof : null,
-      overPct: over && roof > 0 ? ((yearAvg - roof) / roof) * 100 : null,
+      overAmount: over ? total - roof : null,
+      overPct: over && roof > 0 ? ((total - roof) / roof) * 100 : null,
     }
   })
   return topLists(entries, limit)
