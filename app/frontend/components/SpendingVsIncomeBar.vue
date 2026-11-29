@@ -17,11 +17,22 @@ function colorFor(name: string): string {
   return `hsl(${h}, 65%, 50%)`
 }
 
-const segments = computed(() =>
-  props.incomeRef > 0
-    ? props.byType.map((t) => ({ ...t, pct: (t.amount / props.incomeRef) * 100, color: colorFor(t.name) }))
-    : [],
-)
+const LUMP_THRESHOLD = 0.1
+
+const scale = computed(() => Math.max(props.incomeRef, props.totalSpending))
+
+const segments = computed(() => {
+  if (scale.value <= 0) return []
+  const threshold = props.totalSpending * LUMP_THRESHOLD
+  const big = props.byType.filter((t) => t.amount >= threshold)
+  const small = props.byType.filter((t) => t.amount < threshold)
+  const lumped = small.length
+    ? [...big, { type_id: -1, name: 'Altro', amount: small.reduce((s, t) => s + t.amount, 0) }]
+    : big
+  return lumped.map((t) => ({ ...t, pct: (t.amount / scale.value) * 100, color: colorFor(t.name) }))
+})
+
+const markerPct = computed(() => (scale.value > 0 ? (props.incomeRef / scale.value) * 100 : 100))
 </script>
 
 <template>
@@ -41,7 +52,7 @@ const segments = computed(() =>
           :style="{ width: seg.pct + '%', backgroundColor: seg.color }"
           :title="`${seg.name}: ${currency(seg.amount)}`"
         ></div>
-        <div class="spending-marker" style="left: 100%"></div>
+        <div class="spending-marker" :style="{ left: markerPct + '%' }"></div>
       </div>
       <div class="small text-muted mt-1">
         <span v-for="seg in segments" :key="seg.type_id" class="me-3">

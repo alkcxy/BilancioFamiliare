@@ -618,4 +618,19 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     get spending_vs_income_operations_path, as: :json
     assert_response :unauthorized
   end
+
+  test "spending_vs_income rounds the average income to 2 decimals" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      u = users(:one)
+      t = types(:one)
+      Operation.create!(sign: '+', amount: 1000, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal 83.33, json['avg_monthly_income_12m']
+      assert_equal 83.33, json['last_month']['income_ref']
+    end
+  end
 end

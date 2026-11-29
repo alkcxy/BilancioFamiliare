@@ -44,26 +44,26 @@ class Operation < ApplicationRecord
   end
 
   def self.spending_vs_income(today = Date.current)
-    avg_monthly_income = where(sign: '+').where('date >= ?', today - 12.months).sum(:amount) / 12.0
+    avg_monthly_income = (where(sign: '+').where('date >= ?', today - 12.months).sum(:amount) / 12.0).round(2)
 
     last_month_date = today.beginning_of_month - 1.day
     last_month = by_month(last_month_date.year, last_month_date.month).where(sign: '-')
     current_year_spending = where(sign: '-', year: today.year)
 
     {
-      avg_monthly_income_12m: avg_monthly_income,
+      avg_monthly_income_12m: avg_monthly_income.to_f,
       last_month: {
         year: last_month_date.year,
         month: last_month_date.month,
-        income_ref: avg_monthly_income,
-        total_spending: last_month.sum(:amount),
+        income_ref: avg_monthly_income.to_f,
+        total_spending: last_month.sum(:amount).to_f,
         over: last_month.sum(:amount) > avg_monthly_income,
         by_type: spending_by_type(last_month),
       },
       current_year: {
         year: today.year,
-        income: where(sign: '+', year: today.year).sum(:amount),
-        total_spending: current_year_spending.sum(:amount),
+        income: where(sign: '+', year: today.year).sum(:amount).to_f,
+        total_spending: current_year_spending.sum(:amount).to_f,
         over: current_year_spending.sum(:amount) > where(sign: '+', year: today.year).sum(:amount),
         by_type: spending_by_type(current_year_spending),
       },
@@ -73,7 +73,7 @@ class Operation < ApplicationRecord
   def self.spending_by_type(relation)
     sums = relation.joins(:type).group('types.id').sum(:amount)
     names = Type.where(id: sums.keys).index_by(&:id)
-    sums.map { |type_id, amount| { type_id: type_id, name: names[type_id]&.name, amount: amount } }
+    sums.map { |type_id, amount| { type_id: type_id, name: names[type_id]&.name, amount: amount.to_f } }
       .sort_by { |row| -row[:amount] }
   end
 
