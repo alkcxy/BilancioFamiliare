@@ -11,11 +11,13 @@ export interface MonthSpendingEntry {
   overPct: number | null
 }
 
-export interface MonthSpendingTop {
+export interface SpendingTop {
   topAbsolute: MonthSpendingEntry[]
   topOverAmount: MonthSpendingEntry[]
   topOverPct: MonthSpendingEntry[]
 }
+
+export type MonthSpendingTop = SpendingTop
 
 function sumExpensesByType(ops: Operation[]): Map<string, { typeId: number; type: Operation['type']; total: number }> {
   const groups = new Map<string, { typeId: number; type: Operation['type']; total: number }>()
@@ -29,40 +31,12 @@ function sumExpensesByType(ops: Operation[]): Map<string, { typeId: number; type
   return groups
 }
 
-export interface YearOverEntry {
-  typeId: number
-  typeName: string
-  yearTotal: number
-  roof: number | null
-  overAmount: number | null
-  overPct: number | null
-}
-
-export function yearOverTop(yearOps: Operation[], refDate: string, limit = 5): YearOverEntry[] {
-  const groups = sumExpensesByType(yearOps)
-  const entries: YearOverEntry[] = [...groups.entries()].map(([name, g]) => {
-    const roof = effectiveRoof(g.type, refDate)
-    const yearTotal = g.total
-    const over = roof !== null && yearTotal > roof * 12
-    return {
-      typeId: g.typeId,
-      typeName: name,
-      yearTotal,
-      roof,
-      overAmount: over ? yearTotal - roof * 12 : null,
-      overPct: over && roof > 0 ? ((yearTotal - roof * 12) / (roof * 12)) * 100 : null,
-    }
-  })
-  return entries
-    .filter((e) => e.overAmount !== null)
-    .sort((a, b) => (b.overAmount ?? 0) - (a.overAmount ?? 0))
-    .slice(0, limit)
-}
-
-export function yearOpsForType(yearOps: Operation[], typeId: number): Operation[] {
-  return yearOps
-    .filter((o) => o.type_id === typeId)
-    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+function topLists(entries: MonthSpendingEntry[], limit: number): SpendingTop {
+  const topAbsolute = [...entries].sort((a, b) => b.total - a.total).slice(0, limit)
+  const withOver = entries.filter((e) => e.overAmount !== null)
+  const topOverAmount = [...withOver].sort((a, b) => (b.overAmount ?? 0) - (a.overAmount ?? 0)).slice(0, limit)
+  const topOverPct = [...withOver].sort((a, b) => (b.overPct ?? 0) - (a.overPct ?? 0)).slice(0, limit)
+  return { topAbsolute, topOverAmount, topOverPct }
 }
 
 export function monthSpendingTop(
@@ -70,7 +44,7 @@ export function monthSpendingTop(
   yearOps: Operation[],
   refDate: string,
   limit = 5,
-): MonthSpendingTop {
+): SpendingTop {
   const monthGroups = sumExpensesByType(monthOps)
   const yearGroups = sumExpensesByType(yearOps)
 
@@ -93,10 +67,30 @@ export function monthSpendingTop(
       overPct: over && roof > 0 ? ((yearAvg - roof) / roof) * 100 : null,
     }
   })
+  return topLists(entries, limit)
+}
 
-  const topAbsolute = [...entries].sort((a, b) => b.total - a.total).slice(0, limit)
-  const withOver = entries.filter((e) => e.overAmount !== null)
-  const topOverAmount = [...withOver].sort((a, b) => (b.overAmount ?? 0) - (a.overAmount ?? 0)).slice(0, limit)
-  const topOverPct = [...withOver].sort((a, b) => (b.overPct ?? 0) - (a.overPct ?? 0)).slice(0, limit)
-  return { topAbsolute, topOverAmount, topOverPct }
+export function yearSpendingTop(yearOps: Operation[], refDate: string, limit = 5): SpendingTop {
+  const groups = sumExpensesByType(yearOps)
+  const entries: MonthSpendingEntry[] = [...groups.entries()].map(([name, g]) => {
+    const roof = effectiveRoof(g.type, refDate)
+    const yearTotal = g.total
+    const over = roof !== null && yearTotal > roof * 12
+    return {
+      typeId: g.typeId,
+      typeName: name,
+      total: yearTotal,
+      yearAvg: yearTotal,
+      roof,
+      overAmount: over ? yearTotal - roof * 12 : null,
+      overPct: over && roof > 0 ? ((yearTotal - roof * 12) / (roof * 12)) * 100 : null,
+    }
+  })
+  return topLists(entries, limit)
+}
+
+export function yearOpsForType(yearOps: Operation[], typeId: number): Operation[] {
+  return yearOps
+    .filter((o) => o.type_id === typeId)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
 }
