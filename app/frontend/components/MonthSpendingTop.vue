@@ -206,7 +206,7 @@ onMounted(async () => {
         <div class="col-md-6">
       <div class="card mb-3">
         <div class="card-header">
-          <h4 class="card-title mb-0 fs-6">Con tetto</h4>
+          <h3 class="card-title mb-0 fs-6">Con tetto</h3>
         </div>
         <div class="card-body">
           <p v-if="!yearTopAbsolute.length" class="text-muted mb-0">Nessuna categoria con tetto ha spese a {{ year }}.</p>
@@ -234,7 +234,7 @@ onMounted(async () => {
         <div class="col-md-6">
       <div class="card mb-0">
         <div class="card-header">
-          <h4 class="card-title mb-0 fs-6">Senza tetto</h4>
+          <h3 class="card-title mb-0 fs-6">Senza tetto</h3>
         </div>
     <div class="card-body">
       <p v-if="!yearNoRoofTop.length" class="text-muted mb-0">Tutte le categorie con spese hanno un tetto.</p>
