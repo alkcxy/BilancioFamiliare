@@ -51,15 +51,12 @@ const markerPct = computed(() => {
 <template>
   <div class="card mb-3">
     <div class="card-header d-flex justify-content-between align-items-center">
-      <h3 class="card-title mb-0 fs-6">{{ title }}</h3>
-      <span :class="over ? 'text-danger fw-bold' : 'text-success fw-bold'">
-        {{ over ? 'Sforato' : 'Entro il budget' }}
+      <strong>{{ title }}</strong>
+      <span :class="over ? 'text-danger fw-bold' : 'text-success'">
+        {{ over ? 'Sforato' : 'Entro il budget' }} — {{ currency(totalSpending) }} su {{ currency(incomeRef) }}
       </span>
     </div>
     <div class="card-body">
-      <div class="d-flex justify-content-end mb-2">
-        <strong>{{ currency(totalSpending) }} / {{ currency(incomeRef) }}</strong>
-      </div>
       <div class="spending-bar" :class="{ over }">
         <div
           v-for="seg in segments"
@@ -70,7 +67,7 @@ const markerPct = computed(() => {
         ></div>
         <div class="spending-marker" :style="{ left: markerPct + '%' }"></div>
       </div>
-      <div class="small text-muted mt-2">
+      <div class="small text-muted mt-1">
         <span v-for="seg in segments" :key="seg.type_id" class="me-3">
           <span class="legend-dot" :style="{ backgroundColor: seg.color }"></span>
           {{ seg.name }} {{ currency(seg.amount) }}
