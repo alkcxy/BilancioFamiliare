@@ -45,6 +45,7 @@ function toggleNote(id: number) {
 </script>
 
 <template>
+  <div class="table-responsive">
   <table class="table table-hover" @click="activeNote = null">
     <thead>
       <tr>
@@ -127,4 +128,5 @@ function toggleNote(id: number) {
       </tr>
     </tbody>
   </table>
+  </div>
 </template>

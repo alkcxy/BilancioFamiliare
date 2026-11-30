@@ -150,7 +150,7 @@ async function submit() {
 
       <div class="row mb-3">
         <div class="offset-sm-2 col-sm-10">
-          <button type="submit" class="btn btn-primary">Salva</button>
+          <button type="submit" class="btn btn-primary w-100 d-sm-inline-block">Salva</button>
           <router-link v-if="isEdit" :to="`/types/${route.params.id}`" class="btn btn-secondary ms-2">
             Annulla
           </router-link>

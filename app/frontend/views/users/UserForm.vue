@@ -87,7 +87,7 @@ async function submit() {
         <input id="blocked" v-model="blocked" type="checkbox" class="form-check-input" />
         <label for="blocked" class="form-check-label">Bloccato</label>
       </div>
-      <button type="submit" class="btn btn-primary">Salva</button>
+      <button type="submit" class="btn btn-primary w-100 d-sm-inline-block">Salva</button>
       <router-link v-if="isEdit" :to="`/users/${route.params.id}`" class="btn btn-secondary ms-2">
         Annulla
       </router-link>

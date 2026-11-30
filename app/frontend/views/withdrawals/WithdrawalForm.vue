@@ -101,7 +101,7 @@ async function submit() {
         <input id="archive" v-model="archive" type="checkbox" class="form-check-input" />
         <label for="archive" class="form-check-label">Archiviato</label>
       </div>
-      <button type="submit" class="btn btn-primary">Salva</button>
+      <button type="submit" class="btn btn-primary w-100 d-sm-inline-block">Salva</button>
       <router-link v-if="isEdit" :to="`/withdrawals/${route.params.id}`" class="btn btn-secondary ms-2">
         Annulla
       </router-link>

@@ -18,6 +18,7 @@ async function destroy(id: number) {
 <template>
   <div>
     <h1>Prelievi non archiviati</h1>
+    <div class="table-responsive">
     <table class="table table-striped table-hover">
       <thead>
         <tr><th>Data</th><th>Note</th><th>Utente</th><th>Importo</th><th>Spendibile</th><th colspan="3"></th></tr>
@@ -38,6 +39,7 @@ async function destroy(id: number) {
         </tr>
       </tbody>
     </table>
+    </div>
     <router-link to="/withdrawals" class="d-block mb-1">Mostra solo i prelievi non spesi</router-link>
     <router-link to="/withdrawals/archive" class="d-block mb-1">Mostra solo i prelievi archiviati</router-link>
     <router-link to="/withdrawals/new" class="btn btn-primary mt-2">Nuovo Prelievo</router-link>

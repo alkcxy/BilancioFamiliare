@@ -29,6 +29,7 @@ async function destroy(id: number) {
       <input id="show-inactive" v-model="showInactive" type="checkbox" class="form-check-input" />
       <label for="show-inactive" class="form-check-label">Mostra anche le categorie disattivate</label>
     </div>
+    <div class="table-responsive">
     <table class="table table-striped table-hover">
       <thead>
         <tr>
@@ -59,6 +60,7 @@ async function destroy(id: number) {
         </tr>
       </tbody>
     </table>
+    </div>
     <router-link to="/types/new" class="btn btn-primary">Nuova categoria</router-link>
   </div>
 </template>

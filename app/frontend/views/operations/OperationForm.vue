@@ -417,7 +417,7 @@ async function submit() {
         <router-link v-if="isEdit" :to="`/operations/${route.params.id}`" class="btn btn-dark me-2">
           Indietro
         </router-link>
-        <button type="submit" class="btn btn-primary">Salva</button>
+        <button type="submit" class="btn btn-primary w-100 d-sm-inline-block">Salva</button>
       </div>
     </form>
   </div>
