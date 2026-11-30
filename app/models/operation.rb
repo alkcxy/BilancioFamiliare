@@ -52,17 +52,23 @@ class Operation < ApplicationRecord
   end
 
   def self.spending_vs_income(today = Date.current)
+    # A type with at least one debit is a spending category: its credits are
+    # reimbursements/refunds, not income. Only pure-credit types count as income.
+    # Inactive types are excluded entirely.
+    spending_type_ids = Type.active.joins(:operations).where(operations: { sign: '-' }).distinct.pluck(:id)
     active_type_ids = Type.active.select(:id)
-    income_12m = where(sign: '+').where(type_id: active_type_ids)
+
+    income_12m = where(sign: '+').where.not(type_id: spending_type_ids)
+                         .where(type_id: active_type_ids)
                          .where('date > ? AND date <= ?', today - 12.months, today).sum(:amount)
     avg_monthly_income = (income_12m / 12.0).round(2)
 
-    current_month_spending = by_month(today.year, today.month).where(sign: '-').where(type_id: active_type_ids)
-    current_month_total = current_month_spending.sum(:amount)
+    current_month = by_month(today.year, today.month)
+    current_month_total = net_spending(current_month, spending_type_ids)
 
-    cy_income = where(sign: '+', year: today.year).where(type_id: active_type_ids).sum(:amount)
-    cy_spending = where(sign: '-', year: today.year).where(type_id: active_type_ids)
-    cy_total = cy_spending.sum(:amount)
+    cy_ops = where(year: today.year)
+    cy_income = cy_ops.where(sign: '+').where.not(type_id: spending_type_ids).where(type_id: active_type_ids).sum(:amount)
+    cy_total = net_spending(cy_ops, spending_type_ids)
 
     {
       avg_monthly_income_12m: avg_monthly_income.to_f,
@@ -72,17 +78,23 @@ class Operation < ApplicationRecord
         income_ref: avg_monthly_income.to_f,
         total_spending: current_month_total.to_f,
         over: current_month_total.round(2) > avg_monthly_income,
-        by_type: spending_by_type(current_month_spending),
+        by_type: spending_by_type(current_month, spending_type_ids),
       },
       current_year: {
         year: today.year,
         income: cy_income.to_f,
         total_spending: cy_total.to_f,
         over: cy_total.round(2) > cy_income.round(2),
-        by_type: spending_by_type(cy_spending),
+        by_type: spending_by_type(cy_ops, spending_type_ids),
       },
       limits: limits_vs_income(today, avg_monthly_income),
     }
+  end
+
+  # Net spending: debits count positive, credits on spending categories negative.
+  def self.net_spending(relation, spending_type_ids)
+    relation.where(type_id: spending_type_ids)
+            .sum("CASE WHEN operations.sign = '-' THEN operations.amount ELSE -operations.amount END")
   end
 
   def self.limits_vs_income(today, avg_monthly_income)
@@ -120,8 +132,10 @@ class Operation < ApplicationRecord
     (total / 12).round(2)
   end
 
-  def self.spending_by_type(relation)
-    sums = relation.joins(:type).group('types.master_type_id').sum(:amount)
+  def self.spending_by_type(relation, spending_type_ids)
+    sums = relation.where(type_id: spending_type_ids).joins(:type)
+                   .group('types.master_type_id')
+                   .sum("CASE WHEN operations.sign = '-' THEN operations.amount ELSE -operations.amount END")
     names = Type.where(id: sums.keys).index_by(&:id)
     sums.map { |master_id, amount| { type_id: master_id, name: names[master_id]&.name || 'Altro', amount: amount.to_f } }
       .sort_by { |row| -row[:amount] }

@@ -580,12 +580,13 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "spending_vs_income returns breakdown for last month and current year" do
     travel_to Date.new(2026, 6, 15) do
       Operation.delete_all
+      type_in = Type.create!(name: "Entrate")
       type_a = Type.create!(name: "Spesa A")
       type_b = types(:one)
       u = users(:one)
 
       (0..11).each do |i|
-        Operation.create!(sign: '+', amount: 1000, type_id: type_b.id, user_id: u.id, date: Date.new(2026, 6, 15) - i.months, note: 'in')
+        Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 15) - i.months, note: 'in')
       end
       Operation.create!(sign: '-', amount: 900, type_id: type_a.id, user_id: u.id, date: Date.new(2026, 6, 10))
       Operation.create!(sign: '-', amount: 600, type_id: type_b.id, user_id: u.id, date: Date.new(2026, 6, 11))
@@ -657,9 +658,10 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "spending_vs_income rounds the average income to 2 decimals" do
     travel_to Date.new(2026, 6, 15) do
       Operation.delete_all
+      type_in = Type.create!(name: "Entrate")
       u = users(:one)
       t = types(:one)
-      Operation.create!(sign: '+', amount: 1000, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_response :success
@@ -672,9 +674,10 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "spending_vs_income limits section averages category limits over the current year applying variations" do
     travel_to Date.new(2026, 6, 15) do
       Operation.delete_all
+      type_in = Type.create!(name: "Entrate")
       u = users(:one)
       t = types(:one)
-      12.times { |i| Operation.create!(sign: '+', amount: 1000, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 15) - i.months) }
+      12.times { |i| Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 15) - i.months) }
 
       limited = Type.create!(name: "Con tetto", spending_roof: 500)
       limited.update_column(:spending_limit, { "1" => { year: 2026, month: 6, amount: 800 } })
@@ -702,9 +705,10 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "spending_vs_income returns numeric JSON types" do
     travel_to Date.new(2026, 6, 15) do
       Operation.delete_all
+      type_in = Type.create!(name: "Entrate")
       u = users(:one)
       t = types(:one)
-      Operation.create!(sign: '+', amount: 1200, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
       Operation.create!(sign: '-', amount: 100, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
@@ -722,6 +726,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "spending_vs_income handles zero operations" do
     travel_to Date.new(2026, 6, 15) do
       Operation.delete_all
+      type_in = Type.create!(name: "Entrate")
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_response :success
       json = JSON.parse(response.body)
@@ -738,12 +743,13 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "spending_vs_income current month in January and excludes future income" do
     travel_to Date.new(2026, 1, 15) do
       Operation.delete_all
+      type_in = Type.create!(name: "Entrate")
       u = users(:one)
       t = types(:one)
       # 12 mesi fa: 2025-01-15, dentro la finestra (2025-01-15, 2026-01-15]
-      Operation.create!(sign: '+', amount: 1200, type_id: t.id, user_id: u.id, date: Date.new(2025, 1, 20))
+      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, date: Date.new(2025, 1, 20))
       # futura: non deve contare
-      Operation.create!(sign: '+', amount: 99999, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 99999, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
       # gennaio 2026: mese corrente
       Operation.create!(sign: '-', amount: 300, type_id: t.id, user_id: u.id, date: Date.new(2026, 1, 10))
 
@@ -761,13 +767,14 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "spending_vs_income aggregates across users and groups by master type" do
     travel_to Date.new(2026, 6, 15) do
       Operation.delete_all
+      type_in = Type.create!(name: "Entrate")
       u1 = users(:one)
       u2 = users(:two)
       master = Type.create!(name: "Master")
       synonym = Type.create!(name: "Sinonimo", master_type_id: master.id)
       Operation.create!(sign: '-', amount: 100, type_id: master.id, user_id: u1.id, date: Date.new(2026, 6, 5))
       Operation.create!(sign: '-', amount: 50, type_id: synonym.id, user_id: u2.id, date: Date.new(2026, 6, 6))
-      Operation.create!(sign: '+', amount: 2400, type_id: master.id, user_id: u2.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 2400, type_id: type_in.id, user_id: u2.id, date: Date.new(2026, 6, 1))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       json = JSON.parse(response.body)
@@ -783,9 +790,10 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "spending_vs_income survives malformed spending_limit data" do
     travel_to Date.new(2026, 6, 15) do
       Operation.delete_all
+      type_in = Type.create!(name: "Entrate")
       u = users(:one)
       t = types(:one)
-      Operation.create!(sign: '+', amount: 1200, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
 
       Type.create!(name: "Scalar limit", spending_roof: 100).update_column(:spending_limit, "garbage string")
       Type.create!(name: "Bad entries", spending_roof: 200).update_column(:spending_limit, [
@@ -811,9 +819,10 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "spending_vs_income limits over flag is true when total limit exceeds avg income" do
     travel_to Date.new(2026, 6, 15) do
       Operation.delete_all
+      type_in = Type.create!(name: "Entrate")
       u = users(:one)
       t = types(:one)
-      Operation.create!(sign: '+', amount: 1200, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
       Type.create!(name: "Tetto alto", spending_roof: 500)
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
@@ -821,6 +830,31 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       assert_equal 100.0, json['limits']['income_ref']
       assert_equal 500.0, json['limits']['total_limit']
       assert_equal true, json['limits']['over']
+    end
+  end
+
+  test "spending_vs_income treats credits on spending categories as refunds, not income" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      type_in = Type.create!(name: "Entrate")
+      assicurazione = Type.create!(name: "Assicurazione")
+      u = users(:one)
+      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '-', amount: 330, type_id: assicurazione.id, user_id: u.id, date: Date.new(2026, 6, 10))
+      Operation.create!(sign: '+', amount: 200, type_id: assicurazione.id, user_id: u.id, date: Date.new(2026, 6, 14))
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      # il rimborso non gonfia le entrate: 1200 / 12 = 100
+      assert_equal 100.0, json['avg_monthly_income_12m']
+      # ma riduce la spesa della categoria: 330 - 200 = 130
+      cm = json['current_month']
+      assert_equal 130.0, cm['total_spending']
+      assert_equal 130.0, cm['by_type'].find { |r| r['name'] == 'Assicurazione' }['amount']
+      cy = json['current_year']
+      assert_equal 1200.0, cy['income']
+      assert_equal 130.0, cy['total_spending']
     end
   end
 end
