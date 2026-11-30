@@ -49,15 +49,15 @@ const markerPct = computed(() => {
 </script>
 
 <template>
-  <div class="card border-primary mb-3">
-    <div class="card-header bg-primary text-white">
-      <h3 class="card-title mb-0">{{ title }}</h3>
+  <div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <h3 class="card-title mb-0 fs-6">{{ title }}</h3>
+      <span :class="over ? 'text-danger fw-bold' : 'text-success fw-bold'">
+        {{ over ? 'Sforato' : 'Entro il budget' }}
+      </span>
     </div>
     <div class="card-body">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span :class="over ? 'text-danger fw-bold' : 'text-success fw-bold'">
-          {{ over ? 'Sforato' : 'Entro il budget' }}
-        </span>
+      <div class="d-flex justify-content-end mb-2">
         <strong>{{ currency(totalSpending) }} / {{ currency(incomeRef) }}</strong>
       </div>
       <div class="spending-bar" :class="{ over }">
