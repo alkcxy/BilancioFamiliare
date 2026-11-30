@@ -29,6 +29,9 @@ const modalEntry = ref<{ typeId: number; typeName: string } | null>(null)
 
 const monthLabel = computed(() => `${MONTHS[month - 1].name} ${year}`)
 const monthTopAbsolute = computed(() => result.value?.topAbsolute.slice(0, 5) ?? [])
+const yearTopAbsolute = computed(() =>
+  (yearTop.value?.topAbsolute ?? []).filter((e) => e.roof !== null).slice(0, 5),
+)
 const modalOps = computed(() => (modalEntry.value ? yearOpsForType(yearOps.value, modalEntry.value.typeId) : []))
 
 function openModal(e: { typeId: number; typeName: string }) {
@@ -194,6 +197,36 @@ onMounted(async () => {
     </div>
   </div>
 
+  <div class="row">
+    <div class="col-md-6">
+      <div v-if="yearTop" class="card mb-3">
+        <div class="card-header">
+          <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie con tetto</h3>
+        </div>
+        <div class="card-body">
+          <p v-if="!yearTopAbsolute.length" class="text-muted mb-0">Nessuna categoria con tetto ha spese a {{ year }}.</p>
+          <ul v-else class="list-group">
+            <li v-for="e in yearTopAbsolute" :key="e.typeId" class="list-group-item">
+              <div class="d-flex justify-content-between align-items-center gap-2">
+                <span class="text-break">{{ e.typeName }}</span>
+                <span class="d-flex align-items-center gap-1 flex-shrink-0">
+                  <strong>{{ currency(e.total) }}</strong>
+                  <button
+                    type="button"
+                    class="btn btn-outline-primary btn-sm"
+                    title="Mostra le operazioni dell'anno per questa categoria"
+                    aria-label="Mostra le operazioni dell'anno per questa categoria"
+                    @click="openModal(e)"
+                  >📋 Operazioni</button>
+                </span>
+              </div>
+              <small class="text-muted d-block">tetto {{ currency(e.roof) }}/mese</small>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6">
   <div v-if="yearTop" class="card mb-3">
     <div class="card-header">
       <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie per spesa senza tetto</h3>
@@ -224,6 +257,8 @@ onMounted(async () => {
           <small class="text-muted d-block">senza tetto</small>
         </li>
       </ul>
+    </div>
+  </div>
     </div>
   </div>
 
