@@ -26,20 +26,20 @@ async function mountForm() {
   return wrapper
 }
 
-describe('TypeForm deactivate checkbox', () => {
-  it('sends active=true when the checkbox is not checked', async () => {
+describe('TypeForm disabled checkbox', () => {
+  it('sends disabled=false when the checkbox is not checked', async () => {
     const wrapper = await mountForm()
     await wrapper.find('form').trigger('submit.prevent')
     await flushPromises()
-    expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining({ active: true }))
+    expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining({ disabled: false }))
   })
 
-  it('sends active=false when the checkbox is checked', async () => {
+  it('sends disabled=true when the checkbox is checked', async () => {
     mocks.post.mockClear()
     const wrapper = await mountForm()
-    await wrapper.find('#type-active').setValue(true)
+    await wrapper.find('#type-disabled').setValue(true)
     await wrapper.find('form').trigger('submit.prevent')
     await flushPromises()
-    expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining({ active: false }))
+    expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining({ disabled: true }))
   })
 })

@@ -656,7 +656,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create rejects an inactive type with 422" do
-    inactive = Type.create!(name: "Disattivata", active: false)
+    inactive = Type.create!(name: "Disabilitata", disabled: true)
     assert_no_difference('Operation.count') do
       post operations_path, params: { operation: { amount: 10, date: Date.current, sign: '-', type_id: inactive.id, user_id: @user.id } }, headers: @headers, as: :json
     end
@@ -673,7 +673,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       Operation.create!(sign: '+', amount: 1200, type_id: t_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
       Operation.create!(sign: '-', amount: 1099, type_id: t_on.id, user_id: u.id, date: Date.new(2026, 6, 10))
       Operation.create!(sign: '+', amount: 5000, type_id: t_off.id, user_id: u.id, date: Date.new(2026, 6, 12))
-      t_off.update_column(:active, false)
+      t_off.update_column(:disabled, true)
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_response :success

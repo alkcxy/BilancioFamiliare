@@ -6,8 +6,8 @@ vi.mock('../services/typeService', () => ({
   typeService: {
     getList: () =>
       Promise.resolve([
-        { id: 1, name: 'Attiva', active: true, description: null, master_type_id: 1, master_type: null, created_at: '', updated_at: '', url: '' },
-        { id: 2, name: 'Spenta', active: false, description: null, master_type_id: 2, master_type: null, created_at: '', updated_at: '', url: '' },
+        { id: 1, name: 'Attiva', disabled: false, description: null, master_type_id: 1, master_type: null, created_at: '', updated_at: '', url: '' },
+        { id: 2, name: 'Spenta', disabled: true, description: null, master_type_id: 2, master_type: null, created_at: '', updated_at: '', url: '' },
       ]),
     destroy: vi.fn(),
   },
@@ -21,6 +21,6 @@ describe('TypesList', () => {
     expect(rows).toHaveLength(2)
     expect(wrapper.text()).toContain('Attiva')
     expect(wrapper.text()).toContain('Spenta')
-    expect(wrapper.text()).toContain('disattivata')
+    expect(wrapper.text()).toContain('disabilitata')
   })
 })

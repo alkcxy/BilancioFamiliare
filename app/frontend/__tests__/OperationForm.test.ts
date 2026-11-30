@@ -29,7 +29,7 @@ const TYPES = [
   // child of Spesa — selectable
   { id: 2, name: 'Ristorante', description: null, master_type_id: 99, master_type: SPESA_PARENT, created_at: '', updated_at: '', url: '' },
   // inactive — must NOT be selectable
-  { id: 3, name: 'Disattivata', description: null, master_type_id: 3, active: false, master_type: null, created_at: '', updated_at: '', url: '' },
+  { id: 3, name: 'Disabilitata', description: null, master_type_id: 3, disabled: true, master_type: null, created_at: '', updated_at: '', url: '' },
 ]
 
 vi.mock('../services/typeService', () => ({
@@ -290,6 +290,6 @@ describe('inactive categories', () => {
     await nextTick()
     const labels = wrapper.findAll('ul li').map((li) => li.text())
     expect(labels.some((l) => l.includes('Alimentari'))).toBe(true)
-    expect(labels.some((l) => l.includes('Disattivata'))).toBe(false)
+    expect(labels.some((l) => l.includes('Disabilitata'))).toBe(false)
   })
 })

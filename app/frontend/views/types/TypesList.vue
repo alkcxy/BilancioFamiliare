@@ -32,10 +32,10 @@ async function destroy(id: number) {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="type in types" :key="type.id" :class="{ 'table-secondary text-muted': type.active === false }">
+        <tr v-for="type in types" :key="type.id" :class="{ 'table-secondary text-muted': type.disabled === true }">
           <td>
             {{ type.name }}
-            <span v-if="type.active === false" class="badge bg-secondary ms-1">disattivata</span>
+            <span v-if="type.disabled === true" class="badge bg-secondary ms-1">disabilitata</span>
           </td>
           <td>{{ type.description }}</td>
           <td>{{ type.master_type?.id !== type.id ? type.master_type?.name : '' }}</td>

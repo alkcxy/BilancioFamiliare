@@ -21,7 +21,8 @@ class Type < ApplicationRecord
 
   scope :of_the_year, lambda { |year| joins(:operations).where(operations: { year: year }).order("name ASC").distinct(:name) }
 
-  scope :active, -> { where(active: true) }
+  scope :enabled, -> { where(disabled: false) }
+  scope :disabled, -> { where(disabled: true) }
 
   scope :of_the_year_and_month, lambda { |year, month| of_the_year(year).where(operations: { month: month }) }
 

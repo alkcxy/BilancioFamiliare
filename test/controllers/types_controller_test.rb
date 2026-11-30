@@ -9,6 +9,11 @@ class TypesControllerTest < ActionDispatch::IntegrationTest
     @headers = auth_headers(@user)
   end
 
+  test "types table exposes the disabled and income columns the create/update params rely on" do
+    assert_includes Type.column_names, 'disabled'
+    assert_includes Type.column_names, 'income'
+  end
+
   test "should get index" do
     get types_path, headers: @headers, as: :json
     assert_response :success
@@ -119,20 +124,34 @@ class TypesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "type JSON exposes active and income flags" do
-    @type.update!(active: false, income: true)
+  test "type JSON exposes disabled and income flags" do
+    @type.update!(disabled: true, income: true)
     get type_path(id: @type.id), headers: @headers, as: :json
     assert_response :success
     json = JSON.parse(response.body)
-    assert_equal false, json['active']
+    assert_equal true, json['disabled']
     assert_equal true, json['income']
   end
 
-  test "update persists active and income flags via HTTP params" do
-    patch type_path(id: @type.id), params: { type: { name: @type.name, active: false, income: true } }, headers: @headers, as: :json
+  test "update persists disabled and income flags via HTTP params" do
+    patch type_path(id: @type.id), params: { type: { name: @type.name, disabled: true, income: true } }, headers: @headers, as: :json
     assert_response :success
     @type.reload
-    assert_equal false, @type.active
+    assert_equal true, @type.disabled
     assert_equal true, @type.income
+  end
+
+  test "create works with and without the disabled flag" do
+    assert_difference('Type.count') do
+      post types_path, params: { type: { name: 'Senza flag' } }, headers: @headers, as: :json
+    end
+    assert_response :success
+    assert_equal false, Type.order(:id).last.disabled
+
+    assert_difference('Type.count') do
+      post types_path, params: { type: { name: 'Con flag', disabled: true } }, headers: @headers, as: :json
+    end
+    assert_response :success
+    assert_equal true, Type.order(:id).last.disabled
   end
 end

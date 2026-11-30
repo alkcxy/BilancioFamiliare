@@ -29,10 +29,10 @@ class Operation < ApplicationRecord
   validates :user_id, presence: true
   validates :date, presence: true
 
-  validate :type_must_be_active
+  validate :type_must_be_enabled
 
-  def type_must_be_active
-    if will_save_change_to_type_id? && type && type.active == false
+  def type_must_be_enabled
+    if will_save_change_to_type_id? && type && type.disabled == true
       errors.add(:type_id, "categoria disattivata")
     end
   end
