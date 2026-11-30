@@ -1,15 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { typeService } from '../../services/typeService'
 import { currency } from '../../utils/format'
 import type { Type } from '../../types'
 
 const types = ref<Type[]>([])
-const showInactive = ref(false)
-
-const visibleTypes = computed(() =>
-  showInactive.value ? types.value : types.value.filter((t) => t.active !== false),
-)
 
 onMounted(async () => {
   types.value = await typeService.getList()
@@ -25,10 +20,6 @@ async function destroy(id: number) {
 <template>
   <div>
     <h1>Categorie</h1>
-    <div class="form-check mb-2">
-      <input id="show-inactive" v-model="showInactive" type="checkbox" class="form-check-input" />
-      <label for="show-inactive" class="form-check-label">Mostra anche le categorie disattivate</label>
-    </div>
     <div class="table-responsive">
     <table class="table table-striped table-hover">
       <thead>
@@ -41,7 +32,7 @@ async function destroy(id: number) {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="type in visibleTypes" :key="type.id" :class="{ 'table-secondary text-muted': type.active === false }">
+        <tr v-for="type in types" :key="type.id" :class="{ 'table-secondary text-muted': type.active === false }">
           <td>
             {{ type.name }}
             <span v-if="type.active === false" class="badge bg-secondary ms-1">disattivata</span>

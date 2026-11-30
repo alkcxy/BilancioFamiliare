@@ -14,12 +14,13 @@ vi.mock('../services/typeService', () => ({
 }))
 
 describe('TypesList', () => {
-  it('shows only active types by default', async () => {
+  it('lists all types, inactive ones with a badge', async () => {
     const wrapper = mount(TypesList, { global: { stubs: { RouterLink: true } } })
     await flushPromises()
     const rows = wrapper.findAll('tbody tr')
-    expect(rows).toHaveLength(1)
+    expect(rows).toHaveLength(2)
     expect(wrapper.text()).toContain('Attiva')
-    expect(wrapper.text()).not.toContain('Spenta')
+    expect(wrapper.text()).toContain('Spenta')
+    expect(wrapper.text()).toContain('disattivata')
   })
 })
