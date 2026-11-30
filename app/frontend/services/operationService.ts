@@ -91,7 +91,7 @@ export const operationService = {
         if (isl === 1) return 1
       }
     }
-    if (isl === 0 && type.spending_roof && type.spending_roof < totalAmount) return 0
+    if (isl === 0 && type.spending_roof != null && type.spending_roof < totalAmount) return 0
     return null
   },
 

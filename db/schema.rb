@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_170000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_100000) do
   create_table "operations", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.text "note"
     t.string "sign", null: false
@@ -61,6 +61,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_170000) do
     t.integer "master_type_id"
     t.decimal "spending_roof", precision: 12, scale: 2
     t.text "spending_limit", size: :long, collation: "utf8mb4_bin"
+    t.boolean "active", default: true, null: false
+    t.boolean "income", default: false, null: false
+    t.index ["active"], name: "index_types_on_active"
+    t.index ["income"], name: "index_types_on_income"
     t.index ["name"], name: "index_types_on_name", length: 191
   end
 

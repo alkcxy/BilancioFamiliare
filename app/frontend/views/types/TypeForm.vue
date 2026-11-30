@@ -9,7 +9,13 @@ const route = useRoute()
 const router = useRouter()
 
 const isEdit = computed(() => !!route.params.id)
-const type = ref<Partial<Type>>({})
+const type = ref<Partial<Type>>({ active: true, income: false })
+const deactivate = computed({
+  get: () => type.value.active === false,
+  set: (v: boolean) => {
+    type.value.active = !v
+  },
+})
 const allTypes = ref<Type[]>([])
 const limitEntries = ref<SpendingLimitEntry[]>([])
 const limitExtras = ref<Record<string, unknown>>({})
@@ -28,7 +34,7 @@ onMounted(async () => {
 
 function addLimitEntry() {
   const now = new Date()
-  limitEntries.value.push({ year: now.getFullYear(), month: now.getMonth() + 1, amount: 0 })
+  limitEntries.value.push({ year: now.getFullYear(), month: now.getMonth() + 1, amount: '' as unknown as number })
 }
 
 function removeLimitEntry(i: number) {
@@ -59,6 +65,8 @@ async function submit() {
     master_type_id: type.value.master_type_id,
     spending_roof: type.value.spending_roof,
     spending_limit: type.value.spending_limit,
+    active: type.value.active !== false,
+    income: type.value.income === true,
   }
 
   const saved = isEdit.value
@@ -82,6 +90,19 @@ async function submit() {
           <input id="type-name" v-model="type.name" type="text" class="form-control" required />
           <div v-if="submitted && !type.name?.trim()" class="alert alert-danger mt-1 mb-0 py-1">
             Il campo è obbligatorio.
+          </div>
+        </div>
+      </div>
+
+      <div class="row mb-3">
+        <div class="col-sm-10 offset-sm-2">
+          <div class="form-check ps-0">
+            <input id="type-active" v-model="deactivate" type="checkbox" class="form-check-input" />
+            <label for="type-active" class="form-check-label">Disattiva</label>
+          </div>
+          <div class="form-check ps-0 mt-2">
+            <input id="type-income" v-model="type.income" type="checkbox" class="form-check-input" />
+            <label for="type-income" class="form-check-label">Introiti</label>
           </div>
         </div>
       </div>

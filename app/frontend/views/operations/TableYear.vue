@@ -67,6 +67,7 @@ const QUARTERS = [1, 4, 7, 10]
 </script>
 
 <template>
+  <div class="table-responsive">
   <table class="table table-striped table-bordered table-sm table-hover">
     <template v-for="sign in sortedSigns" :key="sign">
       <thead>
@@ -151,4 +152,5 @@ const QUARTERS = [1, 4, 7, 10]
       </tr>
     </tbody>
   </table>
+  </div>
 </template>

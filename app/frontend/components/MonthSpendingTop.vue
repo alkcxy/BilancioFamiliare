@@ -11,7 +11,7 @@ import {
 } from '../utils/monthSpendingTop'
 import type { Operation } from '../types'
 import { MONTHS } from '../utils/months'
-import { currency } from '../utils/format'
+import { currency, formatDate, formatYearMonth } from '../utils/format'
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 const now = new Date()
@@ -29,6 +29,11 @@ const modalEntry = ref<{ typeId: number; typeName: string } | null>(null)
 
 const monthLabel = computed(() => `${MONTHS[month - 1].name} ${year}`)
 const monthTopAbsolute = computed(() => result.value?.topAbsolute.slice(0, 5) ?? [])
+const yearTopAbsolute = computed(() =>
+  yearSpendingTop(yearOps.value, year, refDate, 1000)
+    .topAbsolute.filter((e) => e.roof !== null)
+    .slice(0, 5),
+)
 const modalOps = computed(() => (modalEntry.value ? yearOpsForType(yearOps.value, modalEntry.value.typeId) : []))
 
 function openModal(e: { typeId: number; typeName: string }) {
@@ -74,9 +79,9 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="card border-primary mb-3">
-    <div class="card-header bg-primary text-white">
-      <h3 class="card-title mb-0">Spese di {{ monthLabel }} — top per categoria</h3>
+  <div class="card mb-3">
+    <div class="card-header">
+      <h3 class="card-title mb-0 fs-6">Spese di {{ monthLabel }} — top per categoria</h3>
     </div>
     <div class="card-body">
       <div v-if="loading" class="text-muted">Caricamento…</div>
@@ -97,7 +102,7 @@ onMounted(async () => {
                 </span>
                 <strong>{{ currency(e.total) }}</strong>
               </div>
-              <small v-if="e.roof !== null" class="text-muted d-block"> tetto {{ currency(e.roof) }}/mese</small>
+              <small class="text-muted d-block">{{ e.roof !== null ? `tetto ${currency(e.roof)}/mese` : "senza tetto" }}</small>
             </li>
           </ul>
         </div>
@@ -126,6 +131,7 @@ onMounted(async () => {
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
                 </span>
                 <strong v-if="e.overPct !== null">+{{ e.overPct.toFixed(0) }}%</strong>
+                <span v-else-if="e.base === 0" class="text-warning">tetto 0{{ e.roofFrom ? ` dal ${formatYearMonth(e.roofFrom)}` : '' }}</span>
                 <span v-else class="text-warning">{{ ((e.total / e.base!) * 100).toFixed(0) }}% del tetto</span>
               </div>
               <small class="text-muted d-block"> mese {{ currency(e.total) }} · tetto {{ currency(e.roof) }}/mese</small>
@@ -137,9 +143,9 @@ onMounted(async () => {
     </div>
   </div>
 
-  <div v-if="yearTop" class="card border-danger mb-3">
-    <div class="card-header bg-danger text-white">
-      <h3 class="card-title mb-0">Anno {{ year }} — top per categoria</h3>
+  <div v-if="yearTop" class="card mb-3">
+    <div class="card-header">
+      <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top per categoria</h3>
     </div>
     <div class="card-body">
       <div class="row">
@@ -153,7 +159,7 @@ onMounted(async () => {
                 </span>
                 <strong>{{ currency(e.total) }}</strong>
               </div>
-              <small v-if="e.roof !== null" class="text-muted d-block"> tetto {{ currency(e.roof) }}/mese</small>
+              <small class="text-muted d-block">{{ e.roof !== null ? `tetto ${currency(e.roof)}/mese` : "senza tetto" }}</small>
             </li>
           </ul>
         </div>
@@ -182,6 +188,7 @@ onMounted(async () => {
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
                 </span>
                 <strong v-if="e.overPct !== null">+{{ e.overPct.toFixed(0) }}%</strong>
+                <span v-else-if="e.base === 0" class="text-warning">tetto 0{{ e.roofFrom ? ` dal ${formatYearMonth(e.roofFrom)}` : '' }}</span>
                 <span v-else class="text-warning">{{ ((e.total / e.base!) * 100).toFixed(0) }}% del tetto annuo</span>
               </div>
               <small class="text-muted d-block"> tot anno {{ currency(e.total) }} · tetto annuo {{ currency(e.base) }}</small>
@@ -193,11 +200,36 @@ onMounted(async () => {
     </div>
   </div>
 
-  <div v-if="yearTop" class="card border-secondary mb-3">
-    <div class="card-header bg-secondary text-white">
-      <h3 class="card-title mb-0">Anno {{ year }} — top 5 categorie per spesa senza tetto</h3>
+  <div v-if="yearTop" class="card mb-3">
+    <div class="card-header">
+      <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie</h3>
     </div>
     <div class="card-body">
+      <div class="row">
+        <div class="col-md-6">
+      <h4 class="fs-6">Con tetto</h4>
+      <p v-if="!yearTopAbsolute.length" class="text-muted mb-0">Nessuna categoria con tetto ha spese a {{ year }}.</p>
+          <ul v-else class="list-group">
+            <li v-for="e in yearTopAbsolute" :key="e.typeId" class="list-group-item">
+              <div class="d-flex justify-content-between align-items-center gap-2">
+                <span class="text-break">{{ e.typeName }}</span>
+                <span class="d-flex align-items-center gap-1 flex-shrink-0">
+                  <strong>{{ currency(e.total) }}</strong>
+                  <button
+                    type="button"
+                    class="btn btn-outline-primary btn-sm"
+                    title="Mostra le operazioni dell'anno per questa categoria"
+                    aria-label="Mostra le operazioni dell'anno per questa categoria"
+                    @click="openModal(e)"
+                  >📋 Operazioni</button>
+                </span>
+              </div>
+              <small class="text-muted d-block">tetto {{ currency(e.roof) }}/mese</small>
+            </li>
+          </ul>
+        </div>
+        <div class="col-md-6">
+      <h4 class="fs-6">Senza tetto</h4>
       <p v-if="!yearNoRoofTop.length" class="text-muted mb-0">Tutte le categorie con spese hanno un tetto.</p>
       <ul v-else class="list-group">
         <li v-for="e in yearNoRoofTop" :key="e.typeId" class="list-group-item">
@@ -223,6 +255,8 @@ onMounted(async () => {
           <small class="text-muted d-block">senza tetto</small>
         </li>
       </ul>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -252,10 +286,12 @@ onMounted(async () => {
         <ul class="list-group list-group-flush">
           <li v-for="op in modalOps" :key="op.id" class="list-group-item d-flex justify-content-between">
             <span>
-              <router-link :to="`/operations/${op.id}/edit`" target="_blank" rel="noopener noreferrer">{{ op.date }}</router-link>
+              <router-link :to="`/operations/${op.id}/edit`" target="_blank" rel="noopener noreferrer">{{ formatDate(op.date) }}</router-link>
               <small v-if="op.note" class="text-muted"> — {{ op.note }}</small>
             </span>
-            <span>{{ currency(op.amount) }}</span>
+            <span :class="op.sign === '-' ? 'text-danger' : 'text-success'">
+              {{ op.sign === '-' ? '−' : '+' }}{{ currency(op.amount) }}
+            </span>
           </li>
         </ul>
         <p v-if="!modalOps.length" class="text-muted p-3 mb-0">Nessuna operazione a {{ year }}.</p>

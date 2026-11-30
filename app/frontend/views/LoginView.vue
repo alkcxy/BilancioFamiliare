@@ -79,7 +79,7 @@ async function login() {
             <label for="login-password">Password</label>
             <input id="login-password" v-model="password" type="password" class="form-control" required />
           </div>
-          <button type="submit" class="btn btn-primary mt-3">Accedi</button>
+          <button type="submit" class="btn btn-primary mt-3 w-100">Accedi</button>
         </form>
         <hr class="my-4" />
         <button class="btn btn-outline-secondary w-100" @click="loginWithAuthelia">

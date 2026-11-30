@@ -11,6 +11,7 @@ onMounted(async () => { users.value = await userService.getList() })
 <template>
   <div>
     <h1>Utenti</h1>
+    <div class="table-responsive">
     <table class="table table-striped table-hover">
       <thead><tr><th>Nome</th><th>Email</th><th colspan="2"></th></tr></thead>
       <tbody>
@@ -22,6 +23,7 @@ onMounted(async () => { users.value = await userService.getList() })
         </tr>
       </tbody>
     </table>
+    </div>
     <router-link to="/users/new" class="btn btn-primary">Nuovo utente</router-link>
   </div>
 </template>

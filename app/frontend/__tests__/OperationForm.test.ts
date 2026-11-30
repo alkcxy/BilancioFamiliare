@@ -28,6 +28,8 @@ const TYPES = [
   ALIMENTARI,
   // child of Spesa — selectable
   { id: 2, name: 'Ristorante', description: null, master_type_id: 99, master_type: SPESA_PARENT, created_at: '', updated_at: '', url: '' },
+  // inactive — must NOT be selectable
+  { id: 3, name: 'Disattivata', description: null, master_type_id: 3, active: false, master_type: null, created_at: '', updated_at: '', url: '' },
 ]
 
 vi.mock('../services/typeService', () => ({
@@ -275,5 +277,19 @@ describe('OperationForm', () => {
       expect(wrapper.text()).toContain('Stesso mese')
       vi.useRealTimers()
     })
+  })
+})
+
+describe('inactive categories', () => {
+  it('does not offer inactive categories in the type suggestions', async () => {
+    const wrapper = await mountForm()
+    await flushPromises()
+    const input = wrapper.find('#op-type')
+    await input.setValue('')
+    await input.trigger('focus')
+    await nextTick()
+    const labels = wrapper.findAll('ul li').map((li) => li.text())
+    expect(labels.some((l) => l.includes('Alimentari'))).toBe(true)
+    expect(labels.some((l) => l.includes('Disattivata'))).toBe(false)
   })
 })

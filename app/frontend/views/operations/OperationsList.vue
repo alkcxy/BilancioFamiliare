@@ -49,6 +49,7 @@ const sorted = computed(() =>
       <input v-model="key" type="search" class="form-control" placeholder="Ricerca" @keyup.enter="search" />
       <button class="btn btn-info" @click="search">Cerca</button>
     </div>
+    <div class="table-responsive">
     <table class="table table-striped table-hover">
       <thead>
         <tr>
@@ -68,6 +69,7 @@ const sorted = computed(() =>
         </tr>
       </tbody>
     </table>
+    </div>
     <router-link to="/operations/new" class="btn btn-primary">Nuova operazione</router-link>
   </div>
 </template>

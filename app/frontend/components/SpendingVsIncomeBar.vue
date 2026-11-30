@@ -26,13 +26,20 @@ const scale = computed(() => Math.max(props.incomeRef, props.totalSpending))
 
 const segments = computed(() => {
   if (scale.value <= 0) return []
+  const sorted = [...props.byType].sort((a, b) => b.amount - a.amount)
+  // lump the tail: smallest categories whose cumulative sum stays within
+  // the last ~10% of the total go into "Altro", the rest keep their detail
   const threshold = props.totalSpending * LUMP_THRESHOLD
-  const big = props.byType.filter((t) => t.amount >= threshold)
-  const small = props.byType.filter((t) => t.amount < threshold)
-  const lumped = small.length
-    ? [...big, { type_id: -1, name: 'Altro', amount: small.reduce((s, t) => s + t.amount, 0) }]
-    : big
-  return lumped.map((t, i) => ({ ...t, pct: Math.max(0, (t.amount / scale.value) * 100), color: colorForIndex(i) }))
+  let acc = 0
+  let lumpCount = 0
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    if (acc + sorted[i].amount > threshold) break
+    acc += sorted[i].amount
+    lumpCount++
+  }
+  const keep = sorted.slice(0, sorted.length - lumpCount)
+  const lumped = lumpCount > 0 ? [...keep, { type_id: -1, name: 'Altro', amount: acc }] : keep
+  return lumped.map((t, i) => ({ ...t, pct: Math.max(0, Math.round((t.amount / scale.value) * 10000) / 100), color: colorForIndex(i) }))
 })
 
 const markerPct = computed(() => {

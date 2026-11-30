@@ -56,6 +56,19 @@ function onYearsChanged(years: number[]) {
       <h1>Grafici generali</h1>
     </div>
 
+    <div v-if="spendingVsIncome?.current_year_by_user?.length" class="row">
+      <div v-for="u in spendingVsIncome.current_year_by_user" :key="u.user_id" class="col-md-6">
+        <div class="card mb-3">
+          <div class="card-header">
+            <h3 class="card-title mb-0 fs-6">Entrate {{ spendingVsIncome.current_year.year }} — {{ u.name }}</h3>
+          </div>
+          <div class="card-body">
+            <strong>{{ currency(u.amount) }}</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div v-if="summaryFailed" class="alert alert-warning mt-3">
       Impossibile caricare il riepilogo spese vs entrate.
     </div>
@@ -98,9 +111,9 @@ function onYearsChanged(years: number[]) {
     </div>
 
     <template v-else>
-      <div class="card border-primary mb-3">
-        <div class="card-header bg-primary text-white">
-          <h3 class="card-title mb-0">Entrate/Uscite per Anno</h3>
+      <div class="card mb-3">
+        <div class="card-header">
+          <h3 class="card-title mb-0 fs-6">Entrate/Uscite per Anno</h3>
         </div>
         <div class="card-body">
           <BarChart :data="chartData.perYear" />
@@ -112,9 +125,9 @@ function onYearsChanged(years: number[]) {
       </div>
 
       <template v-for="(item, i) in chartData.perDayBySign" :key="i">
-        <div v-if="item.data.labels.length" class="card border-primary mb-3">
-          <div class="card-header bg-primary text-white">
-            <h3 class="card-title mb-0">{{ item.cat }} medie giornaliere per tipologia</h3>
+        <div v-if="item.data.labels.length" class="card mb-3">
+          <div class="card-header">
+            <h3 class="card-title mb-0 fs-6">{{ item.cat }} medie giornaliere per tipologia</h3>
           </div>
           <div class="card-body">
             <BarChart :data="item.data" />
@@ -123,9 +136,9 @@ function onYearsChanged(years: number[]) {
       </template>
 
       <template v-for="(item, i) in chartData.perMonthBySign" :key="i">
-        <div v-if="item.byYear.length" class="card border-primary mb-3">
-          <div class="card-header bg-primary text-white">
-            <h3 class="card-title mb-0">{{ item.cat }} mensili per tipologia</h3>
+        <div v-if="item.byYear.length" class="card mb-3">
+          <div class="card-header">
+            <h3 class="card-title mb-0 fs-6">{{ item.cat }} mensili per tipologia</h3>
           </div>
           <div v-for="yd in item.byYear" :key="yd.year" class="card-body">
             <h4>Anno {{ yd.year }}</h4>

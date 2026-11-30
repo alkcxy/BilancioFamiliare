@@ -1,4 +1,13 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { useOperationsStore } from '../stores/operations'
+import MonthSpendingTop from '../components/MonthSpendingTop.vue'
+import { operationService } from '../services/operationService'
+
+vi.mock('../services/operationService', () => ({
+  operationService: { year: vi.fn(), getMax: vi.fn() },
+}))
 import { monthSpendingTop, yearOpsForType, yearSpendingTop, yearTopBySpendNoRoof } from '../utils/monthSpendingTop'
 import { op } from './fixtures/operation'
 
@@ -122,13 +131,14 @@ describe('monthSpendingTop', () => {
     expect(res.topOverAmount.find((e) => e.typeId === 2)!.overAmount).toBeNull()
   })
 
-  it('treats roof <= 0 as no roof (no Infinity% path)', () => {
+  it('treats roof 0 as a real limit: spending is over, overPct stays null (no Infinity%)', () => {
     const t = type(1, 'Casa', { spending_roof: 0 })
     const res = monthSpendingTop([monthOp(1, 50, t, 11)], [], REF, 1000)
-    expect(res.topOverAmount).toHaveLength(0)
-    expect(res.topOverPct).toHaveLength(0)
-    expect(res.topAbsolute[0].roof).toBeNull()
-    expect(res.topAbsolute[0].overAmount).toBeNull()
+    const e = res.topOverAmount.find((x) => x.typeName === 'Casa')
+    expect(e).toBeTruthy()
+    expect(e!.overAmount).toBeCloseTo(50)
+    expect(e!.overPct).toBeNull()
+    expect(res.topAbsolute[0].roof).toBe(0)
   })
 
   it('returns empty lists when the month has no expenses', () => {
@@ -213,5 +223,83 @@ describe('monthSpendingTop', () => {
     expect(res.topOverAmount.map((e) => [e.typeName, e.overAmount])).toEqual([['Casa', null]])
     expect(res.topOverPct.map((e) => [e.typeName, e.overPct])).toEqual([['Casa', null]])
     expect(res.topAbsolute.find((e) => e.typeName === 'Extra')!.roof).toBeNull()
+  })
+})
+
+describe('zero roof', () => {
+  it('treats a roof of 0 as a real limit: any spending is over', () => {
+    const t = type(1, 'Zero', { spending_roof: 0 })
+    const res = monthSpendingTop([monthOp(1, 25, t)], [], REF)
+    const e = res.topOverAmount.find((x) => x.typeName === 'Zero')
+    expect(e).toBeTruthy()
+    expect(e!.overAmount).toBeCloseTo(25)
+    expect(e!.overPct).toBeNull()
+    expect(e!.base).toBe(0)
+  })
+})
+
+describe('MonthSpendingTop operations modal', () => {
+  it('shows the sign and color of each operation in the modal list', async () => {
+    setActivePinia(createPinia())
+    const store = useOperationsStore()
+    const y = new Date().getFullYear()
+    const m = new Date().getMonth() + 1
+    const mk = (id: number, sign: '+' | '-', amount: number) =>
+      op({
+        id,
+        sign,
+        amount,
+        type_id: 1,
+        year: y,
+        month: m,
+        day: 1,
+        date: `${y}-${String(m).padStart(2, '0')}-01`,
+        type: { id: 1, name: 'Assicurazione' },
+      })
+    const ops = [mk(1, '-', 330), mk(2, '+', 200)]
+    store.setYear(y, ops)
+    vi.mocked(operationService.year).mockResolvedValue(ops as never)
+
+    const wrapper = mount(MonthSpendingTop, { global: { stubs: { RouterLink: true } } })
+    await new Promise((r) => setTimeout(r, 0))
+    await wrapper.vm.$nextTick()
+
+    await wrapper.find('button.btn-link').trigger('click')
+    const dialog = wrapper.find('[role="dialog"]')
+    expect(dialog.exists()).toBe(true)
+    const amounts = dialog.findAll('.list-group-item > span:last-child')
+    const texts = amounts.map((a) => ({ text: a.text(), cls: a.classes() }))
+    expect(texts.some((t) => t.text.includes('−') && t.cls.includes('text-danger'))).toBe(true)
+    expect(texts.some((t) => t.text.includes('+') && t.cls.includes('text-success'))).toBe(true)
+  })
+})
+
+describe('roofFrom', () => {
+  it('reports when a zero roof starts instead of Infinity%', () => {
+    const t = type(1, 'Mutuo', {
+      spending_roof: 500,
+      spending_limit: { '1': { year: 2026, month: 11, amount: 0 } },
+    })
+    const res = monthSpendingTop([monthOp(1, 25, t, 11)], [], REF)
+    const e = res.topOverAmount.find((x) => x.typeName === 'Mutuo')
+    expect(e!.base).toBe(0)
+    expect(e!.overPct).toBeNull()
+    expect(e!.roofFrom).toBe('2026-11')
+  })
+
+  it('roofFrom is null when the plain spending_roof applies', () => {
+    const t = type(1, 'Casa', { spending_roof: 100 })
+    const res = monthSpendingTop([monthOp(1, 150, t, 11)], [], REF)
+    expect(res.topOverAmount[0].roofFrom).toBeNull()
+  })
+})
+
+describe('inactive categories in no-roof list', () => {
+  it('yearTopBySpendNoRoof excludes inactive types', () => {
+    const activeNoRoof = type(1, 'AttivaNoRoof')
+    const inactiveNoRoof = { ...type(2, 'SpentaNoRoof'), active: false }
+    const yOps = [monthOp(1, 100, activeNoRoof, 11), monthOp(2, 500, inactiveNoRoof as never, 11)]
+    const res = yearTopBySpendNoRoof(yOps as never, 2026, REF, 5)
+    expect(res.map((e) => e.typeName)).toEqual(['AttivaNoRoof'])
   })
 })

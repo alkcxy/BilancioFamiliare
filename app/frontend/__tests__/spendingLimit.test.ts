@@ -100,9 +100,12 @@ describe('limit JSON <-> entries', () => {
     expect(
       entriesToLimitJson([
         { year: 2026, month: 1, amount: 100 },
-        { year: 2026, month: 6, amount: 0 }, // invalid
+        { year: 2026, month: 6, amount: 0 }, // zero is valid: roof 0 from that month
       ]),
-    ).toEqual({ '1': { year: 2026, month: 1, amount: 100 } })
+    ).toEqual({
+      '1': { year: 2026, month: 1, amount: 100 },
+      '2': { year: 2026, month: 6, amount: 0 },
+    })
     expect(entriesToLimitJson([])).toBeUndefined()
   })
 
@@ -137,8 +140,18 @@ describe('limit JSON <-> entries', () => {
     expect(errs.some((e) => e.includes('duplicata'))).toBe(true)
     expect(errs.some((e) => e.includes('mese tra 1 e 12'))).toBe(true)
     expect(errs.some((e) => e.includes('anno valido'))).toBe(true)
-    expect(errs.some((e) => e.includes('maggiore di zero'))).toBe(true)
+    expect(errs.some((e) => e.includes('maggiore o uguale a zero'))).toBe(true)
     expect(validateLimitEntries([{ year: 2026, month: 1, amount: 100 }])).toEqual([])
     expect(validateLimitEntries([{ year: 2000, month: 12, amount: 1 }])).toEqual([])
+  })
+})
+
+describe('zero-amount limit entries', () => {
+  it('accepts amount 0 as a valid variation (roof zero from that month)', () => {
+    expect(validateLimitEntries([{ year: 2026, month: 6, amount: 0 }])).toEqual([])
+    const json = entriesToLimitJson([{ year: 2026, month: 6, amount: 0 }])
+    expect(json).toEqual({ '1': { year: 2026, month: 6, amount: 0 } })
+    expect(limitAmount(json!, '2026-06-15')?.amount).toBe(0)
+    expect(limitAmount(json!, '2026-05-15')).toBeUndefined()
   })
 })
