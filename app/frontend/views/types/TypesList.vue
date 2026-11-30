@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { typeService } from '../../services/typeService'
 import { currency } from '../../utils/format'
 import type { Type } from '../../types'
