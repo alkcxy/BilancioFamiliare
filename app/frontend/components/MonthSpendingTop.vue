@@ -30,7 +30,9 @@ const modalEntry = ref<{ typeId: number; typeName: string } | null>(null)
 const monthLabel = computed(() => `${MONTHS[month - 1].name} ${year}`)
 const monthTopAbsolute = computed(() => result.value?.topAbsolute.slice(0, 5) ?? [])
 const yearTopAbsolute = computed(() =>
-  (yearTop.value?.topAbsolute ?? []).filter((e) => e.roof !== null).slice(0, 5),
+  yearSpendingTop(yearOps.value, year, refDate, 1000)
+    .topAbsolute.filter((e) => e.roof !== null)
+    .slice(0, 5),
 )
 const modalOps = computed(() => (modalEntry.value ? yearOpsForType(yearOps.value, modalEntry.value.typeId) : []))
 
