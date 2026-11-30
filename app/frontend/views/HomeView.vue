@@ -56,6 +56,19 @@ function onYearsChanged(years: number[]) {
       <h1>Grafici generali</h1>
     </div>
 
+    <div v-if="spendingVsIncome?.current_year_by_user?.length" class="row">
+      <div v-for="u in spendingVsIncome.current_year_by_user" :key="u.user_id" class="col-md-6">
+        <div class="card mb-3">
+          <div class="card-header">
+            <h3 class="card-title mb-0 fs-6">Entrate {{ spendingVsIncome.current_year.year }} — {{ u.name }}</h3>
+          </div>
+          <div class="card-body">
+            <strong>{{ currency(u.amount) }}</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div v-if="summaryFailed" class="alert alert-warning mt-3">
       Impossibile caricare il riepilogo spese vs entrate.
     </div>

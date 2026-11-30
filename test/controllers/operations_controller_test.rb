@@ -625,6 +625,32 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
+  test "spending_vs_income current_year_by_user lists users with income this year" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      u1 = users(:one)
+      u2 = users(:two)
+      u3 = users(:three) rescue User.create!(name: "Senza", email: "senza@test.it", password: "abcdefghi")
+      t_in = Type.create!(name: "Entrate")
+      Operation.create!(sign: '+', amount: 3000, type_id: t_in.id, user_id: u1.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 1000, type_id: t_in.id, user_id: u2.id, date: Date.new(2026, 6, 2))
+      Operation.create!(sign: '+', amount: 500, type_id: t_in.id, user_id: u2.id, date: Date.new(2026, 5, 2))
+      Operation.create!(sign: '-', amount: 999, type_id: t_in.id, user_id: u3.id, date: Date.new(2026, 6, 3))
+      # income lo scorso anno: non deve comparire
+      Operation.create!(sign: '+', amount: 7000, type_id: t_in.id, user_id: u3.id, date: Date.new(2025, 6, 3))
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      by_user = json['current_year_by_user']
+      assert_equal 2, by_user.size
+      assert_equal u1.name, by_user[0]['name']
+      assert_equal 3000.0, by_user[0]['amount']
+      assert_equal u2.name, by_user[1]['name']
+      assert_equal 1500.0, by_user[1]['amount']
+    end
+  end
+
   test "create rejects an inactive type with 422" do
     inactive = Type.create!(name: "Disattivata", active: false)
     assert_no_difference('Operation.count') do
