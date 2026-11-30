@@ -66,7 +66,7 @@ const parentTypeIds = computed(() => {
 })
 
 const selectableTypes = computed(() =>
-  types.value.filter((t) => t.active !== false && !parentTypeIds.value.has(t.id)),
+  types.value.filter((t) => t.disabled !== true && !parentTypeIds.value.has(t.id)),
 )
 
 const filteredTypes = computed(() => {
@@ -201,7 +201,7 @@ onMounted(async () => {
     const q = route.query
     if (q.type_id) {
       const qt = types.value.find((t) => t.id === Number(q.type_id))
-      if (qt && qt.active !== false && !parentTypeIds.value.has(qt.id)) typeId.value = qt.id
+      if (qt && qt.disabled !== true && !parentTypeIds.value.has(qt.id)) typeId.value = qt.id
     }
     userId.value = q.user_id ? Number(q.user_id) : (auth.currentUser?.id ?? null)
     if (q.sign) sign.value = q.sign as '+' | '-'
