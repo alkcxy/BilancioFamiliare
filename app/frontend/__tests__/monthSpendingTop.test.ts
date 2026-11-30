@@ -1,4 +1,13 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { useOperationsStore } from '../stores/operations'
+import MonthSpendingTop from '../components/MonthSpendingTop.vue'
+import { operationService } from '../services/operationService'
+
+vi.mock('../services/operationService', () => ({
+  operationService: { year: vi.fn(), getMax: vi.fn() },
+}))
 import { monthSpendingTop, yearOpsForType, yearSpendingTop, yearTopBySpendNoRoof } from '../utils/monthSpendingTop'
 import { op } from './fixtures/operation'
 
@@ -213,5 +222,42 @@ describe('monthSpendingTop', () => {
     expect(res.topOverAmount.map((e) => [e.typeName, e.overAmount])).toEqual([['Casa', null]])
     expect(res.topOverPct.map((e) => [e.typeName, e.overPct])).toEqual([['Casa', null]])
     expect(res.topAbsolute.find((e) => e.typeName === 'Extra')!.roof).toBeNull()
+  })
+})
+
+
+describe('MonthSpendingTop operations modal', () => {
+  it('shows the sign and color of each operation in the modal list', async () => {
+    setActivePinia(createPinia())
+    const store = useOperationsStore()
+    const y = new Date().getFullYear()
+    const m = new Date().getMonth() + 1
+    const mk = (id: number, sign: '+' | '-', amount: number) =>
+      op({
+        id,
+        sign,
+        amount,
+        type_id: 1,
+        year: y,
+        month: m,
+        day: 1,
+        date: `${y}-${String(m).padStart(2, '0')}-01`,
+        type: { id: 1, name: 'Assicurazione' },
+      })
+    const ops = [mk(1, '-', 330), mk(2, '+', 200)]
+    store.setYear(y, ops)
+    vi.mocked(operationService.year).mockResolvedValue(ops as never)
+
+    const wrapper = mount(MonthSpendingTop, { global: { stubs: { RouterLink: true } } })
+    await new Promise((r) => setTimeout(r, 0))
+    await wrapper.vm.$nextTick()
+
+    await wrapper.find('button.btn-link').trigger('click')
+    const dialog = wrapper.find('[role="dialog"]')
+    expect(dialog.exists()).toBe(true)
+    const amounts = dialog.findAll('.list-group-item > span:last-child')
+    const texts = amounts.map((a) => ({ text: a.text(), cls: a.classes() }))
+    expect(texts.some((t) => t.text.includes('−') && t.cls.includes('text-danger'))).toBe(true)
+    expect(texts.some((t) => t.text.includes('+') && t.cls.includes('text-success'))).toBe(true)
   })
 })

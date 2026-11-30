@@ -255,7 +255,9 @@ onMounted(async () => {
               <router-link :to="`/operations/${op.id}/edit`" target="_blank" rel="noopener noreferrer">{{ op.date }}</router-link>
               <small v-if="op.note" class="text-muted"> — {{ op.note }}</small>
             </span>
-            <span>{{ currency(op.amount) }}</span>
+            <span :class="op.sign === '-' ? 'text-danger' : 'text-success'">
+              {{ op.sign === '-' ? '−' : '+' }}{{ currency(op.amount) }}
+            </span>
           </li>
         </ul>
         <p v-if="!modalOps.length" class="text-muted p-3 mb-0">Nessuna operazione a {{ year }}.</p>
