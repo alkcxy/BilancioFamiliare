@@ -11,6 +11,7 @@ export interface MonthSpendingEntry {
   overAmount: number | null
   overPct: number | null
   roofFrom: string | null // "YYYY-MM" from which the effective roof applies (null = plain spending_roof)
+  active: boolean
 }
 
 export interface SpendingTop {
@@ -91,6 +92,7 @@ export function monthSpendingTop(
       overAmount: over ? total - roof : null,
       overPct: over && roof > 0 ? ((total - roof) / roof) * 100 : null,
       roofFrom: re?.from ?? null,
+      active: g.type.active !== false,
     }
   })
   return topLists(entries, limit)
@@ -114,6 +116,7 @@ function buildYearEntries(yearOps: Operation[], year: number, refDate: string): 
       overAmount: over ? yearTotal - base : null,
       overPct: over && base > 0 ? ((yearTotal - base) / base) * 100 : null,
       roofFrom: re?.from ?? null,
+      active: g.type.active !== false,
     }
   })
 }
@@ -130,7 +133,7 @@ export function yearTopBySpendNoRoof(
   limit = 5,
 ): MonthSpendingEntry[] {
   return buildYearEntries(yearOps, year, refDate)
-    .filter((e) => e.roof === null)
+    .filter((e) => e.roof === null && e.active !== false)
     .sort((a, b) => b.total - a.total)
     .slice(0, limit)
 }

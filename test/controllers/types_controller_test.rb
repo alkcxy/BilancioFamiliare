@@ -127,4 +127,12 @@ class TypesControllerTest < ActionDispatch::IntegrationTest
     assert_equal false, json['active']
     assert_equal true, json['income']
   end
+
+  test "update persists active and income flags via HTTP params" do
+    patch type_path(id: @type.id), params: { type: { name: @type.name, active: false, income: true } }, headers: @headers, as: :json
+    assert_response :success
+    @type.reload
+    assert_equal false, @type.active
+    assert_equal true, @type.income
+  end
 end

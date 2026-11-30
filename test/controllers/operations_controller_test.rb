@@ -633,8 +633,8 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       u3 = users(:three) rescue User.create!(name: "Senza", email: "senza@test.it", password: "abcdefghi")
       t_in = Type.create!(name: "Stipendio", income: true)
       t_other = Type.create!(name: "Altro")
-      Operation.create!(sign: '+', amount: 3000, type_id: t_in.id, user_id: u1.id, date: Date.new(2026, 6, 1))
-      Operation.create!(sign: '+', amount: 1000, type_id: t_in.id, user_id: u2.id, date: Date.new(2026, 6, 2))
+      Operation.create!(sign: '+', amount: 1000, type_id: t_in.id, user_id: u1.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 3000, type_id: t_in.id, user_id: u2.id, date: Date.new(2026, 6, 2))
       Operation.create!(sign: '+', amount: 500, type_id: t_in.id, user_id: u2.id, date: Date.new(2026, 5, 2))
       # non-stipendio: non deve contare
       Operation.create!(sign: '+', amount: 9999, type_id: t_other.id, user_id: u2.id, date: Date.new(2026, 6, 2))
@@ -647,10 +647,11 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       json = JSON.parse(response.body)
       by_user = json['current_year_by_user']
       assert_equal 2, by_user.size
-      assert_equal u1.name, by_user[0]['name']
-      assert_equal 3000.0, by_user[0]['amount']
-      assert_equal u2.name, by_user[1]['name']
-      assert_equal 1500.0, by_user[1]['amount']
+      # ordinato per importo desc, non per id utente
+      assert_equal u2.name, by_user[0]['name']
+      assert_equal 3500.0, by_user[0]['amount']
+      assert_equal u1.name, by_user[1]['name']
+      assert_equal 1000.0, by_user[1]['amount']
     end
   end
 
@@ -662,25 +663,27 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
   end
 
-  test "spending_vs_income excludes inactive types" do
+  test "spending_vs_income still counts inactive types historically" do
     travel_to Date.new(2026, 6, 15) do
       Operation.delete_all
       u = users(:one)
       t_in = Type.create!(name: "Entrate")
       t_on = Type.create!(name: "Spesa attiva")
-      t_off = Type.create!(name: "Spesa disattivata")
+      t_off = Type.create!(name: "Spesa disattivata", income: true)
       Operation.create!(sign: '+', amount: 1200, type_id: t_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
-      Operation.create!(sign: '-', amount: 100, type_id: t_on.id, user_id: u.id, date: Date.new(2026, 6, 10))
-      Operation.create!(sign: '-', amount: 999, type_id: t_off.id, user_id: u.id, date: Date.new(2026, 6, 11))
+      Operation.create!(sign: '-', amount: 1099, type_id: t_on.id, user_id: u.id, date: Date.new(2026, 6, 10))
+      Operation.create!(sign: '+', amount: 5000, type_id: t_off.id, user_id: u.id, date: Date.new(2026, 6, 12))
       t_off.update_column(:active, false)
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_response :success
       json = JSON.parse(response.body)
-      assert_equal 100.0, json['avg_monthly_income_12m']
-      assert_equal 100.0, json['current_month']['total_spending']
-      assert_equal ['Spesa attiva'], json['current_month']['by_type'].map { |r| r['name'] }
-      assert_equal 100.0, json['current_year']['total_spending']
+      # inattiva ma storicamente conteggiata: 1200+5000 = 6200 / 12
+      assert_equal 516.67, json['avg_monthly_income_12m']
+      assert_equal 1099.0, json['current_month']['total_spending']
+      assert_equal 6200.0, json['current_year']['income']
+      assert_equal 1, json['current_year_by_user'].size
+      assert_equal 5000.0, json['current_year_by_user'][0]['amount']
     end
   end
 

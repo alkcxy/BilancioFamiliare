@@ -293,3 +293,13 @@ describe('roofFrom', () => {
     expect(res.topOverAmount[0].roofFrom).toBeNull()
   })
 })
+
+describe('inactive categories in no-roof list', () => {
+  it('yearTopBySpendNoRoof excludes inactive types', () => {
+    const activeNoRoof = type(1, 'AttivaNoRoof')
+    const inactiveNoRoof = { ...type(2, 'SpentaNoRoof'), active: false }
+    const yOps = [monthOp(1, 100, activeNoRoof, 11), monthOp(2, 500, inactiveNoRoof as never, 11)]
+    const res = yearTopBySpendNoRoof(yOps as never, 2026, REF, 5)
+    expect(res.map((e) => e.typeName)).toEqual(['AttivaNoRoof'])
+  })
+})
