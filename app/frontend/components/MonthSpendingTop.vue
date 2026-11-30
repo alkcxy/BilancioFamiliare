@@ -196,7 +196,7 @@ onMounted(async () => {
 
   <div v-if="yearTop" class="card mb-3">
     <div class="card-header">
-      <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie per spesa senza tetto</h3>
+      <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie</h3>
     </div>
     <div class="card-body">
       <p v-if="!yearNoRoofTop.length" class="text-muted mb-0">Tutte le categorie con spese hanno un tetto.</p>
