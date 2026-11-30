@@ -138,3 +138,32 @@ describe('SpendingVsIncomeBar', () => {
     expect(styles[1]).not.toContain('width: -')
   })
 })
+
+describe('tail lumping', () => {
+  it('lumps only the smallest categories whose sum is about the last 10%', () => {
+    const wrapper = mount(SpendingVsIncomeBar, {
+      props: {
+        title: 'Limiti',
+        incomeRef: 1000,
+        totalSpending: 1000,
+        byType: [
+          { type_id: 1, name: 'A', amount: 600 },
+          { type_id: 2, name: 'B', amount: 250 },
+          { type_id: 3, name: 'C', amount: 80 },
+          { type_id: 4, name: 'D', amount: 40 },
+          { type_id: 5, name: 'E', amount: 20 },
+          { type_id: 6, name: 'F', amount: 10 },
+        ],
+        over: false,
+      },
+    })
+    const segments = wrapper.findAll('.spending-segment')
+    // coda: 10+20+40 = 70 <= 100 -> Altro 70; 80 resta da sola
+    expect(segments).toHaveLength(4)
+    expect(wrapper.text()).toContain('C')
+    expect(wrapper.text()).toContain('Altro')
+    expect(wrapper.text()).not.toContain('F')
+    const altro = wrapper.findAll('.spending-segment')[3]
+    expect(altro.attributes('style')).toContain('width: 7%')
+  })
+})

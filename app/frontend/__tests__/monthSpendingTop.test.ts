@@ -122,13 +122,14 @@ describe('monthSpendingTop', () => {
     expect(res.topOverAmount.find((e) => e.typeId === 2)!.overAmount).toBeNull()
   })
 
-  it('treats roof <= 0 as no roof (no Infinity% path)', () => {
+  it('treats roof 0 as a real limit: spending is over, overPct stays null (no Infinity%)', () => {
     const t = type(1, 'Casa', { spending_roof: 0 })
     const res = monthSpendingTop([monthOp(1, 50, t, 11)], [], REF, 1000)
-    expect(res.topOverAmount).toHaveLength(0)
-    expect(res.topOverPct).toHaveLength(0)
-    expect(res.topAbsolute[0].roof).toBeNull()
-    expect(res.topAbsolute[0].overAmount).toBeNull()
+    const e = res.topOverAmount.find((x) => x.typeName === 'Casa')
+    expect(e).toBeTruthy()
+    expect(e!.overAmount).toBeCloseTo(50)
+    expect(e!.overPct).toBeNull()
+    expect(res.topAbsolute[0].roof).toBe(0)
   })
 
   it('returns empty lists when the month has no expenses', () => {
@@ -213,5 +214,17 @@ describe('monthSpendingTop', () => {
     expect(res.topOverAmount.map((e) => [e.typeName, e.overAmount])).toEqual([['Casa', null]])
     expect(res.topOverPct.map((e) => [e.typeName, e.overPct])).toEqual([['Casa', null]])
     expect(res.topAbsolute.find((e) => e.typeName === 'Extra')!.roof).toBeNull()
+  })
+})
+
+describe('zero roof', () => {
+  it('treats a roof of 0 as a real limit: any spending is over', () => {
+    const t = type(1, 'Zero', { spending_roof: 0 })
+    const res = monthSpendingTop([monthOp(1, 25, t)], [], REF)
+    const e = res.topOverAmount.find((x) => x.typeName === 'Zero')
+    expect(e).toBeTruthy()
+    expect(e!.overAmount).toBeCloseTo(25)
+    expect(e!.overPct).toBeNull()
+    expect(e!.base).toBe(0)
   })
 })

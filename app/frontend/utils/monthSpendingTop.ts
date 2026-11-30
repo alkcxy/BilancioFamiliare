@@ -32,7 +32,8 @@ function sumExpensesByType(ops: Operation[]): Map<number, { typeId: number; type
 }
 
 function positiveRoof(r: number | null): number | null {
-  return r !== null && r > 0 ? r : null
+  // 0 is a valid roof: "do not spend here" — any spending is over
+  return r !== null && r >= 0 ? r : null
 }
 
 // sum of the effective monthly roof over the whole year, so mid-year limit changes are honored
