@@ -48,9 +48,21 @@ export function effectiveRoof(
   type: Pick<OperationType, 'spending_roof' | 'spending_limit'>,
   dateStr: string,
 ): number | null {
+  const entry = effectiveRoofEntry(type, dateStr)
+  return entry ? entry.amount : null
+}
+
+// like effectiveRoof but also returns when the winning entry starts ("YYYY-MM"),
+// null when the plain spending_roof applies
+export function effectiveRoofEntry(
+  type: Pick<OperationType, 'spending_roof' | 'spending_limit'>,
+  dateStr: string,
+): { amount: number; from: string | null } | null {
   const entry = type.spending_limit ? limitAmount(type.spending_limit, dateStr) : undefined
-  if (entry) return entry.amount
-  return type.spending_roof ?? null
+  if (entry) {
+    return { amount: entry.amount, from: `${entry.year}-${String(entry.month).padStart(2, '0')}` }
+  }
+  return type.spending_roof != null ? { amount: type.spending_roof, from: null } : null
 }
 
 export function limitJsonToEntries(limit?: SpendingLimit | null): SpendingLimitEntry[] {

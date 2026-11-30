@@ -1,5 +1,5 @@
 import type { Operation } from '../types'
-import { effectiveRoof } from './spendingLimit'
+import { effectiveRoofEntry } from './spendingLimit'
 
 export interface MonthSpendingEntry {
   typeId: number
@@ -10,6 +10,7 @@ export interface MonthSpendingEntry {
   base: number | null // roof used for the overage comparison (month: monthly, year: sum of the 12 monthly roofs)
   overAmount: number | null
   overPct: number | null
+  roofFrom: string | null // "YYYY-MM" from which the effective roof applies (null = plain spending_roof)
 }
 
 export interface SpendingTop {
@@ -41,7 +42,7 @@ function yearRoof(type: Operation['type'], year: number): number | null {
   let sum = 0
   let found = false
   for (let m = 1; m <= 12; m++) {
-    const r = positiveRoof(effectiveRoof(type, `${year}-${String(m).padStart(2, '0')}-01`))
+    const r = positiveRoof(effectiveRoofEntry(type, `${year}-${String(m).padStart(2, '0')}-01`)?.amount ?? null)
     if (r !== null) {
       sum += r
       found = true
@@ -77,7 +78,8 @@ export function monthSpendingTop(
   const entries: MonthSpendingEntry[] = [...monthGroups.values()].map((g) => {
     const total = g.total
     const yearAvg = (yearGroups.get(g.typeId)?.total ?? 0) / 12
-    const roof = positiveRoof(effectiveRoof(g.type, refDate))
+    const re = effectiveRoofEntry(g.type, refDate)
+    const roof = positiveRoof(re?.amount ?? null)
     const over = roof !== null && total > roof
     return {
       typeId: g.typeId,
@@ -88,6 +90,7 @@ export function monthSpendingTop(
       base: roof,
       overAmount: over ? total - roof : null,
       overPct: over && roof > 0 ? ((total - roof) / roof) * 100 : null,
+      roofFrom: re?.from ?? null,
     }
   })
   return topLists(entries, limit)
@@ -97,7 +100,8 @@ function buildYearEntries(yearOps: Operation[], year: number, refDate: string): 
   const groups = sumExpensesByType(yearOps)
   return [...groups.values()].map((g) => {
     const yearTotal = g.total
-    const roof = positiveRoof(effectiveRoof(g.type, refDate))
+    const re = effectiveRoofEntry(g.type, refDate)
+    const roof = positiveRoof(re?.amount ?? null)
     const base = yearRoof(g.type, year)
     const over = base !== null && yearTotal > base
     return {
@@ -109,6 +113,7 @@ function buildYearEntries(yearOps: Operation[], year: number, refDate: string): 
       base,
       overAmount: over ? yearTotal - base : null,
       overPct: over && base > 0 ? ((yearTotal - base) / base) * 100 : null,
+      roofFrom: re?.from ?? null,
     }
   })
 }

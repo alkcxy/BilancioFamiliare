@@ -273,3 +273,23 @@ describe('MonthSpendingTop operations modal', () => {
     expect(texts.some((t) => t.text.includes('+') && t.cls.includes('text-success'))).toBe(true)
   })
 })
+
+describe('roofFrom', () => {
+  it('reports when a zero roof starts instead of Infinity%', () => {
+    const t = type(1, 'Mutuo', {
+      spending_roof: 500,
+      spending_limit: { '1': { year: 2026, month: 11, amount: 0 } },
+    })
+    const res = monthSpendingTop([monthOp(1, 25, t, 11)], [], REF)
+    const e = res.topOverAmount.find((x) => x.typeName === 'Mutuo')
+    expect(e!.base).toBe(0)
+    expect(e!.overPct).toBeNull()
+    expect(e!.roofFrom).toBe('2026-11')
+  })
+
+  it('roofFrom is null when the plain spending_roof applies', () => {
+    const t = type(1, 'Casa', { spending_roof: 100 })
+    const res = monthSpendingTop([monthOp(1, 150, t, 11)], [], REF)
+    expect(res.topOverAmount[0].roofFrom).toBeNull()
+  })
+})
