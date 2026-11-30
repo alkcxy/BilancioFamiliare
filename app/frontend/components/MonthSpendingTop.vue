@@ -197,11 +197,14 @@ onMounted(async () => {
     </div>
   </div>
 
-  <div class="row">
-    <div class="col-md-6">
-      <div v-if="yearTop" class="card mb-3">
+  <div v-if="yearTop" class="card mb-3">
+    <div class="card-header">
+      <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie</h3>
+    </div>
+    <div class="card-body">
+      <div class="card mb-3">
         <div class="card-header">
-          <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie con tetto</h3>
+          <h4 class="card-title mb-0 fs-6">Con tetto</h4>
         </div>
         <div class="card-body">
           <p v-if="!yearTopAbsolute.length" class="text-muted mb-0">Nessuna categoria con tetto ha spese a {{ year }}.</p>
@@ -226,11 +229,10 @@ onMounted(async () => {
         </div>
       </div>
     </div>
-    <div class="col-md-6">
-  <div v-if="yearTop" class="card mb-3">
-    <div class="card-header">
-      <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie per spesa senza tetto</h3>
-    </div>
+      <div class="card mb-0">
+        <div class="card-header">
+          <h4 class="card-title mb-0 fs-6">Senza tetto</h4>
+        </div>
     <div class="card-body">
       <p v-if="!yearNoRoofTop.length" class="text-muted mb-0">Tutte le categorie con spese hanno un tetto.</p>
       <ul v-else class="list-group">
