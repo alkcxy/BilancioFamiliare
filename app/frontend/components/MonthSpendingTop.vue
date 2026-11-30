@@ -260,8 +260,7 @@ onMounted(async () => {
         </li>
       </ul>
     </div>
-  </div>
-    </div>
+      </div>
   </div>
 
   <div
