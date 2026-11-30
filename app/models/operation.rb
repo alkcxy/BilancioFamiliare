@@ -29,6 +29,14 @@ class Operation < ApplicationRecord
   validates :user_id, presence: true
   validates :date, presence: true
 
+  validate :type_must_be_active
+
+  def type_must_be_active
+    if type && type.active == false
+      errors.add(:type_id, "categoria disattivata")
+    end
+  end
+
   scope :by_month_and_sign, lambda { |year, month, sign| by_month(year, month).joins(:type, :user).where(sign: sign).order("types.name ASC, users.name ASC, operations.day ASC") }
 
   scope :by_month, lambda { |year, month| where(year: year, month: month) }
@@ -44,14 +52,17 @@ class Operation < ApplicationRecord
   end
 
   def self.spending_vs_income(today = Date.current)
-    income_12m = where(sign: '+').where('date > ? AND date <= ?', today - 12.months, today).sum(:amount)
+    active_type_ids = Type.active.select(:id)
+    income_12m = where(sign: '+').where(type_id: active_type_ids)
+                         .where('date > ? AND date <= ?', today - 12.months, today).sum(:amount)
     avg_monthly_income = (income_12m / 12.0).round(2)
 
-    current_month_spending = by_month(today.year, today.month).where(sign: '-')
+    current_month_spending = by_month(today.year, today.month).where(sign: '-').where(type_id: active_type_ids)
     current_month_total = current_month_spending.sum(:amount)
 
-    cy_income = where(sign: '+', year: today.year).sum(:amount)
-    cy_total = where(sign: '-', year: today.year).sum(:amount)
+    cy_income = where(sign: '+', year: today.year).where(type_id: active_type_ids).sum(:amount)
+    cy_spending = where(sign: '-', year: today.year).where(type_id: active_type_ids)
+    cy_total = cy_spending.sum(:amount)
 
     {
       avg_monthly_income_12m: avg_monthly_income.to_f,
@@ -68,14 +79,14 @@ class Operation < ApplicationRecord
         income: cy_income.to_f,
         total_spending: cy_total.to_f,
         over: cy_total.round(2) > cy_income.round(2),
-        by_type: spending_by_type(where(sign: '-', year: today.year)),
+        by_type: spending_by_type(cy_spending),
       },
       limits: limits_vs_income(today, avg_monthly_income),
     }
   end
 
   def self.limits_vs_income(today, avg_monthly_income)
-    by_type = Type.where('master_type_id = types.id').filter_map do |t|
+    by_type = Type.active.where('master_type_id = types.id').filter_map do |t|
       avg = monthly_limit_avg_for_year(t, today.year)
       avg > 0 ? { type_id: t.id, name: t.name, amount: avg.to_f } : nil
     end.sort_by { |row| -row[:amount] }

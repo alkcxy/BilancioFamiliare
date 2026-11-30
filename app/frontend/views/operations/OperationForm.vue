@@ -66,7 +66,7 @@ const parentTypeIds = computed(() => {
 })
 
 const selectableTypes = computed(() =>
-  types.value.filter((t) => !parentTypeIds.value.has(t.id)),
+  types.value.filter((t) => t.active !== false && !parentTypeIds.value.has(t.id)),
 )
 
 const filteredTypes = computed(() => {

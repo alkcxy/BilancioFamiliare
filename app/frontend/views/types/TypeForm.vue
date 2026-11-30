@@ -9,7 +9,7 @@ const route = useRoute()
 const router = useRouter()
 
 const isEdit = computed(() => !!route.params.id)
-const type = ref<Partial<Type>>({})
+const type = ref<Partial<Type>>({ active: true })
 const allTypes = ref<Type[]>([])
 const limitEntries = ref<SpendingLimitEntry[]>([])
 const limitExtras = ref<Record<string, unknown>>({})
@@ -59,6 +59,7 @@ async function submit() {
     master_type_id: type.value.master_type_id,
     spending_roof: type.value.spending_roof,
     spending_limit: type.value.spending_limit,
+    active: type.value.active !== false,
   }
 
   const saved = isEdit.value
@@ -83,6 +84,13 @@ async function submit() {
           <div v-if="submitted && !type.name?.trim()" class="alert alert-danger mt-1 mb-0 py-1">
             Il campo è obbligatorio.
           </div>
+        </div>
+      </div>
+
+      <div class="row mb-3">
+        <div class="col-sm-10 offset-sm-2 form-check">
+          <input id="type-active" v-model="type.active" type="checkbox" class="form-check-input" />
+          <label for="type-active" class="form-check-label">Categoria attiva (visibile nei componenti e selezionabile nelle operazioni)</label>
         </div>
       </div>
 

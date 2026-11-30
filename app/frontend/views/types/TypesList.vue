@@ -5,6 +5,11 @@ import { currency } from '../../utils/format'
 import type { Type } from '../../types'
 
 const types = ref<Type[]>([])
+const showInactive = ref(false)
+
+const visibleTypes = computed(() =>
+  showInactive.value ? types.value : types.value.filter((t) => t.active !== false),
+)
 
 onMounted(async () => {
   types.value = await typeService.getList()
@@ -20,6 +25,10 @@ async function destroy(id: number) {
 <template>
   <div>
     <h1>Categorie</h1>
+    <div class="form-check mb-2">
+      <input id="show-inactive" v-model="showInactive" type="checkbox" class="form-check-input" />
+      <label for="show-inactive" class="form-check-label">Mostra anche le categorie disattivate</label>
+    </div>
     <table class="table table-striped table-hover">
       <thead>
         <tr>
@@ -31,8 +40,11 @@ async function destroy(id: number) {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="type in types" :key="type.id">
-          <td>{{ type.name }}</td>
+        <tr v-for="type in visibleTypes" :key="type.id" :class="{ 'table-secondary text-muted': type.active === false }">
+          <td>
+            {{ type.name }}
+            <span v-if="type.active === false" class="badge bg-secondary ms-1">disattivata</span>
+          </td>
           <td>{{ type.description }}</td>
           <td>{{ type.master_type?.id !== type.id ? type.master_type?.name : '' }}</td>
           <td>

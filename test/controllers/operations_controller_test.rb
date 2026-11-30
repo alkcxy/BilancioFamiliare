@@ -624,6 +624,36 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
+  test "create rejects an inactive type with 422" do
+    inactive = Type.create!(name: "Disattivata", active: false)
+    assert_no_difference('Operation.count') do
+      post operations_path, params: { operation: { amount: 10, date: Date.current, sign: '-', type_id: inactive.id, user_id: @user.id } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+  end
+
+  test "spending_vs_income excludes inactive types" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      u = users(:one)
+      t_in = Type.create!(name: "Entrate")
+      t_on = Type.create!(name: "Spesa attiva")
+      t_off = Type.create!(name: "Spesa disattivata")
+      Operation.create!(sign: '+', amount: 1200, type_id: t_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '-', amount: 100, type_id: t_on.id, user_id: u.id, date: Date.new(2026, 6, 10))
+      Operation.create!(sign: '-', amount: 999, type_id: t_off.id, user_id: u.id, date: Date.new(2026, 6, 11))
+      t_off.update_column(:active, false)
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal 100.0, json['avg_monthly_income_12m']
+      assert_equal 100.0, json['current_month']['total_spending']
+      assert_equal ['Spesa attiva'], json['current_month']['by_type'].map { |r| r['name'] }
+      assert_equal 100.0, json['current_year']['total_spending']
+    end
+  end
+
   test "spending_vs_income rounds the average income to 2 decimals" do
     travel_to Date.new(2026, 6, 15) do
       Operation.delete_all
