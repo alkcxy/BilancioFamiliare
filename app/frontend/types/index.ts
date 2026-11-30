@@ -2,6 +2,7 @@ export interface OperationType {
   id: number
   name: string
   active?: boolean
+  income?: boolean
   spending_roof?: number
   spending_limit?: Record<string, { year: number; month: number; amount: number }>
 }
@@ -81,6 +82,7 @@ export interface Type {
   description: string | null
   master_type_id: number | null
   active?: boolean
+  income?: boolean
   spending_roof?: number
   spending_limit?: Record<string, { year: number; month: number; amount: number }>
   master_type: Type | null

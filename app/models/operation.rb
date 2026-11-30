@@ -89,7 +89,7 @@ class Operation < ApplicationRecord
       },
       limits: limits_vs_income(today, avg_monthly_income),
       current_year_by_user: begin
-        salary_type_ids = Type.active.where('LOWER(types.name) = ?', 'stipendio').select(:id)
+        salary_type_ids = Type.active.where(income: true).select(:id)
         sums = where(sign: '+', year: today.year).where(type_id: salary_type_ids)
                   .joins(:user).group('users.id').sum(:amount)
         names = User.where(id: sums.keys).index_by(&:id)

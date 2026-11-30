@@ -9,7 +9,7 @@ const route = useRoute()
 const router = useRouter()
 
 const isEdit = computed(() => !!route.params.id)
-const type = ref<Partial<Type>>({ active: true })
+const type = ref<Partial<Type>>({ active: true, income: false })
 const deactivate = computed({
   get: () => type.value.active === false,
   set: (v: boolean) => {
@@ -66,6 +66,7 @@ async function submit() {
     spending_roof: type.value.spending_roof,
     spending_limit: type.value.spending_limit,
     active: type.value.active !== false,
+    income: type.value.income === true,
   }
 
   const saved = isEdit.value
@@ -98,6 +99,10 @@ async function submit() {
           <div class="form-check ps-0">
             <input id="type-active" v-model="deactivate" type="checkbox" class="form-check-input" />
             <label for="type-active" class="form-check-label">Disattiva</label>
+          </div>
+          <div class="form-check ps-0 mt-2">
+            <input id="type-income" v-model="type.income" type="checkbox" class="form-check-input" />
+            <label for="type-income" class="form-check-label">Introiti</label>
           </div>
         </div>
       </div>

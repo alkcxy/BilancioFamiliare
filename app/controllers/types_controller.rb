@@ -76,7 +76,7 @@ class TypesController < ApplicationController
 
     # Never trust parameters from the scary internet, only allow the white list through.
     def type_params
-      permitted = params.require(:type).permit(:name, :description, :master_type_id, :spending_roof, :active)
+      permitted = params.require(:type).permit(:name, :description, :master_type_id, :spending_roof, :active, :income)
       # spending_limit is a free-form JSON column: keep dated entries and legacy keys,
       # and allow clearing it with an explicit empty object
       if params[:type].key?(:spending_limit)

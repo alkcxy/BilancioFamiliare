@@ -631,7 +631,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       u1 = users(:one)
       u2 = users(:two)
       u3 = users(:three) rescue User.create!(name: "Senza", email: "senza@test.it", password: "abcdefghi")
-      t_in = Type.create!(name: "Stipendio")
+      t_in = Type.create!(name: "Stipendio", income: true)
       t_other = Type.create!(name: "Altro")
       Operation.create!(sign: '+', amount: 3000, type_id: t_in.id, user_id: u1.id, date: Date.new(2026, 6, 1))
       Operation.create!(sign: '+', amount: 1000, type_id: t_in.id, user_id: u2.id, date: Date.new(2026, 6, 2))
