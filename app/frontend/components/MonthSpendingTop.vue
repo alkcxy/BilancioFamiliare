@@ -102,7 +102,7 @@ onMounted(async () => {
                 </span>
                 <strong>{{ currency(e.total) }}</strong>
               </div>
-              <small v-if="e.roof !== null" class="text-muted d-block"> tetto {{ currency(e.roof) }}/mese</small>
+              <small class="text-muted d-block">{{ e.roof !== null ? `tetto ${currency(e.roof)}/mese` : "senza tetto" }}</small>
             </li>
           </ul>
         </div>
@@ -159,7 +159,7 @@ onMounted(async () => {
                 </span>
                 <strong>{{ currency(e.total) }}</strong>
               </div>
-              <small v-if="e.roof !== null" class="text-muted d-block"> tetto {{ currency(e.roof) }}/mese</small>
+              <small class="text-muted d-block">{{ e.roof !== null ? `tetto ${currency(e.roof)}/mese` : "senza tetto" }}</small>
             </li>
           </ul>
         </div>
