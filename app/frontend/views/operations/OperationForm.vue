@@ -413,8 +413,8 @@ async function submit() {
         </div>
       </div>
 
-      <div class="row mb-3">
-        <router-link v-if="isEdit" :to="`/operations/${route.params.id}`" class="btn btn-dark me-2">
+      <div class="d-flex gap-2 mb-3">
+        <router-link v-if="isEdit" :to="`/operations/${route.params.id}`" class="btn btn-dark">
           Indietro
         </router-link>
         <button type="submit" class="btn btn-primary">Salva</button>
