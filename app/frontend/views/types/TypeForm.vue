@@ -94,9 +94,11 @@ async function submit() {
       </div>
 
       <div class="row mb-3">
-        <div class="col-sm-10 offset-sm-2 form-check">
-          <input id="type-active" v-model="deactivate" type="checkbox" class="form-check-input" />
-          <label for="type-active" class="form-check-label">Disattiva</label>
+        <div class="col-sm-10 offset-sm-2">
+          <div class="form-check ps-0">
+            <input id="type-active" v-model="deactivate" type="checkbox" class="form-check-input" />
+            <label for="type-active" class="form-check-label">Disattiva</label>
+          </div>
         </div>
       </div>
 
