@@ -631,12 +631,15 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       u1 = users(:one)
       u2 = users(:two)
       u3 = users(:three) rescue User.create!(name: "Senza", email: "senza@test.it", password: "abcdefghi")
-      t_in = Type.create!(name: "Entrate")
+      t_in = Type.create!(name: "Stipendio")
+      t_other = Type.create!(name: "Altro")
       Operation.create!(sign: '+', amount: 3000, type_id: t_in.id, user_id: u1.id, date: Date.new(2026, 6, 1))
       Operation.create!(sign: '+', amount: 1000, type_id: t_in.id, user_id: u2.id, date: Date.new(2026, 6, 2))
       Operation.create!(sign: '+', amount: 500, type_id: t_in.id, user_id: u2.id, date: Date.new(2026, 5, 2))
+      # non-stipendio: non deve contare
+      Operation.create!(sign: '+', amount: 9999, type_id: t_other.id, user_id: u2.id, date: Date.new(2026, 6, 2))
       Operation.create!(sign: '-', amount: 999, type_id: t_in.id, user_id: u3.id, date: Date.new(2026, 6, 3))
-      # income lo scorso anno: non deve comparire
+      # stipendio lo scorso anno: non deve comparire
       Operation.create!(sign: '+', amount: 7000, type_id: t_in.id, user_id: u3.id, date: Date.new(2025, 6, 3))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
