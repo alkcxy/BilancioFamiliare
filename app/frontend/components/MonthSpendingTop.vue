@@ -197,11 +197,6 @@ onMounted(async () => {
     </div>
   </div>
 
-  <div v-if="yearTop" class="card mb-3">
-    <div class="card-header">
-      <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie</h3>
-    </div>
-    <div class="card-body">
       <div class="row">
         <div class="col-md-6">
       <div class="card mb-3">
@@ -266,8 +261,6 @@ onMounted(async () => {
       </div>
         </div>
       </div>
-    </div>
-  </div>
 
   <div
     v-if="modalEntry"
