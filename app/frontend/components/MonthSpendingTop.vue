@@ -202,6 +202,8 @@ onMounted(async () => {
       <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie</h3>
     </div>
     <div class="card-body">
+      <div class="row">
+        <div class="col-md-6">
       <div class="card mb-3">
         <div class="card-header">
           <h4 class="card-title mb-0 fs-6">Con tetto</h4>
@@ -229,6 +231,8 @@ onMounted(async () => {
         </div>
       </div>
     </div>
+        </div>
+        <div class="col-md-6">
       <div class="card mb-0">
         <div class="card-header">
           <h4 class="card-title mb-0 fs-6">Senza tetto</h4>
@@ -261,6 +265,9 @@ onMounted(async () => {
       </ul>
     </div>
       </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div
