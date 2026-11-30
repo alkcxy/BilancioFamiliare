@@ -10,6 +10,12 @@ const router = useRouter()
 
 const isEdit = computed(() => !!route.params.id)
 const type = ref<Partial<Type>>({ active: true })
+const deactivate = computed({
+  get: () => type.value.active === false,
+  set: (v: boolean) => {
+    type.value.active = !v
+  },
+})
 const allTypes = ref<Type[]>([])
 const limitEntries = ref<SpendingLimitEntry[]>([])
 const limitExtras = ref<Record<string, unknown>>({})
@@ -89,8 +95,8 @@ async function submit() {
 
       <div class="row mb-3">
         <div class="col-sm-10 offset-sm-2 form-check">
-          <input id="type-active" v-model="type.active" type="checkbox" class="form-check-input" />
-          <label for="type-active" class="form-check-label">Categoria attiva (visibile nei componenti e selezionabile nelle operazioni)</label>
+          <input id="type-active" v-model="deactivate" type="checkbox" class="form-check-input" />
+          <label for="type-active" class="form-check-label">Disattiva categoria</label>
         </div>
       </div>
 
