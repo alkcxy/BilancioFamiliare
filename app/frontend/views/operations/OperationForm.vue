@@ -138,7 +138,7 @@ watch(amount, (val) => {
 })
 
 watch(typeQuery, (q) => {
-  const match = types.value.find((t) => typeOptionLabel(t) === q && !parentTypeIds.value.has(t.id))
+  const match = selectableTypes.value.find((t) => typeOptionLabel(t) === q)
   typeId.value = match?.id ?? null
   if (match) showTypeSuggestions.value = false
 })
@@ -199,7 +199,10 @@ onMounted(async () => {
     note.value = op.note
   } else {
     const q = route.query
-    if (q.type_id) typeId.value = Number(q.type_id)
+    if (q.type_id) {
+      const qt = types.value.find((t) => t.id === Number(q.type_id))
+      if (qt && qt.active !== false && !parentTypeIds.value.has(qt.id)) typeId.value = qt.id
+    }
     userId.value = q.user_id ? Number(q.user_id) : (auth.currentUser?.id ?? null)
     if (q.sign) sign.value = q.sign as '+' | '-'
   }
@@ -236,11 +239,14 @@ async function submit() {
     }
   }
 
-  const saved = isEdit.value
-    ? await operationService.put(route.params.id as string, payload)
-    : await operationService.post(payload)
-
-  router.push(`/operations/${saved.id}`)
+  try {
+    const saved = isEdit.value
+      ? await operationService.put(route.params.id as string, payload)
+      : await operationService.post(payload)
+    router.push(`/operations/${saved.id}`)
+  } catch (e) {
+    errors.value.push(e instanceof Error ? e.message : 'Errore di salvataggio.')
+  }
 }
 </script>
 
@@ -327,7 +333,7 @@ async function submit() {
           <input id="op-amount" v-model.number="amount" type="number" step="0.01" class="form-control mb-2" required />
 
           <!-- Spending limit feedback -->
-          <template v-if="sign === '-' && selectedType?.spending_roof">
+          <template v-if="sign === '-' && selectedType?.spending_roof != null">
             <div v-if="!selectedType.spending_limit" class="alert alert-light">
               Tetto di spesa per {{ selectedType.name }}: {{ currency(selectedType.spending_roof) }}
             </div>
@@ -372,6 +378,7 @@ async function submit() {
               <strong>Da verificare</strong> — trovati record simili
             </div>
 
+            <div class="table-responsive">
             <table v-if="duplicates.length || contextualMatches.length" class="table table-sm table-bordered mb-0">
               <thead class="table-light">
                 <tr>
@@ -409,6 +416,7 @@ async function submit() {
                 </tr>
               </tbody>
             </table>
+            </div>
           </template>
         </div>
       </div>

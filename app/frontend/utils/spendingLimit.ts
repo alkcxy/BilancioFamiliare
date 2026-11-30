@@ -100,7 +100,7 @@ export function validateLimitEntries(entries: SpendingLimitEntry[]): string[] {
   const errors: string[] = []
   const seen = new Set<string>()
   for (const e of entries) {
-    if (!(e.amount >= 0)) errors.push("Ogni voce deve avere un importo maggiore o uguale a zero.")
+    if (typeof e.amount !== 'number' || !(e.amount >= 0)) errors.push("Ogni voce deve avere un importo maggiore o uguale a zero.")
     if (!(Number.isInteger(e.year) && e.year >= 2000 && e.year <= 9999))
       errors.push('Ogni voce deve avere un anno valido (2000-9999).')
     if (!(e.month >= 1 && e.month <= 12)) errors.push('Ogni voce deve avere un mese tra 1 e 12.')

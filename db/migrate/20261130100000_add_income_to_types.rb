@@ -1,5 +1,5 @@
 class AddIncomeToTypes < ActiveRecord::Migration[8.1]
-  def change
+  def up
     add_column :types, :income, :boolean, default: false, null: false
     add_index :types, :income
 
@@ -11,5 +11,10 @@ class AddIncomeToTypes < ActiveRecord::Migration[8.1]
         HAVING SUM(sign = '-') = 0 AND SUM(sign = '+') > 0
       )
     SQL
+  end
+
+  def down
+    remove_index :types, :income
+    remove_column :types, :income
   end
 end

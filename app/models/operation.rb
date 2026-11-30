@@ -32,7 +32,7 @@ class Operation < ApplicationRecord
   validate :type_must_be_active
 
   def type_must_be_active
-    if type && type.active == false
+    if will_save_change_to_type_id? && type && type.active == false
       errors.add(:type_id, "categoria disattivata")
     end
   end

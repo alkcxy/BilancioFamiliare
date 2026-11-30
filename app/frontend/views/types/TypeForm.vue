@@ -34,7 +34,7 @@ onMounted(async () => {
 
 function addLimitEntry() {
   const now = new Date()
-  limitEntries.value.push({ year: now.getFullYear(), month: now.getMonth() + 1, amount: 0 })
+  limitEntries.value.push({ year: now.getFullYear(), month: now.getMonth() + 1, amount: '' as unknown as number })
 }
 
 function removeLimitEntry(i: number) {
