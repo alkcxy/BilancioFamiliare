@@ -188,6 +188,7 @@ onMounted(async () => {
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
                 </span>
                 <strong v-if="e.overPct !== null">+{{ e.overPct.toFixed(0) }}%</strong>
+                <span v-else-if="e.base === 0" class="text-warning">tetto 0{{ e.roofFrom ? ` dal ${e.roofFrom}` : '' }}</span>
                 <span v-else class="text-warning">{{ ((e.total / e.base!) * 100).toFixed(0) }}% del tetto annuo</span>
               </div>
               <small class="text-muted d-block"> tot anno {{ currency(e.total) }} · tetto annuo {{ currency(e.base) }}</small>
