@@ -31,9 +31,6 @@ const monthLabel = computed(() => `${MONTHS[month - 1].name} ${year}`)
 const monthTopAbsolute = computed(() =>
   (result.value?.topAbsolute ?? []).filter((e) => e.roof !== null).slice(0, 5),
 )
-const yearTopAbsolute = computed(() =>
-  (yearTop.value?.topAbsolute ?? []).filter((e) => e.roof !== null).slice(0, 5),
-)
 const modalOps = computed(() => (modalEntry.value ? yearOpsForType(yearOps.value, modalEntry.value.typeId) : []))
 
 function openModal(e: { typeId: number; typeName: string }) {
@@ -152,7 +149,7 @@ onMounted(async () => {
         <div class="col-md-4">
           <h4>Top 5 per importo (anno)</h4>
           <ul class="list-group">
-            <li v-for="e in yearTopAbsolute" :key="e.typeId" class="list-group-item">
+            <li v-for="e in yearTop.topAbsolute" :key="e.typeId" class="list-group-item">
               <div class="d-flex justify-content-between">
                 <span>
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
