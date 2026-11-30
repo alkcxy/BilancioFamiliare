@@ -56,8 +56,6 @@ function onYearsChanged(years: number[]) {
       <h1>Grafici generali</h1>
     </div>
 
-    <h2 class="h5 mt-4 mb-3">Spese vs entrate</h2>
-
     <div v-if="summaryFailed" class="alert alert-warning mt-3">
       Impossibile caricare il riepilogo spese vs entrate.
     </div>
