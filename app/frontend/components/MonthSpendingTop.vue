@@ -145,14 +145,14 @@ onMounted(async () => {
 
   <div v-if="yearTop" class="card mb-3">
     <div class="card-header">
-      <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top per categoria (con tetto)</h3>
+      <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top per categoria</h3>
     </div>
     <div class="card-body">
       <div class="row">
         <div class="col-md-4">
           <h4>Top 5 per importo (anno)</h4>
           <ul class="list-group">
-            <li v-for="e in yearTopAbsolute" :key="e.typeId" class="list-group-item">
+            <li v-for="e in yearTop.topAbsolute" :key="e.typeId" class="list-group-item">
               <div class="d-flex justify-content-between">
                 <span>
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
@@ -199,10 +199,32 @@ onMounted(async () => {
     </div>
   </div>
 
-  <div v-if="yearTop" class="card mb-3">
-    <div class="card-header">
-      <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie</h3>
+  <div class="row">
+    <div class="col-md-6">
+      <div v-if="yearTop" class="card mb-3">
+        <div class="card-header">
+          <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie con tetto</h3>
+        </div>
+        <div class="card-body">
+          <ul class="list-group">
+            <li v-for="e in yearTopAbsolute" :key="e.typeId" class="list-group-item">
+              <div class="d-flex justify-content-between">
+                <span>
+                  <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
+                </span>
+                <strong>{{ currency(e.total) }}</strong>
+              </div>
+              <small class="text-muted d-block"> tetto {{ currency(e.roof) }}/mese</small>
+            </li>
+          </ul>
+        </div>
+      </div>
     </div>
+    <div class="col-md-6">
+      <div v-if="yearTop" class="card mb-3">
+        <div class="card-header">
+          <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie</h3>
+        </div>
     <div class="card-body">
       <p v-if="!yearNoRoofTop.length" class="text-muted mb-0">Tutte le categorie con spese hanno un tetto.</p>
       <ul v-else class="list-group">
@@ -229,6 +251,8 @@ onMounted(async () => {
           <small class="text-muted d-block">senza tetto</small>
         </li>
       </ul>
+    </div>
+      </div>
     </div>
   </div>
 
