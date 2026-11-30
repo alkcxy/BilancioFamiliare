@@ -54,15 +54,8 @@ function yearRoof(type: Operation['type'], year: number): number | null {
 function topLists(entries: MonthSpendingEntry[], limit: number): SpendingTop {
   const topAbsolute = [...entries].sort((a, b) => b.total - a.total).slice(0, limit)
   const over = entries.filter((e) => e.overAmount !== null)
-  // fill the remaining slots with roofed categories closest to the roof
-  const near = entries
-    .filter((e) => e.overAmount === null && e.base !== null && e.base > 0 && e.total > 0)
-    .sort((a, b) => a.base! - a.total - (b.base! - b.total))
-  const topOverAmount = [...over.sort((a, b) => (b.overAmount ?? 0) - (a.overAmount ?? 0)), ...near].slice(0, limit)
-  const topOverPct = [
-    ...over.sort((a, b) => (b.overPct ?? 0) - (a.overPct ?? 0)),
-    ...[...near].sort((a, b) => b.total / b.base! - a.total / a.base!),
-  ].slice(0, limit)
+  const topOverAmount = over.sort((a, b) => (b.overAmount ?? 0) - (a.overAmount ?? 0)).slice(0, limit)
+  const topOverPct = [...over].sort((a, b) => (b.overPct ?? 0) - (a.overPct ?? 0)).slice(0, limit)
   return { topAbsolute, topOverAmount, topOverPct }
 }
 

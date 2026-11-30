@@ -149,57 +149,6 @@ onMounted(async () => {
     </div>
     <div class="card-body">
       <div class="row">
-        <div class="col-md-4">
-          <h4>Top 5 per importo (anno)</h4>
-          <ul class="list-group">
-            <li v-for="e in yearTop.topAbsolute" :key="e.typeId" class="list-group-item">
-              <div class="d-flex justify-content-between">
-                <span>
-                  <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                </span>
-                <strong>{{ currency(e.total) }}</strong>
-              </div>
-              <small v-if="e.roof !== null" class="text-muted d-block"> tetto {{ currency(e.roof) }}/mese</small>
-            </li>
-          </ul>
-        </div>
-        <div class="col-md-4">
-          <h4>Top 5 per sforamento anno (EUR)</h4>
-          <ul v-if="yearTop.topOverAmount.length" class="list-group">
-            <li v-for="e in yearTop.topOverAmount" :key="e.typeId" class="list-group-item" :class="{ 'list-group-item-danger': e.overAmount !== null }">
-              <div class="d-flex justify-content-between">
-                <span>
-                  <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                </span>
-                <strong v-if="e.overAmount !== null">+{{ currency(e.overAmount) }}</strong>
-                <span v-else class="text-warning">manca {{ currency(e.base! - e.total) }} al tetto annuo</span>
-              </div>
-              <small class="text-muted d-block"> tot anno {{ currency(e.total) }} · tetto annuo {{ currency(e.base) }}</small>
-            </li>
-          </ul>
-          <p v-else class="text-muted">Nessuna categoria oltre il tetto annuo.</p>
-        </div>
-        <div class="col-md-4">
-          <h4>Top 5 per sforamento anno (%)</h4>
-          <ul v-if="yearTop.topOverPct.length" class="list-group">
-            <li v-for="e in yearTop.topOverPct" :key="e.typeId" class="list-group-item" :class="{ 'list-group-item-danger': e.overAmount !== null }">
-              <div class="d-flex justify-content-between">
-                <span>
-                  <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
-                </span>
-                <strong v-if="e.overPct !== null">+{{ e.overPct.toFixed(0) }}%</strong>
-                <span v-else class="text-warning">{{ ((e.total / e.base!) * 100).toFixed(0) }}% del tetto annuo</span>
-              </div>
-              <small class="text-muted d-block"> tot anno {{ currency(e.total) }} · tetto annuo {{ currency(e.base) }}</small>
-            </li>
-          </ul>
-          <p v-else class="text-muted">Nessuna categoria oltre il tetto annuo.</p>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="row">
     <div class="col-md-6">
       <div v-if="yearTop" class="card mb-3">
         <div class="card-header">
@@ -251,6 +200,8 @@ onMounted(async () => {
           <small class="text-muted d-block">senza tetto</small>
         </li>
       </ul>
+    </div>
+      </div>
     </div>
       </div>
     </div>
