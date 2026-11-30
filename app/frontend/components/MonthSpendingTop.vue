@@ -11,7 +11,7 @@ import {
 } from '../utils/monthSpendingTop'
 import type { Operation } from '../types'
 import { MONTHS } from '../utils/months'
-import { currency } from '../utils/format'
+import { currency, formatDate, formatYearMonth } from '../utils/format'
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 const now = new Date()
@@ -131,7 +131,7 @@ onMounted(async () => {
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
                 </span>
                 <strong v-if="e.overPct !== null">+{{ e.overPct.toFixed(0) }}%</strong>
-                <span v-else-if="e.base === 0" class="text-warning">tetto 0{{ e.roofFrom ? ` dal ${e.roofFrom}` : '' }}</span>
+                <span v-else-if="e.base === 0" class="text-warning">tetto 0{{ e.roofFrom ? ` dal ${formatYearMonth(e.roofFrom)}` : '' }}</span>
                 <span v-else class="text-warning">{{ ((e.total / e.base!) * 100).toFixed(0) }}% del tetto</span>
               </div>
               <small class="text-muted d-block"> mese {{ currency(e.total) }} · tetto {{ currency(e.roof) }}/mese</small>
@@ -188,7 +188,7 @@ onMounted(async () => {
                   <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="openModal(e)">{{ e.typeName }}</button>
                 </span>
                 <strong v-if="e.overPct !== null">+{{ e.overPct.toFixed(0) }}%</strong>
-                <span v-else-if="e.base === 0" class="text-warning">tetto 0{{ e.roofFrom ? ` dal ${e.roofFrom}` : '' }}</span>
+                <span v-else-if="e.base === 0" class="text-warning">tetto 0{{ e.roofFrom ? ` dal ${formatYearMonth(e.roofFrom)}` : '' }}</span>
                 <span v-else class="text-warning">{{ ((e.total / e.base!) * 100).toFixed(0) }}% del tetto annuo</span>
               </div>
               <small class="text-muted d-block"> tot anno {{ currency(e.total) }} · tetto annuo {{ currency(e.base) }}</small>
@@ -286,7 +286,7 @@ onMounted(async () => {
         <ul class="list-group list-group-flush">
           <li v-for="op in modalOps" :key="op.id" class="list-group-item d-flex justify-content-between">
             <span>
-              <router-link :to="`/operations/${op.id}/edit`" target="_blank" rel="noopener noreferrer">{{ op.date }}</router-link>
+              <router-link :to="`/operations/${op.id}/edit`" target="_blank" rel="noopener noreferrer">{{ formatDate(op.date) }}</router-link>
               <small v-if="op.note" class="text-muted"> — {{ op.note }}</small>
             </span>
             <span :class="op.sign === '-' ? 'text-danger' : 'text-success'">
