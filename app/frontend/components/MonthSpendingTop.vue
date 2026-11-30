@@ -193,8 +193,8 @@ onMounted(async () => {
     </div>
   </div>
 
-  <div v-if="yearTop" class="card border-secondary mb-3">
-    <div class="card-header bg-secondary text-white">
+  <div v-if="yearTop" class="card mb-3">
+    <div class="card-header">
       <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie per spesa senza tetto</h3>
     </div>
     <div class="card-body">
