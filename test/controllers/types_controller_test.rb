@@ -118,4 +118,13 @@ class TypesControllerTest < ActionDispatch::IntegrationTest
       delete type_path(id: @type.id), headers: @headers, as: :json
     end
   end
+
+  test "type JSON exposes active and income flags" do
+    @type.update!(active: false, income: true)
+    get type_path(id: @type.id), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal false, json['active']
+    assert_equal true, json['income']
+  end
 end
