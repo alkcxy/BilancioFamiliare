@@ -13,10 +13,11 @@ const failed = ref(false)
 const shortcuts = ref<FrequentOperation[]>([])
 
 // fan geometry (rem): wrapper is a square anchored bottom-right, FAB sits in its corner
-const WRAPPER = 14
+const WRAPPER = 16
 const FAB_OFFSET = 1.5
 const FAB_SIZE = 3.5
-const RADIUS = 4.2
+const RADIUS = 5
+const SAT_SIZE = 3.75
 
 const items = computed(() =>
   shortcuts.value.map((s) => ({ ...s, to: frequentOperationQuery(s) })),
@@ -35,19 +36,19 @@ const positions = computed(() => {
       style: {
         left: `${cx + RADIUS * Math.cos(rad)}rem`,
         top: `${cy + RADIUS * Math.sin(rad)}rem`,
+        width: `${SAT_SIZE}rem`,
+        height: `${SAT_SIZE}rem`,
+        fontSize: '1.15rem',
       },
     }
   })
 })
 
 function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase()
+  const words = name.split(/\s+/).filter(Boolean)
+  if (!words.length) return ''
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase()
+  return words.map((w) => w[0]).join('').slice(0, 2).toUpperCase()
 }
 
 async function loadOnce() {
@@ -91,7 +92,7 @@ onUnmounted(() => {
 <template>
   <div
     class="frequent-fab"
-    style="position:fixed; bottom:0; right:0; width:14rem; height:14rem; z-index:1040;"
+    style="position:fixed; bottom:0; right:0; width:16rem; height:16rem; z-index:1040;"
     @mouseenter="show"
     @mouseleave="scheduleHide"
     @focusin="show"
@@ -137,14 +138,11 @@ onUnmounted(() => {
 
 .satellite {
   position: absolute;
-  width: 2.5rem;
-  height: 2.5rem;
   transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-weight: 700;
   background: #fff;
   border: 1px solid rgba(0, 0, 0, 0.15);
   text-decoration: none;
@@ -161,18 +159,18 @@ onUnmounted(() => {
 
 .satellite-count {
   position: absolute;
-  top: -0.35rem;
-  right: -0.35rem;
-  font-size: 0.6rem;
+  top: -0.5rem;
+  right: -0.5rem;
+  font-size: 0.7rem;
   background: #6c757d;
   color: #fff;
 }
 
 .fan-status {
   position: absolute;
-  bottom: 6.5rem;
+  bottom: 8rem;
   right: 1rem;
-  max-width: 9rem;
+  max-width: 10rem;
   text-align: right;
 }
 

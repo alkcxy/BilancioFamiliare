@@ -87,7 +87,15 @@ describe('FrequentOperationsFab (fan of satellites)', () => {
       path: '/operations/new',
       query: { type_id: 3, sign: '-', user_id: 2, amount: 50, note: 'Extra' },
     })
-    expect(wrapper.text()).toContain('3')
+    // bigger circles with readable initials (still circles, not pills)
+    expect(links[0].classes()).toContain('rounded-circle')
+    expect(links[0].attributes('style')).toContain('3.75rem')
+    expect(links[0].attributes('style')).toContain('1.15rem')
+    expect(links[0].text()).toContain('AL') // initials of Alimentari
+    expect(links[0].text()).toContain('3') // count badge
+    expect(links[1].text()).toContain('ST') // initials of Stipendio
+    expect(links[0].attributes('title')).toContain('Lidl')
+    expect(links[0].attributes('title')).toContain('10,00')
   })
 
   it('(c) mouseleave on the FAB button (inside the wrapper) keeps the fan open', async () => {
