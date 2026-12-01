@@ -277,6 +277,30 @@ describe('OperationForm', () => {
       expect(wrapper.text()).toContain('Stesso mese')
       vi.useRealTimers()
     })
+
+    it('stops the duplicate check after unmount while the API call is in flight', async () => {
+      vi.useFakeTimers()
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      let resolveCheck!: (v: unknown) => void
+      mocks.apiPost.mockReturnValueOnce(new Promise((r) => { resolveCheck = r }))
+
+      const wrapper = mount(OperationForm, { global: GLOBAL_STUBS })
+      await flushPromises()
+
+      await wrapper.find('#op-amount').setValue(42)
+      await nextTick()
+      vi.advanceTimersByTime(700)
+      await nextTick()
+
+      wrapper.unmount()
+      resolveCheck([{ index: 0, matches: [] }])
+      await flushPromises()
+
+      expect(mocks.apiPost).toHaveBeenCalledTimes(1)
+      expect(warnSpy.mock.calls.flat().join(' ')).not.toMatch(/unmount/i)
+      warnSpy.mockRestore()
+      vi.useRealTimers()
+    })
   })
 })
 
