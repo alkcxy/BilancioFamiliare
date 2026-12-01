@@ -150,8 +150,12 @@ watch(typeId, (id) => {
 })
 
 let duplicateTimer: ReturnType<typeof setTimeout> | null = null
+let mounted = true
 
-onUnmounted(() => { if (duplicateTimer !== null) clearTimeout(duplicateTimer) })
+onUnmounted(() => {
+  mounted = false
+  if (duplicateTimer !== null) clearTimeout(duplicateTimer)
+})
 
 watch([date, amount, typeId, note], () => {
   if (isEdit.value) return
@@ -171,6 +175,7 @@ async function checkDuplicates() {
     const results = await api.post<{ index: number; matches: DuplicateMatch[] }[]>(
       '/operations/check_duplicates.json', { rows },
     )
+    if (!mounted) return
     duplicates.value = results[0]?.matches ?? []
 
     const excludeIds = duplicates.value.map((d) => d.id)
@@ -178,9 +183,10 @@ async function checkDuplicates() {
       row: { date: date.value, amount: amount.value, note: note.value, type_id: typeId.value },
       exclude_ids: excludeIds,
     })
+    if (!mounted) return
     contextualMatches.value = contextual
   } finally {
-    checkingDuplicates.value = false
+    if (mounted) checkingDuplicates.value = false
   }
 }
 
