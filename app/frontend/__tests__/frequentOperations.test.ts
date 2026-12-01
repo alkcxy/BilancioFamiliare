@@ -1,0 +1,96 @@
+import { describe, it, expect } from 'vitest'
+import { frequentOperations, frequentOperationQuery } from '../utils/frequentOperations'
+import { op } from './fixtures/operation'
+
+function template(id: number, overrides: Partial<Parameters<typeof op>[0]> = {}) {
+  return op({ id, ...overrides })
+}
+
+describe('frequentOperations', () => {
+  it('groups identical operations (sign, type, user, amount, note) and counts them', () => {
+    const ops = [
+      template(1, { sign: '-', type_id: 1, user_id: 1, amount: 10, note: 'Lidl', date: '2026-01-05' }),
+      template(2, { sign: '-', type_id: 1, user_id: 1, amount: 10, note: 'Lidl', date: '2026-02-05' }),
+      template(3, { sign: '-', type_id: 1, user_id: 1, amount: 10, note: 'Lidl', date: '2026-03-05' }),
+      template(4, { sign: '-', type_id: 2, user_id: 1, amount: 5, note: '', date: '2026-03-06' }),
+    ]
+
+    const res = frequentOperations(ops)
+
+    expect(res).toHaveLength(2)
+    expect(res[0].count).toBe(3)
+    expect(res[0].typeId).toBe(1)
+    expect(res[0].amount).toBe(10)
+    expect(res[0].note).toBe('Lidl')
+    expect(res[0].lastDate).toBe('2026-03-05')
+    expect(res[1].count).toBe(1)
+  })
+
+  it('treats notes differing only by surrounding whitespace as the same template', () => {
+    const ops = [
+      template(1, { note: '  Mutuo  ' }),
+      template(2, { note: 'Mutuo' }),
+    ]
+
+    const res = frequentOperations(ops)
+
+    expect(res).toHaveLength(1)
+    expect(res[0].count).toBe(2)
+    expect(res[0].note).toBe('Mutuo')
+  })
+
+  it('distinguishes templates by sign, amount, user or type', () => {
+    const base = { sign: '-' as const, type_id: 1, user_id: 1, amount: 10, note: 'x' }
+    const ops = [
+      template(1, base),
+      template(2, { ...base, sign: '+' }),
+      template(3, { ...base, amount: 20 }),
+      template(4, { ...base, user_id: 2 }),
+      template(5, { ...base, type_id: 2 }),
+      template(6, { ...base, note: 'y' }),
+    ]
+
+    expect(frequentOperations(ops, 10)).toHaveLength(6)
+  })
+
+  it('sorts by count desc, then by most recent date desc', () => {
+    const ops = [
+      template(1, { type_id: 1, note: 'A', date: '2026-01-10' }),
+      template(2, { type_id: 1, note: 'A', date: '2026-02-10' }),
+      template(3, { type_id: 2, note: 'B', date: '2026-03-01' }),
+      template(4, { type_id: 2, note: 'B', date: '2026-03-02' }),
+      template(5, { type_id: 3, note: 'C', date: '2026-04-01' }),
+    ]
+
+    const res = frequentOperations(ops)
+
+    expect(res.map((r) => r.note)).toEqual(['B', 'A', 'C'])
+  })
+
+  it('limits the result to the requested number of shortcuts', () => {
+    const ops = Array.from({ length: 7 }, (_, i) =>
+      template(i + 1, { type_id: i + 1, note: `t${i + 1}` }),
+    )
+
+    expect(frequentOperations(ops, 3)).toHaveLength(3)
+    expect(frequentOperations(ops, 5)).toHaveLength(5)
+    expect(frequentOperations(ops)).toHaveLength(5) // default limit
+  })
+
+  it('returns an empty array when there are no operations', () => {
+    expect(frequentOperations([])).toEqual([])
+  })
+})
+
+describe('frequentOperationQuery', () => {
+  it('builds a /operations/new location pre-filled with every form field', () => {
+    const [first] = frequentOperations([
+      template(1, { sign: '-', type_id: 7, user_id: 3, amount: 42.5, note: 'Bolletta' }),
+    ])
+
+    expect(frequentOperationQuery(first)).toEqual({
+      path: '/operations/new',
+      query: { type_id: 7, sign: '-', user_id: 3, amount: 42.5, note: 'Bolletta' },
+    })
+  })
+})

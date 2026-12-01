@@ -211,6 +211,9 @@ onMounted(async () => {
     }
     userId.value = q.user_id ? Number(q.user_id) : (auth.currentUser?.id ?? null)
     if (q.sign) sign.value = q.sign as '+' | '-'
+    const qAmount = Number(q.amount)
+    if (Number.isFinite(qAmount) && qAmount > 0) amount.value = qAmount
+    if (q.note) note.value = String(q.note)
   }
 })
 

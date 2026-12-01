@@ -8,6 +8,7 @@ import { currency } from '../utils/format'
 import FilterYears from './FilterYears.vue'
 import FilterTypes from './FilterTypes.vue'
 import MonthSpendingTop from '../components/MonthSpendingTop.vue'
+import FrequentOperations from '../components/FrequentOperations.vue'
 import SpendingVsIncomeBar from '../components/SpendingVsIncomeBar.vue'
 import BarChart from '../components/charts/BarChart.vue'
 import LineChart from '../components/charts/LineChart.vue'
@@ -98,6 +99,7 @@ function onYearsChanged(years: number[]) {
     </template>
 
     <MonthSpendingTop />
+    <FrequentOperations />
 
     <FilterYears @changed="onYearsChanged" />
     <FilterTypes @changed="selectedTypes = $event" />
