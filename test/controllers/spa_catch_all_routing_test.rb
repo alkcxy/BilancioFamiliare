@@ -7,7 +7,7 @@ class SpaCatchAllRoutingTest < ActionDispatch::IntegrationTest
     env = Rack::MockRequest.env_for(path, method: method.to_s.upcase)
     env['HTTP_ACCEPT'] = accept if accept
     request = ActionDispatch::Request.new(env)
-    Rails.application.routes.recognize_path_with_request(request)
+    Rails.application.routes.recognize_path_with_request(request, path, {})
   rescue ActionController::RoutingError
     nil
   end
