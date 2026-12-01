@@ -7,7 +7,7 @@ function template(id: number, overrides: Partial<Parameters<typeof op>[0]> = {})
 }
 
 describe('frequentOperations', () => {
-  it('groups identical operations (sign, type, user, amount, note) and counts them', () => {
+  it('groups operations by sign, type and user, counting occurrences', () => {
     const ops = [
       template(1, { sign: '-', type_id: 1, user_id: 1, amount: 10, note: 'Lidl', date: '2026-01-05' }),
       template(2, { sign: '-', type_id: 1, user_id: 1, amount: 10, note: 'Lidl', date: '2026-02-05' }),
@@ -26,20 +26,48 @@ describe('frequentOperations', () => {
     expect(res[1].count).toBe(1)
   })
 
-  it('treats notes differing only by surrounding whitespace as the same template', () => {
+  it('raggruppa per tipo/segno/utente: importi diversi della stessa operazione restano un solo gruppo', () => {
     const ops = [
-      template(1, { note: '  Mutuo  ' }),
-      template(2, { note: 'Mutuo' }),
+      template(1, { sign: '-', type_id: 1, user_id: 1, amount: 10, note: 'Autostrada', date: '2026-01-05' }),
+      template(2, { sign: '-', type_id: 1, user_id: 1, amount: 25, note: 'Autostrada', date: '2026-02-10' }),
     ]
 
-    const res = frequentOperations(ops)
+    const res = frequentOperations(ops, 10, '2026-06-15')
 
     expect(res).toHaveLength(1)
     expect(res[0].count).toBe(2)
-    expect(res[0].note).toBe('Mutuo')
+    expect(res[0].amount).toBe(25) // amount of the most recent occurrence
+    expect(res[0].note).toBe('Autostrada')
+    expect(res[0].lastDate).toBe('2026-02-10')
   })
 
-  it('distinguishes templates by sign, amount, user or type', () => {
+  it('in caso di date uguali vince l\'ultima occorrenza incontrata', () => {
+    const ops = [
+      template(1, { type_id: 1, amount: 10, note: 'prima', date: '2026-03-01' }),
+      template(2, { type_id: 1, amount: 99, note: 'seconda', date: '2026-03-01' }),
+    ]
+
+    const res = frequentOperations(ops, 10, '2026-06-15')
+
+    expect(res).toHaveLength(1)
+    expect(res[0].amount).toBe(99)
+    expect(res[0].note).toBe('seconda')
+  })
+
+  it('does not split groups by note: the shortcut shows the note of the most recent occurrence', () => {
+    const ops = [
+      template(1, { note: 'Mutuo', date: '2026-01-05' }),
+      template(2, { note: '  Mutuo rata  ', date: '2026-02-05' }),
+    ]
+
+    const res = frequentOperations(ops, 10)
+
+    expect(res).toHaveLength(1)
+    expect(res[0].count).toBe(2)
+    expect(res[0].note).toBe('Mutuo rata')
+  })
+
+  it('distinguishes templates by sign, user or type only (amount and note never split a group)', () => {
     const base = { sign: '-' as const, type_id: 1, user_id: 1, amount: 10, note: 'x' }
     const ops = [
       template(1, base),
@@ -50,7 +78,10 @@ describe('frequentOperations', () => {
       template(6, { ...base, note: 'y' }),
     ]
 
-    expect(frequentOperations(ops, 10)).toHaveLength(6)
+    const res = frequentOperations(ops, 10)
+
+    expect(res).toHaveLength(4)
+    expect(res.find((r) => r.key === '-|1|1')?.count).toBe(3)
   })
 
   it('sorts by count desc, then by most recent date desc', () => {

@@ -23,13 +23,18 @@ export function frequentOperations(
   const groups = new Map<string, FrequentOperation>()
   const futureKeys = new Set<string>()
   for (const op of ops) {
-    const note = (op.note ?? '').trim()
-    const key = [op.sign, op.type_id, op.user_id, op.amount, note].join('|')
+    const key = [op.sign, op.type_id, op.user_id].join('|')
     if (op.date > today) futureKeys.add(key)
+    const note = (op.note ?? '').trim()
     const existing = groups.get(key)
     if (existing) {
       existing.count += 1
-      if (op.date > existing.lastDate) existing.lastDate = op.date
+      // most recent occurrence wins; on equal dates the last one seen wins
+      if (op.date >= existing.lastDate) {
+        existing.lastDate = op.date
+        existing.amount = op.amount
+        existing.note = note
+      }
     } else {
       groups.set(key, {
         key,
