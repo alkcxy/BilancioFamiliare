@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import FrequentOperationsFab from '../components/FrequentOperationsFab.vue'
 import { op } from './fixtures/operation'
 import type { Operation } from '../types'
@@ -31,29 +32,36 @@ function mountFab() {
   })
 }
 
-function chips(wrapper: ReturnType<typeof mountFab>) {
+// satellites are the router-links with an object `to`; the FAB itself has a string `to`
+function satellites(wrapper: ReturnType<typeof mountFab>) {
   return wrapper
     .findAllComponents(RouterLinkStub)
     .filter((l) => typeof l.props('to') === 'object' && l.props('to') !== null)
 }
 
-describe('FrequentOperationsFab', () => {
+function fabLink(wrapper: ReturnType<typeof mountFab>) {
+  return wrapper.findAllComponents(RouterLinkStub).find((l) => l.props('to') === '/operations/new')!
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+describe('FrequentOperationsFab (fan of satellites)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('keeps the popover hidden by default and does not load data before the first hover', () => {
+  it('(a) shows nothing by default and does not load data before the first hover', () => {
     const wrapper = mountFab()
 
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(wrapper.find('.fan-layer').exists()).toBe(false)
     expect(mocks.year).not.toHaveBeenCalled()
 
-    const fab = wrapper.findComponent(RouterLinkStub)
-    expect(fab.props('to')).toBe('/operations/new')
+    const fab = fabLink(wrapper)
+    expect(fab.exists()).toBe(true)
     expect(fab.text()).toBe('+')
   })
 
-  it('loads lazily on first mouseenter and shows the shortcut chips with pre-filled query', async () => {
+  it('(b) mouseenter on the wrapper opens the fan with satellite chips carrying the pre-filled query', async () => {
     mocks.year.mockResolvedValue(opsFixture())
     const wrapper = mountFab()
 
@@ -62,11 +70,11 @@ describe('FrequentOperationsFab', () => {
 
     expect(mocks.year).toHaveBeenCalledTimes(1)
     expect(mocks.year).toHaveBeenCalledWith(expect.any(Number))
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+    expect(wrapper.find('.fan-layer').exists()).toBe(true)
 
-    const links = chips(wrapper)
+    const links = satellites(wrapper)
     expect(links).toHaveLength(3)
-    // Alimentari groups 3 occurrences (amounts 10/25/10) into one chip: most recent wins
+    // Alimentari groups 3 occurrences (amounts 10/25/10) into one satellite: most recent wins
     expect(links[0].props('to')).toEqual({
       path: '/operations/new',
       query: { type_id: 1, sign: '-', user_id: 1, amount: 10, note: 'Lidl' },
@@ -79,35 +87,53 @@ describe('FrequentOperationsFab', () => {
       path: '/operations/new',
       query: { type_id: 3, sign: '-', user_id: 2, amount: 50, note: 'Extra' },
     })
-    expect(wrapper.text()).toContain('3×')
+    expect(wrapper.text()).toContain('3')
   })
 
-  it('hides the popover on mouseleave and does not reload on the next hover', async () => {
+  it('(c) mouseleave on the FAB button (inside the wrapper) keeps the fan open', async () => {
+    mocks.year.mockResolvedValue(opsFixture())
+    const wrapper = mountFab()
+
+    await wrapper.trigger('mouseenter')
+    await flushPromises()
+    await fabLink(wrapper).trigger('mouseleave')
+    await flushPromises()
+
+    expect(wrapper.find('.fan-layer').exists()).toBe(true)
+  })
+
+  it('(d) mouseleave on the wrapper closes the fan after a short delay, without reloading on re-entry', async () => {
     mocks.year.mockResolvedValue(opsFixture())
     const wrapper = mountFab()
 
     await wrapper.trigger('mouseenter')
     await flushPromises()
     await wrapper.trigger('mouseleave')
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    // grace period: still open right after leaving the wrapper
+    expect(wrapper.find('.fan-layer').exists()).toBe(true)
+
+    await sleep(300)
+    await nextTick()
+    expect(wrapper.find('.fan-layer').exists()).toBe(false)
 
     await wrapper.trigger('mouseenter')
     await flushPromises()
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
-    expect(mocks.year).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('.fan-layer').exists()).toBe(true)
+    expect(mocks.year).toHaveBeenCalledTimes(1) // (h) loaded once
   })
 
-  it('opens the popover on focusin for keyboard accessibility', async () => {
+  it('(e) focusin opens the fan for keyboard accessibility', async () => {
     mocks.year.mockResolvedValue(opsFixture())
     const wrapper = mountFab()
 
     await wrapper.trigger('focusin')
     await flushPromises()
 
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+    expect(wrapper.find('.fan-layer').exists()).toBe(true)
+    expect(satellites(wrapper).length).toBeGreaterThan(0)
   })
 
-  it('caps the shortcuts at 5 even when there are more templates', async () => {
+  it('(f) caps the satellites at 5 even when there are more templates', async () => {
     const many = Array.from({ length: 8 }, (_, i) =>
       op({ id: i + 1, sign: '-', type_id: i + 1, user_id: 1, amount: i + 1, note: `t${i + 1}`, type: { id: i + 1, name: `T${i + 1}` }, date: '2026-01-01' }),
     )
@@ -117,10 +143,10 @@ describe('FrequentOperationsFab', () => {
     await wrapper.trigger('mouseenter')
     await flushPromises()
 
-    expect(chips(wrapper)).toHaveLength(5)
+    expect(satellites(wrapper)).toHaveLength(5)
   })
 
-  it('shows an empty-state message when there are no operations', async () => {
+  it('(g) shows an empty-state message when there are no operations', async () => {
     mocks.year.mockResolvedValue([])
     const wrapper = mountFab()
 
@@ -128,10 +154,10 @@ describe('FrequentOperationsFab', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Nessuna operazione')
-    expect(chips(wrapper)).toHaveLength(0)
+    expect(satellites(wrapper)).toHaveLength(0)
   })
 
-  it('shows an error message when loading fails', async () => {
+  it('(g) shows an error message when loading fails', async () => {
     mocks.year.mockRejectedValue(new Error('boom'))
     const wrapper = mountFab()
 
