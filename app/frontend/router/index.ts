@@ -35,7 +35,14 @@ export function handleLogout() {
 // Rewrite legacy hash URLs (/#/path) to clean paths before the router reads the location
 const legacyHash = window.location.hash
 if (legacyHash.startsWith('#/')) {
-  window.history.replaceState(null, '', legacyHash.slice(1) || '/')
+  try {
+    const clean = new URL(legacyHash.slice(1), window.location.href)
+    if (clean.origin === window.location.origin) {
+      window.history.replaceState(null, '', clean.pathname + clean.search + clean.hash)
+    }
+  } catch {
+    // ignore malformed legacy hash
+  }
 }
 
 export const router = createRouter({

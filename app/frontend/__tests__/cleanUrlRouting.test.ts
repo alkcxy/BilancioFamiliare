@@ -63,4 +63,25 @@ describe('clean URL routing (createWebHistory)', () => {
     expect(window.location.pathname).toBe('/types/3')
     expect(window.location.search).toBe('?x=1')
   })
+
+  it('ignores cross-origin protocol-relative legacy hashes without throwing', async () => {
+    window.history.replaceState(null, '', '/#//evil.com')
+    await expect(import('../router')).resolves.toBeDefined()
+    expect(window.location.pathname).toBe('/')
+    expect(window.location.hash).toBe('#//evil.com')
+  })
+
+  it('preserves the query string from a legacy hash URL', async () => {
+    window.history.replaceState(null, '', '/#/operations/5?x=1')
+    await import('../router')
+    expect(window.location.pathname).toBe('/operations/5')
+    expect(window.location.search).toBe('?x=1')
+    expect(window.location.hash).toBe('')
+  })
+
+  it('keeps the outer query of a nested legacy hash without throwing', async () => {
+    window.history.replaceState(null, '', '/#/?x=1#/operations/5')
+    await expect(import('../router')).resolves.toBeDefined()
+    expect(window.location.search).toBe('?x=1')
+  })
 })

@@ -9,7 +9,7 @@ Rails.application.routes.draw do
   # Vue app and are routed client-side; API calls fall through to the routes below.
   # /cable (ActionCable, mounted after these routes) must stay reachable.
   get '*path', to: 'vue#index', format: false,
-    constraints: ->(req) { !req.path.start_with?('/cable') && !req.path.end_with?('.json') && req.headers['Accept'].to_s.include?('text/html') }
+    constraints: ->(req) { !req.path.start_with?('/cable') && !req.path.downcase.end_with?('.json') && req.format.html? }
 
   resources :withdrawals do
     collection do
