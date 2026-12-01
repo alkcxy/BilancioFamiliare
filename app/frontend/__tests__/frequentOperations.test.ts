@@ -82,6 +82,48 @@ describe('frequentOperations', () => {
   })
 })
 
+describe('future occurrences (already scheduled repeats)', () => {
+  const TODAY = '2026-06-15'
+
+  it('esclude i template che hanno almeno un\'occorrenza con data futura', () => {
+    const ops = [
+      template(1, { type_id: 1, note: 'A', date: '2026-01-05' }),
+      // same template as id 1, but scheduled in the future (e.g. repeater)
+      template(2, { type_id: 1, note: 'A', date: '2026-07-01' }),
+      template(3, { type_id: 2, note: 'B', date: '2026-02-10' }),
+    ]
+
+    const res = frequentOperations(ops, 10, TODAY)
+
+    expect(res.map((r) => r.note)).toEqual(['B'])
+  })
+
+  it('un\'occorrenza con data uguale a oggi non è futura e non esclude il template', () => {
+    const ops = [
+      template(1, { type_id: 1, note: 'A', date: '2026-06-15' }),
+      template(2, { type_id: 1, note: 'A', date: '2026-01-05' }),
+    ]
+
+    const res = frequentOperations(ops, 10, TODAY)
+
+    expect(res).toHaveLength(1)
+    expect(res[0].note).toBe('A')
+    expect(res[0].count).toBe(2)
+  })
+
+  it('usa la data corrente come default quando today non è passato', () => {
+    const future = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+    const ops = [
+      template(1, { type_id: 1, note: 'futuro', date: future }),
+      template(2, { type_id: 2, note: 'passato', date: '2020-01-01' }),
+    ]
+
+    const res = frequentOperations(ops, 10)
+
+    expect(res.map((r) => r.note)).toEqual(['passato'])
+  })
+})
+
 describe('frequentOperationQuery', () => {
   it('builds a /operations/new location pre-filled with every form field', () => {
     const [first] = frequentOperations([
