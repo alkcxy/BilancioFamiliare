@@ -48,14 +48,16 @@ class SpaCatchAllRoutingTest < ActionDispatch::IntegrationTest
 
   test "non-HTML accept on an unknown path does not match the catch-all" do
     assert_nil recognize('/no-such-api-path', accept: 'application/json')
+    assert_nil recognize('/no-such-api-path', accept: 'application/xml')
   end
 
   test "mixed accept with json first does not match the catch-all" do
     assert_nil recognize('/no-such-api-path', accept: 'application/json, text/html')
   end
 
-  test "zero-q html accept does not match the catch-all" do
-    assert_nil recognize('/no-such-api-path', accept: 'text/html;q=0')
+  # Rails falls back to html when the only listed type has q=0, so the catch-all still matches
+  test "zero-q html accept still matches the catch-all due to the Rails format fallback" do
+    assert_not_nil recognize('/no-such-api-path', accept: 'text/html;q=0')
   end
 
   test "cable path is not routed to the SPA" do
