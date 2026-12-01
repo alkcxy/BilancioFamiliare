@@ -1,4 +1,4 @@
-import { createRouter, createWebHashHistory } from 'vue-router'
+import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import LoginView from '../views/LoginView.vue'
 import StubView from '../views/StubView.vue'
@@ -32,8 +32,14 @@ export function handleLogout() {
   return '/login'
 }
 
+// Rewrite legacy hash URLs (/#/path) to clean paths before the router reads the location
+const legacyHash = window.location.hash
+if (legacyHash.startsWith('#/')) {
+  window.history.replaceState(null, '', legacyHash.slice(1) || '/')
+}
+
 export const router = createRouter({
-  history: createWebHashHistory(),
+  history: createWebHistory(),
   routes: [
     { path: '/login', component: LoginView },
     { path: '/logout', component: LoginView, beforeEnter: handleLogout },
