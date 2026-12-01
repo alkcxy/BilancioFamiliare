@@ -48,7 +48,7 @@ class VueControllerTest < ActionDispatch::IntegrationTest
 
   test "catch-all does not match non-HTML GET requests" do
     assert_raises(ActionController::RoutingError) do
-      get '/operations/123', headers: { 'Accept' => 'application/json' }
+      get '/no-such-api-path', headers: { 'Accept' => 'application/json' }
     end
   end
 
