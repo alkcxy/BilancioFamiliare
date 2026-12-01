@@ -39,6 +39,11 @@ class VueControllerTest < ActionDispatch::IntegrationTest
 
     get '/types.json'
     assert_response :unauthorized
+
+    # even a browser-like Accept must not let the catch-all swallow .json API calls
+    get '/operations.json', headers: { 'Accept' => 'text/html' }
+    assert_response :unauthorized
+    assert_equal 'application/json', response.media_type
   end
 
   test "action cable path is not captured by the SPA catch-all" do
