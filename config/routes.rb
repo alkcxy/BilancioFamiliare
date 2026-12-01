@@ -1,8 +1,8 @@
 Rails.application.routes.draw do
 
-  # API endpoints only match an explicit .json format, so clean SPA paths
+  # API endpoints require an explicit .json extension, so clean SPA paths
   # (e.g. GET /operations/123 as HTML) fall through to the catch-all below
-  scope constraints: { format: /json/ } do
+  scope format: true, constraints: { format: /json/ } do
     resources :withdrawals do
       collection do
         get '/all' => 'withdrawals#all', :as => :all
