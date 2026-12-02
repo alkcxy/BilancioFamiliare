@@ -251,6 +251,16 @@ async function submit() {
   if (!userId.value) errors.value.push('L\'utente è obbligatorio.')
   if (!sign.value) errors.value.push('Il segno è obbligatorio.')
   if (amount.value == null) errors.value.push('L\'importo è obbligatorio.')
+  if (
+    sign.value === '-' &&
+    withdrawalIds.value.length > 0 &&
+    amount.value != null &&
+    selectedRemaining.value < amount.value
+  ) {
+    errors.value.push(
+      `I prelievi selezionati non coprono l'importo: mancano ${currency(amount.value - selectedRemaining.value)}.`,
+    )
+  }
   if (errors.value.length) return
 
   const payload: Parameters<typeof operationService.post>[0] = {

@@ -484,6 +484,29 @@ describe('OperationForm', () => {
       expect(wrapper.text()).toContain('40,00')
     })
 
+    it('blocks submit before any API call when withdrawals do not cover the amount', async () => {
+      const wrapper = await mountForm()
+      await fillRequiredFields(wrapper)
+      await wrapper.find('#op-amount').setValue(200)
+      await wrapper.find('#op-withdrawal-3').setValue(true) // remaining 160 < 200
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(mocks.opPost).not.toHaveBeenCalled()
+      expect(wrapper.text()).toContain("non coprono l'importo")
+      expect(wrapper.text()).toContain('40,00')
+    })
+
+    it('saves when the selected withdrawals cover the amount', async () => {
+      const wrapper = await mountForm()
+      await fillRequiredFields(wrapper) // amount 20
+      await wrapper.find('#op-withdrawal-3').setValue(true) // remaining 160 >= 20
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '-', withdrawal_ids: [3] }))
+    })
+
     it('pre-fills the withdrawals in edit mode and keeps them on update', async () => {
       mocks.route.params = { id: '5' }
       mocks.opGet.mockResolvedValue({
