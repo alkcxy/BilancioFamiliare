@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
-import { nextTick } from 'vue'
-import { Transition } from 'vue'
-import fabSource from '../components/FrequentOperationsFab.vue?raw'
+import { nextTick, Transition } from 'vue'
 import FrequentOperationsFab from '../components/FrequentOperationsFab.vue'
+import fabSource from '../components/FrequentOperationsFab.vue?raw'
 import { op } from './fixtures/operation'
 import type { Operation } from '../types'
 
@@ -45,16 +44,24 @@ function fabLink(wrapper: ReturnType<typeof mountFab>) {
   return wrapper.findAllComponents(RouterLinkStub).find((l) => l.props('to') === '/operations/new')!
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+async function openViaFab(wrapper: ReturnType<typeof mountFab>) {
+  await fabLink(wrapper).trigger('mouseenter')
+  await flushPromises()
+}
 
-describe('FrequentOperationsFab (wavy vertical column)', () => {
+describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('(a) shows nothing by default and does not load data before the first hover', () => {
+  it('(a) hovering the big wrapper does NOT open the menu and does not load data; nothing is shown by default', async () => {
     const wrapper = mountFab()
 
+    expect(wrapper.find('.fan-layer').exists()).toBe(false)
+    expect(mocks.year).not.toHaveBeenCalled()
+
+    await wrapper.trigger('mouseenter') // wrapper hover must not open
+    await flushPromises()
     expect(wrapper.find('.fan-layer').exists()).toBe(false)
     expect(mocks.year).not.toHaveBeenCalled()
 
@@ -63,12 +70,11 @@ describe('FrequentOperationsFab (wavy vertical column)', () => {
     expect(fab.text()).toBe('+')
   })
 
-  it('(b) mouseenter on the wrapper opens the column with pill satellites carrying the full name, sign, amount and the pre-filled query', async () => {
+  it('(b) mouseenter on the FAB opens the column with pill satellites carrying the full name, sign, amount and the pre-filled query', async () => {
     mocks.year.mockResolvedValue(opsFixture())
     const wrapper = mountFab()
 
-    await wrapper.trigger('mouseenter')
-    await flushPromises()
+    await openViaFab(wrapper)
 
     expect(mocks.year).toHaveBeenCalledTimes(1)
     expect(mocks.year).toHaveBeenCalledWith(expect.any(Number))
@@ -76,7 +82,7 @@ describe('FrequentOperationsFab (wavy vertical column)', () => {
 
     const links = satellites(wrapper)
     expect(links).toHaveLength(3)
-    // Alimentari groups 3 occurrences (amounts 10/25/10) into one satellite: most recent wins
+    // alimentary groups 3 occurrences (amounts 10/25/10) into one satellite: most recent wins
     expect(links[0].props('to')).toEqual({
       path: '/operations/new',
       query: { type_id: 1, sign: '-', user_id: 1, amount: 10, note: 'Lidl' },
@@ -101,39 +107,85 @@ describe('FrequentOperationsFab (wavy vertical column)', () => {
     expect(links[0].attributes('title')).toContain('Lidl')
   })
 
-  it('(c) mouseleave on the FAB button (inside the wrapper) keeps the column open', async () => {
+  it('(c) mouseleave on the FAB towards a pill (relatedTarget inside the fan) keeps the menu open', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.year.mockResolvedValue(opsFixture())
+      const wrapper = mountFab()
+      await fabLink(wrapper).trigger('mouseenter')
+      await vi.advanceTimersByTimeAsync(0)
+      await nextTick()
+      expect(wrapper.find('.fan-layer').exists()).toBe(true)
+
+      const pill = satellites(wrapper)[0]
+      await fabLink(wrapper).trigger('mouseleave', { relatedTarget: pill.element })
+      await vi.advanceTimersByTimeAsync(500)
+      await nextTick()
+
+      expect(wrapper.find('.fan-layer').exists()).toBe(true)
+      expect(mocks.year).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('(d) mouseleave on the FAB towards an external element closes after the 180ms delay', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.year.mockResolvedValue(opsFixture())
+      const wrapper = mountFab()
+      await fabLink(wrapper).trigger('mouseenter')
+      await vi.advanceTimersByTimeAsync(0)
+      await nextTick()
+      expect(wrapper.find('.fan-layer').exists()).toBe(true)
+
+      await fabLink(wrapper).trigger('mouseleave', { relatedTarget: document.body })
+      await vi.advanceTimersByTimeAsync(179)
+      await nextTick()
+      expect(wrapper.find('.fan-layer').exists()).toBe(true) // grace period
+
+      await vi.advanceTimersByTimeAsync(1)
+      await vi.advanceTimersByTimeAsync(50)
+      await nextTick()
+      expect(wrapper.find('.fan-layer').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('(e) re-entering the fan layer while the close timer is active cancels it and keeps the menu open', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.year.mockResolvedValue(opsFixture())
+      const wrapper = mountFab()
+      await fabLink(wrapper).trigger('mouseenter')
+      await vi.advanceTimersByTimeAsync(0)
+      await nextTick()
+
+      await fabLink(wrapper).trigger('mouseleave', { relatedTarget: document.body }) // close timer starts
+      await wrapper.find('.fan-layer').trigger('mouseenter') // pointer moves onto a pill: cancel
+      await vi.advanceTimersByTimeAsync(500)
+      await nextTick()
+
+      expect(wrapper.find('.fan-layer').exists()).toBe(true)
+      expect(mocks.year).toHaveBeenCalledTimes(1) // still loaded only once
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('(f) the big wrapper is pointer-events:none (page below stays interactive); FAB and fan layer are auto', async () => {
     mocks.year.mockResolvedValue(opsFixture())
     const wrapper = mountFab()
 
-    await wrapper.trigger('mouseenter')
-    await flushPromises()
-    await fabLink(wrapper).trigger('mouseleave')
-    await flushPromises()
+    expect(wrapper.attributes('style')).toContain('pointer-events: none')
+    expect(fabLink(wrapper).attributes('style')).toContain('pointer-events: auto')
 
-    expect(wrapper.find('.fan-layer').exists()).toBe(true)
+    await openViaFab(wrapper)
+    expect(wrapper.find('.fan-layer').attributes('style')).toContain('pointer-events: auto')
   })
 
-  it('(d) mouseleave on the wrapper closes the column after a short delay, without reloading on re-entry', async () => {
-    mocks.year.mockResolvedValue(opsFixture())
-    const wrapper = mountFab()
-
-    await wrapper.trigger('mouseenter')
-    await flushPromises()
-    await wrapper.trigger('mouseleave')
-    // grace period: still open right after leaving the wrapper
-    expect(wrapper.find('.fan-layer').exists()).toBe(true)
-
-    await sleep(300)
-    await nextTick()
-    expect(wrapper.find('.fan-layer').exists()).toBe(false)
-
-    await wrapper.trigger('mouseenter')
-    await flushPromises()
-    expect(wrapper.find('.fan-layer').exists()).toBe(true)
-    expect(mocks.year).toHaveBeenCalledTimes(1) // (h) loaded once
-  })
-
-  it('(e) focusin opens the column for keyboard accessibility', async () => {
+  it('(g) focusin opens the column for keyboard accessibility', async () => {
     mocks.year.mockResolvedValue(opsFixture())
     const wrapper = mountFab()
 
@@ -144,15 +196,14 @@ describe('FrequentOperationsFab (wavy vertical column)', () => {
     expect(satellites(wrapper).length).toBeGreaterThan(0)
   })
 
-  it('(f) caps the satellites at 5 in a vertical wavy column above the FAB, badge outside', async () => {
+  it('(h) caps the satellites at 5 in a vertical wavy column above the FAB, badge outside', async () => {
     const many = Array.from({ length: 8 }, (_, i) =>
       op({ id: i + 1, sign: '-', type_id: i + 1, user_id: 1, amount: i + 1, note: `t${i + 1}`, type: { id: i + 1, name: `T${i + 1}` }, date: '2026-01-01' }),
     )
     mocks.year.mockResolvedValue(many)
     const wrapper = mountFab()
 
-    await wrapper.trigger('mouseenter')
-    await flushPromises()
+    await openViaFab(wrapper)
 
     const sats = satellites(wrapper)
     expect(sats).toHaveLength(5)
@@ -188,17 +239,6 @@ describe('FrequentOperationsFab (wavy vertical column)', () => {
     })
   })
 
-  it('(g) shows an empty-state message when there are no operations', async () => {
-    mocks.year.mockResolvedValue([])
-    const wrapper = mountFab()
-
-    await wrapper.trigger('mouseenter')
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('Nessuna operazione')
-    expect(satellites(wrapper)).toHaveLength(0)
-  })
-
   it('(i) wraps the satellite column in a Transition with mirrored enter/leave CSS classes', async () => {
     mocks.year.mockResolvedValue(opsFixture())
     const wrapper = mountFab()
@@ -210,27 +250,24 @@ describe('FrequentOperationsFab (wavy vertical column)', () => {
     expect(fabSource).toContain('fan-leave-active')
     expect(fabSource).toContain('fan-leave-to')
 
-    await wrapper.trigger('mouseenter')
-    await flushPromises()
+    await openViaFab(wrapper)
     expect(wrapper.find('.fan-layer').exists()).toBe(true)
   })
 
-  it('(j) after mouseleave the 180ms hide delay elapses, then open flips false and the leave transition removes the pills', async () => {
+  it('(j) after mouseleave to an external element the 180ms hide delay elapses, then the leave transition removes the pills', async () => {
     vi.useFakeTimers()
     try {
       mocks.year.mockResolvedValue(opsFixture())
       const wrapper = mountFab()
-
-      await wrapper.trigger('mouseenter')
+      await fabLink(wrapper).trigger('mouseenter')
       await vi.advanceTimersByTimeAsync(0)
       await nextTick()
       expect(wrapper.find('.fan-layer').exists()).toBe(true)
 
-      await wrapper.trigger('mouseleave')
+      await fabLink(wrapper).trigger('mouseleave', { relatedTarget: document.body })
       await vi.advanceTimersByTimeAsync(179)
       await nextTick()
-      // grace period not elapsed yet: still open
-      expect(wrapper.find('.fan-layer').exists()).toBe(true)
+      expect(wrapper.find('.fan-layer').exists()).toBe(true) // grace period
 
       await vi.advanceTimersByTimeAsync(1) // 180ms: hide timer fires, open = false, leave starts
       await vi.advanceTimersByTimeAsync(50) // leave transition (0-duration in jsdom) completes
@@ -241,12 +278,21 @@ describe('FrequentOperationsFab (wavy vertical column)', () => {
     }
   })
 
-  it('(g) shows an error message when loading fails', async () => {
+  it('(k) shows an empty-state message when there are no operations', async () => {
+    mocks.year.mockResolvedValue([])
+    const wrapper = mountFab()
+
+    await openViaFab(wrapper)
+
+    expect(wrapper.text()).toContain('Nessuna operazione')
+    expect(satellites(wrapper)).toHaveLength(0)
+  })
+
+  it('(k) shows an error message when loading fails', async () => {
     mocks.year.mockRejectedValue(new Error('boom'))
     const wrapper = mountFab()
 
-    await wrapper.trigger('mouseenter')
-    await flushPromises()
+    await openViaFab(wrapper)
 
     expect(wrapper.text()).toContain('Impossibile caricare')
   })

@@ -11,6 +11,7 @@ const loaded = ref(false)
 const loading = ref(false)
 const failed = ref(false)
 const shortcuts = ref<FrequentOperation[]>([])
+const root = ref<HTMLElement | null>(null)
 
 // wavy vertical column (rem) above the FAB, inside the hover wrapper
 const WRAPPER_W = 20
@@ -71,6 +72,13 @@ function scheduleHide() {
   }, 180)
 }
 
+// close only when the pointer/focus really leaves the FAB + fan group
+function onLeave(e: MouseEvent | FocusEvent) {
+  const to = e.relatedTarget
+  if (to instanceof Node && root.value?.contains(to)) return
+  scheduleHide()
+}
+
 onUnmounted(() => {
   if (hideTimer !== null) clearTimeout(hideTimer)
 })
@@ -78,27 +86,32 @@ onUnmounted(() => {
 
 <template>
   <div
+    ref="root"
     class="frequent-fab"
-    style="position:fixed; bottom:0; right:0; width:20rem; height:22rem; z-index:1040;"
-    @mouseenter="show"
-    @mouseleave="scheduleHide"
+    style="position:fixed; bottom:0; right:0; width:20rem; height:22rem; z-index:1040; pointer-events:none;"
     @focusin="show"
-    @focusout="scheduleHide"
+    @focusout="onLeave"
   >
     <Transition name="fan">
-      <div v-if="open" class="fan-layer">
-      <router-link
-        v-for="p in positions"
-        :key="p.key"
-        :to="p.to"
-        class="satellite rounded-pill shadow"
-        :class="p.sign === '-' ? 'satellite-out' : 'satellite-in'"
-        :style="p.style"
-        :title="`${p.typeName} ${p.sign === '-' ? '−' : '+'}${currency(p.amount)}${p.note ? ` — ${p.note}` : ''} (${p.count}×)`"
+      <div
+        v-if="open"
+        class="fan-layer"
+        style="pointer-events:auto;"
+        @mouseenter="show"
+        @mouseleave="onLeave"
       >
-        {{ p.typeName }} {{ p.sign === '-' ? '−' : '+' }}{{ currency(p.amount) }}
-        <span class="satellite-count badge rounded-pill" style="top:-0.45rem; right:-0.45rem;">{{ p.count }}</span>
-      </router-link>
+        <router-link
+          v-for="p in positions"
+          :key="p.key"
+          :to="p.to"
+          class="satellite rounded-pill shadow"
+          :class="p.sign === '-' ? 'satellite-out' : 'satellite-in'"
+          :style="p.style"
+          :title="`${p.typeName} ${p.sign === '-' ? '−' : '+'}${currency(p.amount)}${p.note ? ` — ${p.note}` : ''} (${p.count}×)`"
+        >
+          {{ p.typeName }} {{ p.sign === '-' ? '−' : '+' }}{{ currency(p.amount) }}
+          <span class="satellite-count badge rounded-pill" style="top:-0.45rem; right:-0.45rem;">{{ p.count }}</span>
+        </router-link>
       </div>
     </Transition>
 
@@ -113,8 +126,10 @@ onUnmounted(() => {
     <router-link
       to="/operations/new"
       class="btn btn-primary rounded-circle shadow"
-      style="position:absolute; bottom:1.5rem; right:1.5rem; width:3.5rem; height:3.5rem; font-size:1.75rem; line-height:1; display:flex; align-items:center; justify-content:center;"
+      style="position:absolute; bottom:1.5rem; right:1.5rem; width:3.5rem; height:3.5rem; font-size:1.75rem; line-height:1; display:flex; align-items:center; justify-content:center; pointer-events:auto;"
       title="Nuova operazione"
+      @mouseenter="show"
+      @mouseleave="onLeave"
     >+</router-link>
   </div>
 </template>
@@ -162,6 +177,7 @@ onUnmounted(() => {
   left: 1rem;
   max-width: 10rem;
   text-align: left;
+  pointer-events: none;
 }
 
 .fan-enter-active,
