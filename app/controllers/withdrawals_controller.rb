@@ -2,19 +2,21 @@ class WithdrawalsController < ApplicationController
   before_action :set_withdrawal, only: [:show, :edit, :update, :destroy]
   before_action :authorize
 
-  # GET /withdrawals.json
+  # GET /withdrawals.json — open withdrawals, optionally filtered by user_id
   def index
-    @withdrawals = Withdrawal.where(complete: false)
+    base = Withdrawal.where(complete: false).includes(:operations)
+    base = base.where(user_id: params[:user_id]) if params[:user_id].present?
+    @withdrawals = base
   end
 
   # GET /withdrawals/all.json
   def all
-    @withdrawals = Withdrawal.where(archive: false)
+    @withdrawals = Withdrawal.where(archive: false).includes(:operations)
   end
 
   # GET /withdrawals/all.json
   def archive
-    @withdrawals = Withdrawal.where(archive: true, complete: true)
+    @withdrawals = Withdrawal.where(archive: true, complete: true).includes(:operations)
   end
 
   # POST /withdrawals/check_duplicates.json
@@ -135,7 +137,7 @@ class WithdrawalsController < ApplicationController
   private
     # Use callbacks to share common setup or constraints between actions.
     def set_withdrawal
-      @withdrawal = Withdrawal.find(params[:id])
+      @withdrawal = Withdrawal.includes(:operations).find(params[:id])
     end
 
     def wd_match(wd, kind)

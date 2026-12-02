@@ -17,7 +17,7 @@
 # Read about fixtures at http://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
 
 one:
-  amount: 100
+  amount: 1000
   date: 2018-03-18
   note: "clacla"
   year: 2018

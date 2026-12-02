@@ -37,6 +37,68 @@ class OperationTest < ActiveSupport::TestCase
     assert_equal 15, op.day
   end
 
+  test "withdrawal link is optional" do
+    op = Operation.new(amount: 100, date: Date.today, sign: '+', user: @user, type: @type)
+    assert op.valid?
+  end
+
+  test "can link multiple withdrawals of the same user when their remaining covers the amount" do
+    w1 = Withdrawal.create!(amount: 60, date: Date.today, user: @user)
+    w2 = Withdrawal.create!(amount: 60, date: Date.today, user: @user)
+    op = Operation.new(amount: 100, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [w1.id, w2.id])
+    assert op.valid?
+  end
+
+  test "rejects when the selected withdrawals do not cover the amount" do
+    w = Withdrawal.create!(amount: 50, date: Date.today, user: @user)
+    op = Operation.new(amount: 100, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [w.id])
+    assert_not op.valid?
+    assert op.errors[:withdrawal_ids].any?
+  end
+
+  test "rejects a withdrawal of another user" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: users(:two))
+    op = Operation.new(amount: 50, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [w.id])
+    assert_not op.valid?
+    assert op.errors[:withdrawal_ids].any?
+  end
+
+  test "rejects a complete withdrawal" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, complete: true)
+    op = Operation.new(amount: 10, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [w.id])
+    assert_not op.valid?
+    assert op.errors[:withdrawal_ids].any?
+  end
+
+  test "updating a linked operation does not count its own amount twice" do
+    w = Withdrawal.create!(amount: 30, date: Date.today, user: @user)
+    op = Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [w.id])
+    op.reload
+    assert op.update(note: 'updated')
+  end
+
+  test "destroying a linked operation removes the join rows" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = Operation.create!(amount: 50, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [w.id])
+    assert_difference('OperationWithdrawal.count', -1) do
+      op.destroy
+    end
+    assert_equal 100, w.reload.remaining_amount
+  end
+
+  test "rejects withdrawal links on an income operation" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = Operation.new(amount: 10, date: Date.today, sign: '+', user: @user, type: @type, withdrawal_ids: [w.id])
+    assert_not op.valid?
+    assert op.errors[:withdrawal_ids].any?
+  end
+
+  test "assigning a nonexistent withdrawal id raises RecordNotFound" do
+    assert_raises(ActiveRecord::RecordNotFound) do
+      Operation.new(amount: 10, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [0])
+    end
+  end
+
   test "scope by_month" do
     Operation.create!(amount: 10, date: Date.new(2023, 1, 1), sign: '+', user: @user, type: @type)
     Operation.create!(amount: 20, date: Date.new(2023, 1, 15), sign: '+', user: @user, type: @type)

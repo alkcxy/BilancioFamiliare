@@ -20,7 +20,27 @@ async function request<T>(method: HttpMethod, url: string, body?: unknown): Prom
     throw new Error('Not authorized')
   }
 
-  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  if (!response.ok) {
+    // Read the body once and turn known error shapes into a readable message
+    let message = `HTTP ${response.status}`
+    try {
+      const body: unknown = await response.json()
+      if (body && typeof body === 'object') {
+        const record = body as Record<string, unknown>
+        if (Array.isArray(record.errors)) {
+          message = record.errors.join(', ')
+        } else if (typeof record.error === 'string') {
+          message = record.error
+        } else {
+          const flat = Object.values(record).flat().filter((v): v is string => typeof v === 'string')
+          if (flat.length) message = flat.join(', ')
+        }
+      }
+    } catch {
+      // body was not JSON: keep the HTTP status fallback
+    }
+    throw new Error(message)
+  }
 
   if (response.status === 204 || response.headers.get('content-length') === '0') {
     return undefined as T

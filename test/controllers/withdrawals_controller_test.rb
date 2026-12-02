@@ -30,6 +30,23 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "show includes the linked operations" do
+    get withdrawal_url(@withdrawal), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    ids = json['operations'].map { |o| o['id'] }
+    assert_includes ids, operations(:one).id
+  end
+
+  test "show exposes the remaining amount" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    Operation.create!(amount: 30, date: Date.today, sign: '-', type: types(:one), user: @user, withdrawal_ids: [w.id])
+    get withdrawal_url(w), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal 70.0, json['remaining']
+  end
+
   test "should get edit" do
     get edit_withdrawal_url(@withdrawal), headers: @headers, as: :json
     assert_response :success
@@ -51,6 +68,30 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
   test "should get all withdrawals" do
     get all_withdrawals_path, headers: @headers, as: :json
     assert_response :success
+  end
+
+  test "index with user_id returns only that user's open withdrawals" do
+    get withdrawals_url(user_id: @user.id), headers: @headers, as: :json
+    assert_response :success
+    ids = JSON.parse(response.body).map { |w| w['id'] }
+    assert_includes ids, withdrawals(:one).id
+    assert_not_includes ids, withdrawals(:two).id
+  end
+
+  test "index with user_id excludes complete withdrawals" do
+    w = Withdrawal.create!(amount: 50, date: Date.today, user: @user, complete: true)
+    get withdrawals_url(user_id: @user.id), headers: @headers, as: :json
+    assert_response :success
+    ids = JSON.parse(response.body).map { |w| w['id'] }
+    assert_not_includes ids, w.id
+  end
+
+  test "index without user_id returns all open withdrawals" do
+    get withdrawals_url, headers: @headers, as: :json
+    assert_response :success
+    ids = JSON.parse(response.body).map { |w| w['id'] }
+    assert_includes ids, withdrawals(:one).id
+    assert_includes ids, withdrawals(:two).id
   end
 
   test "should get archive withdrawals" do

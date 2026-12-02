@@ -11,7 +11,8 @@ interface WithdrawalPayload {
 }
 
 export const withdrawalService = {
-  getList: () => api.get<Withdrawal[]>('/withdrawals.json'),
+  getList: (userId?: number) =>
+    api.get<Withdrawal[]>(userId != null ? `/withdrawals.json?user_id=${userId}` : '/withdrawals.json'),
   getAll: () => api.get<Withdrawal[]>('/withdrawals/all.json'),
   getArchive: () => api.get<Withdrawal[]>('/withdrawals/archive.json'),
   get: (id: number | string) => api.get<Withdrawal>(`/withdrawals/${id}.json`),

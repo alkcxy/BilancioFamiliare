@@ -4,7 +4,7 @@ class OperationsController < ApplicationController
 
   # GET /operations.json
   def index
-    @operations = Operation.joins(:type, :user).order('date DESC')
+    @operations = Operation.joins(:type, :user).includes(withdrawals: :operations).order('date DESC')
     if params[:year]
       @operations.where!(year: params[:year])
     end
@@ -35,7 +35,7 @@ class OperationsController < ApplicationController
   def calendar_month
     respond_to do |format|
       format.json do
-        @operations = Operation.by_month(params[:year], params[:month]).includes(:type, :user).order(:day)
+        @operations = Operation.by_month(params[:year], params[:month]).includes(:type, :user, withdrawals: :operations).order(:day)
         render :index
       end
     end
@@ -44,7 +44,7 @@ class OperationsController < ApplicationController
   def calendar_year
     respond_to do |format|
       format.json do
-        @operations = Operation.where(year: params[:year]).includes(:type, :user).order(:month)
+        @operations = Operation.where(year: params[:year]).includes(:type, :user, withdrawals: :operations).order(:month)
         render :index
       end
     end
@@ -206,6 +206,9 @@ class OperationsController < ApplicationController
         format.json { render json: @operation.errors, status: :unprocessable_content }
       end
     end
+  rescue ActiveRecord::RecordNotFound
+    # has_many :through ids writer raises when a withdrawal id does not exist
+    render json: { withdrawal_ids: ['prelievo non trovato'] }, status: :unprocessable_content
   end
 
   # PATCH/PUT /operations/1.json
@@ -219,6 +222,8 @@ class OperationsController < ApplicationController
         format.json { render json: @operation.errors, status: :unprocessable_content }
       end
     end
+  rescue ActiveRecord::RecordNotFound
+    render json: { withdrawal_ids: ['prelievo non trovato'] }, status: :unprocessable_content
   end
 
   # DELETE /operations/1.json
@@ -236,7 +241,7 @@ class OperationsController < ApplicationController
   private
     # Use callbacks to share common setup or constraints between actions.
     def set_operation
-      @operation = Operation.find(params[:id])
+      @operation = Operation.includes(withdrawals: :operations).find(params[:id])
     end
 
     def extract_prompt(type_names, history = {}, patterns = {})
@@ -302,6 +307,6 @@ class OperationsController < ApplicationController
 
     # Never trust parameters from the scary internet, only allow the white list through.
     def operation_params
-      params.require(:operation).permit(:note, :raw_note, :date, :sign, :amount, :type_id, :user_id, :repeat, :interval_repeat, :type_repeat, :week_repeat, :wday_repeat, :last_date_repeat, :day_of_month_repeat)
+      params.require(:operation).permit(:note, :raw_note, :date, :sign, :amount, :type_id, :user_id, :repeat, :interval_repeat, :type_repeat, :week_repeat, :wday_repeat, :last_date_repeat, :day_of_month_repeat, withdrawal_ids: [])
     end
 end

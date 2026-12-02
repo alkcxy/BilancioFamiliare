@@ -4,11 +4,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { operationService } from '../../services/operationService'
 import { userService } from '../../services/userService'
 import { typeService } from '../../services/typeService'
+import { withdrawalService } from '../../services/withdrawalService'
 import { api } from '../../lib/api'
 import { currency } from '../../utils/format'
 import FormRepeater from './FormRepeater.vue'
 import { useAuthStore } from '../../stores/auth'
-import type { Type, User } from '../../types'
+import type { Type, User, Withdrawal } from '../../types'
 
 type DuplicateMatch = {
   id: number; amount: number; date: string; note: string
@@ -29,6 +30,8 @@ const userId = ref<number | null>(null)
 const sign = ref<'+' | '-' | ''>('')
 const amount = ref<number | null>(null)
 const note = ref('')
+const useCash = ref(false)
+const existingWithdrawalIds = ref<number[]>([])
 
 // repeater fields (only on create)
 const repeat = ref(0)
@@ -42,6 +45,7 @@ const dayOfMonthRepeat = ref('1')
 // support data
 const types = ref<Type[]>([])
 const users = ref<User[]>([])
+const withdrawals = ref<Withdrawal[]>([])
 const submitted = ref(false)
 const errors = ref<string[]>([])
 
@@ -73,6 +77,47 @@ const filteredTypes = computed(() => {
   const q = typeQuery.value.trim().toLowerCase()
   if (!q) return selectableTypes.value
   return selectableTypes.value.filter((t) => typeOptionLabel(t).toLowerCase().includes(q))
+})
+
+// With the cash flag on, auto-select open withdrawals FIFO (oldest first)
+// until their remaining amounts cover the expense; existing links are kept
+const withdrawalIds = computed<number[]>(() => {
+  if (sign.value !== '-' || !useCash.value) return []
+  const selected = new Set(existingWithdrawalIds.value)
+  if (amount.value == null) return [...selected]
+  const byDate = [...withdrawals.value]
+    .filter((w) => (w.remaining ?? 0) > 0)
+    .sort((a, b) => a.date.localeCompare(b.date))
+  let covered = withdrawals.value
+    .filter((w) => selected.has(w.id))
+    .reduce((acc, w) => acc + (w.remaining ?? 0), 0)
+  for (const w of byDate) {
+    if (covered >= amount.value) break
+    if (!selected.has(w.id)) {
+      selected.add(w.id)
+      covered += w.remaining ?? 0
+    }
+  }
+  return byDate.filter((w) => selected.has(w.id)).map((w) => w.id)
+})
+
+const selectedWithdrawals = computed(() =>
+  withdrawalIds.value
+    .map((id) => withdrawals.value.find((w) => w.id === id))
+    .filter((w): w is Withdrawal => !!w),
+)
+
+// sum of the remaining amounts of the selected withdrawals
+const selectedRemaining = computed(() =>
+  selectedWithdrawals.value.reduce((acc, w) => acc + (w.remaining ?? 0), 0),
+)
+
+const coverageHint = computed(() => {
+  if (sign.value !== '-' || !useCash.value || withdrawalIds.value.length === 0 || amount.value == null) return null
+  const missing = amount.value - selectedRemaining.value
+  return missing <= 0
+    ? { ok: true, text: `I prelievi selezionati coprono l'importo (rimanenti ${currency(selectedRemaining.value)}).` }
+    : { ok: false, text: `I prelievi selezionati non coprono l'importo: mancano ${currency(missing)}.` }
 })
 
 function selectType(t: Type) {
@@ -190,6 +235,10 @@ async function checkDuplicates() {
   }
 }
 
+async function loadWithdrawals(userId: number | null) {
+  withdrawals.value = await withdrawalService.getList(userId ?? undefined)
+}
+
 onMounted(async () => {
   const [ts, us] = await Promise.all([typeService.getList(), userService.getList()])
   types.value = ts
@@ -203,6 +252,8 @@ onMounted(async () => {
     sign.value = op.sign
     amount.value = op.amount
     note.value = op.note
+    existingWithdrawalIds.value = op.withdrawal_ids ?? []
+    useCash.value = existingWithdrawalIds.value.length > 0
   } else {
     const q = route.query
     if (q.type_id) {
@@ -220,6 +271,16 @@ onMounted(async () => {
     if (Number.isFinite(qAmount) && qAmount > 0) amount.value = qAmount
     if (q.note) note.value = String(q.note)
   }
+
+  await loadWithdrawals(userId.value)
+
+  // Reload the picker when the selected user changes and drop linked
+  // withdrawals that do not belong to the new user (the API would reject them)
+  watch(userId, async (uid) => {
+    await loadWithdrawals(uid)
+    const ids = new Set(withdrawals.value.map((w) => w.id))
+    existingWithdrawalIds.value = existingWithdrawalIds.value.filter((id) => ids.has(id))
+  })
 })
 
 async function submit() {
@@ -230,6 +291,17 @@ async function submit() {
   if (!userId.value) errors.value.push('L\'utente è obbligatorio.')
   if (!sign.value) errors.value.push('Il segno è obbligatorio.')
   if (amount.value == null) errors.value.push('L\'importo è obbligatorio.')
+  if (
+    sign.value === '-' &&
+    useCash.value &&
+    withdrawalIds.value.length > 0 &&
+    amount.value != null &&
+    selectedRemaining.value < amount.value
+  ) {
+    errors.value.push(
+      `I prelievi selezionati non coprono l'importo: mancano ${currency(amount.value - selectedRemaining.value)}.`,
+    )
+  }
   if (errors.value.length) return
 
   const payload: Parameters<typeof operationService.post>[0] = {
@@ -239,6 +311,7 @@ async function submit() {
     sign: sign.value as '+' | '-',
     amount: amount.value!,
     note: note.value,
+    withdrawal_ids: sign.value === '-' ? withdrawalIds.value : [],
   }
 
   if (!isEdit.value && repeat.value === 1) {
@@ -367,6 +440,32 @@ async function submit() {
               <br />Media mensile: {{ currency(avgAmount) }}
             </div>
           </template>
+        </div>
+      </div>
+
+      <div v-if="sign === '-'" class="row mb-3">
+        <div class="col-sm-10 offset-sm-2">
+          <div class="form-check">
+            <input id="op-use-cash" v-model="useCash" type="checkbox" class="form-check-input" />
+            <label for="op-use-cash" class="form-check-label">Usa contanti (prelievi)</label>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="sign === '-' && useCash" id="op-withdrawals" class="row mb-3">
+        <label class="col-sm-2 col-form-label">Prelievi</label>
+        <div class="col-sm-10">
+          <div v-if="coverageHint" id="coverage-hint" class="alert mb-2 py-2"
+               :class="coverageHint.ok ? 'alert-success' : 'alert-warning'">
+            {{ coverageHint.text }}
+          </div>
+          <ul v-if="selectedWithdrawals.length" id="op-withdrawals-list" class="list-group">
+            <li v-for="w in selectedWithdrawals" :key="w.id" class="list-group-item py-1 small"
+                :data-withdrawal-id="w.id">
+              {{ w.date }} — {{ currency(w.amount) }}<template v-if="w.remaining != null"> (rimanenti {{ currency(w.remaining) }})</template><template v-if="w.note"> ({{ w.note }})</template>
+            </li>
+          </ul>
+          <p v-else class="text-muted small mb-0">Nessun prelievo selezionato.</p>
         </div>
       </div>
 

@@ -16,11 +16,22 @@
 
 class Withdrawal < ApplicationRecord
   belongs_to :user, touch: true
+  has_many :operation_withdrawals, dependent: :destroy
+  has_many :operations, through: :operation_withdrawals
 
   validates :note, length: { maximum: 4000 }, presence: false
   validates :amount, presence: true
   validates :user_id, presence: true
   validates :date, presence: true
+
+  # Amount still spendable: withdrawal amount minus linked expenses.
+  # Pass except: to skip an already-linked operation (e.g. on update).
+  # Uses the loaded association when available to avoid N+1 queries.
+  def remaining_amount(except: nil)
+    ops = operations.to_a.select { |o| o.sign == '-' }
+    ops = ops.reject { |o| o.id == except.id } if except&.persisted?
+    amount - ops.sum(&:amount)
+  end
 
   before_save do
      self.year = date.year

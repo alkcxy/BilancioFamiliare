@@ -46,4 +46,39 @@ class WithdrawalTest < ActiveSupport::TestCase
     w = withdrawals(:one)
     assert_kind_of User, w.user
   end
+
+  test "has many operations" do
+    w = withdrawals(:one)
+    assert_includes w.operations, operations(:one)
+  end
+
+  test "destroying a withdrawal unlinks its operations and removes the join rows" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = Operation.create!(amount: 50, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal_ids: [w.id])
+    assert_difference('OperationWithdrawal.count', -1) do
+      w.destroy
+    end
+    assert_empty op.reload.withdrawal_ids
+  end
+
+  test "remaining_amount subtracts linked operations" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal_ids: [w.id])
+    assert_equal 70, w.remaining_amount
+  end
+
+  test "remaining_amount can exclude an already-linked operation" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal_ids: [w.id])
+    assert_equal 70, w.remaining_amount
+    assert_equal 100, w.remaining_amount(except: op)
+  end
+
+  test "remaining_amount ignores linked income operations" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal_ids: [w.id])
+    income = Operation.create!(amount: 20, date: Date.today, sign: '+', user: @user, type: types(:one))
+    OperationWithdrawal.create!(operation: income, withdrawal: w)
+    assert_equal 70, w.remaining_amount
+  end
 end

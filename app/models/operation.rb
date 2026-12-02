@@ -14,6 +14,7 @@
 #  day        :integer          not null
 #  created_at :datetime         not null
 #  updated_at :datetime         not null
+#  raw_note   :text
 #
 
 class Operation < ApplicationRecord
@@ -21,6 +22,23 @@ class Operation < ApplicationRecord
   set_start_date :date
   belongs_to :type, touch: true
   belongs_to :user, touch: true
+  has_many :operation_withdrawals, dependent: :destroy
+  has_many :withdrawals, through: :operation_withdrawals
+
+  # Keep the jbuilder caches fresh when the operation itself changes: the
+  # linked withdrawals (their JSON embeds remaining) and the other operations
+  # linked to the same withdrawals (their JSON embeds the withdrawals' remaining)
+  after_save :touch_withdrawals_and_siblings
+
+  def touch_withdrawals_and_siblings
+    ids = withdrawal_ids
+    return if ids.empty?
+    Withdrawal.where(id: ids).update_all(updated_at: Time.current)
+    Operation.joins(:operation_withdrawals)
+      .where(operation_withdrawals: { withdrawal_id: ids })
+      .where.not(id: id)
+      .update_all(updated_at: Time.current)
+  end
 
   validates :note, length: { maximum: 4000 }, presence: false
   validates :sign, presence: true
@@ -30,10 +48,43 @@ class Operation < ApplicationRecord
   validates :date, presence: true
 
   validate :type_must_be_enabled
+  validate :withdrawals_must_be_spendable
 
   def type_must_be_enabled
     if will_save_change_to_type_id? && type && type.disabled == true
       errors.add(:type_id, "categoria disattivata")
+    end
+  end
+
+  # Only expenses can draw from a withdrawal. Each selected withdrawal must
+  # exist, belong to the same user and not be complete, and the sum of their
+  # remaining amounts must cover the operation amount. The rows are locked
+  # (ordered by id to avoid deadlocks) for the whole save transaction, so two
+  # concurrent operations cannot both spend the same remaining amount.
+  # except: self on update avoids counting the existing links twice.
+  def withdrawals_must_be_spendable
+    if withdrawal_ids.present? && sign != '-'
+      errors.add(:withdrawal_ids, 'collegabili solo a operazioni di spesa')
+      return
+    end
+    return if withdrawal_ids.blank?
+    ids = withdrawal_ids.uniq
+    selected = Withdrawal.where(id: ids).lock.order(:id).to_a
+    if selected.size != ids.size
+      errors.add(:withdrawal_ids, 'prelievo non trovato')
+      return
+    end
+    selected.each do |w|
+      if w.user_id != user_id
+        errors.add(:withdrawal_ids, "prelievo di un altro utente")
+      elsif w.complete?
+        errors.add(:withdrawal_ids, "prelievo completo")
+      end
+    end
+    return if errors[:withdrawal_ids].any?
+    remaining = selected.sum { |w| w.remaining_amount(except: self).to_f }
+    if remaining < amount.to_f
+      errors.add(:withdrawal_ids, "i prelievi selezionati non coprono l'importo")
     end
   end
 
