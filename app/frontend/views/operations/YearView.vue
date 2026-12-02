@@ -4,7 +4,12 @@ import { useRoute } from 'vue-router'
 import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
 import { filterByOr } from '../../utils/operationsGrouping'
+import { buildChartData } from '../../utils/chartData'
+import { yearVsIncome, limitsVsIncome } from '../../utils/periodSummary'
+import { currency } from '../../utils/format'
 import FilterTypes from '../FilterTypes.vue'
+import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
+import LineChart from '../../components/charts/LineChart.vue'
 import NavigationYear from './NavigationYear.vue'
 import TitleYear from './TitleYear.vue'
 import TableYear from './TableYear.vue'
@@ -29,6 +34,13 @@ const filteredOpsPrev = computed(() =>
   selectedTypes.value.length ? filterByOr(allOpsPrev.value, 'type.id', selectedTypes.value) : allOpsPrev.value,
 )
 
+const yearBar = computed(() => yearVsIncome(allOps.value))
+const limitsBar = computed(() => limitsVsIncome(allOps.value, year.value))
+const chartData = computed(() => buildChartData(filteredOps.value))
+const saldoAnno = computed(() =>
+  filteredOps.value.reduce((acc, o) => acc + (o.sign === '+' ? o.amount : -o.amount), 0),
+)
+
 watch(
   year,
   () => {
@@ -48,6 +60,34 @@ watch(
   <div>
     <TitleYear :year="year" />
     <NavigationYear :year="year" />
+    <SpendingVsIncomeBar
+      :title="`Anno ${year} vs entrate ${year}`"
+      :income-ref="yearBar.incomeRef"
+      :total-spending="yearBar.totalSpending"
+      :by-type="yearBar.byType"
+      :over="yearBar.over"
+    />
+    <SpendingVsIncomeBar
+      :title="`Limiti di spesa ${year} vs stipendio medio ${year}`"
+      :income-ref="limitsBar.incomeRef"
+      :total-spending="limitsBar.totalLimit"
+      :by-type="limitsBar.byType"
+      :over="limitsBar.over"
+    />
+    <div v-if="allOps.length" class="card mb-3">
+      <div class="card-header">
+        <h3 class="card-title mb-0 fs-6">Entrate/Uscite per Mese — Anno {{ year }}</h3>
+      </div>
+      <div class="card-body">
+        <template v-for="(item, i) in chartData.perMonthBySign" :key="i">
+          <h4>{{ item.cat }}</h4>
+          <div v-for="yd in item.byYear" :key="yd.year">
+            <LineChart :data="yd.data" />
+          </div>
+        </template>
+        <strong class="mt-2 d-block">Saldo totale anno {{ year }}: {{ currency(saldoAnno) }}</strong>
+      </div>
+    </div>
     <FilterTypes @changed="selectedTypes = $event" />
     <div v-if="failed" class="alert alert-danger">
       Impossibile caricare le operazioni. Ricarica la pagina.

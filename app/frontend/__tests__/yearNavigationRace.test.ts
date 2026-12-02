@@ -31,6 +31,7 @@ const GLOBAL_STUBS = {
   stubs: {
     RouterLink: { template: '<a><slot /></a>' },
     PieChartPerUser: true,
+    LineChart: true,
   },
 }
 
