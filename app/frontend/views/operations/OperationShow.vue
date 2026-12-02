@@ -35,7 +35,7 @@ async function destroy() {
     <router-link :to="`/operations/${op.id}/edit`" class="btn btn-warning">✏</router-link>
     <button class="btn btn-danger ms-2" @click="destroy">🗑</button>
     <router-link
-      :to="`/operations/new?type_id=${op.type_id}&sign=${op.sign}&user_id=${op.user_id}`"
+      :to="{ path: '/operations/new', query: { type_id: op.type_id, sign: op.sign, user_id: op.user_id, amount: op.amount, note: op.note } }"
       class="btn btn-info ms-2"
       :title="`Aggiungi operazione di tipo ${op.type.name}`"
     >+</router-link>

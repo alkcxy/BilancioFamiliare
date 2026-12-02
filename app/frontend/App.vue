@@ -7,6 +7,7 @@ import { operationService } from './services/operationService'
 import { connectCable, disconnectCable } from './lib/cable'
 import { MONTHS } from './utils/months'
 import { navSelection } from './utils/navSelection'
+import FrequentOperationsFab from './components/FrequentOperationsFab.vue'
 
 const route = useRoute()
 const auth = useAuthStore()
@@ -149,13 +150,9 @@ watch(
   <div class="container" @click.self="close">
     <router-view :key="route.fullPath" @click="close" />
 
-    <router-link
+    <FrequentOperationsFab
       v-if="auth.isAuthenticated && route.name !== 'operations-new'"
-      to="/operations/new"
-      class="btn btn-primary rounded-circle shadow"
-      style="position:fixed; bottom:1.5rem; right:1.5rem; width:3.5rem; height:3.5rem; font-size:1.75rem; line-height:1; display:flex; align-items:center; justify-content:center; z-index:1040;"
-      title="Nuova operazione"
       @click="close"
-    >+</router-link>
+    />
   </div>
 </template>

@@ -6,11 +6,12 @@ import OperationForm from '../views/operations/OperationForm.vue'
 const mocks = vi.hoisted(() => ({
   opPost: vi.fn().mockResolvedValue({ id: 99 }),
   apiPost: vi.fn(),
+  route: { params: {} as Record<string, string>, query: {} as Record<string, string> },
 }))
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn() }),
-  useRoute: () => ({ params: {}, query: {} }),
+  useRoute: () => mocks.route,
 }))
 
 vi.mock('../stores/auth', () => ({
@@ -77,6 +78,8 @@ describe('OperationForm', () => {
     vi.clearAllMocks()
     mocks.opPost.mockResolvedValue({ id: 99 })
     mocks.apiPost.mockResolvedValue([])
+    mocks.route.params = {}
+    mocks.route.query = {}
   })
 
   describe('sign inference from negative amount', () => {
@@ -109,6 +112,57 @@ describe('OperationForm', () => {
       expect((wrapper.find('#op-user').element as HTMLSelectElement).value).toBe('1')
     })
   })
+
+  describe('shortcut query params (create mode)', () => {
+    it('pre-fills amount and note from query params', async () => {
+      mocks.route.query = { amount: '12.5', note: 'Spesa settimanale' }
+      const wrapper = await mountForm()
+
+      expect((wrapper.find('#op-amount').element as HTMLInputElement).value).toBe('12.5')
+      expect((wrapper.find('#op-note').element as HTMLTextAreaElement).value).toBe('Spesa settimanale')
+    })
+
+    it('ignores invalid or non-positive amount in query params', async () => {
+      mocks.route.query = { amount: '-5' }
+      const wrapper = await mountForm()
+      expect((wrapper.find('#op-amount').element as HTMLInputElement).value).toBe('')
+
+      mocks.route.query = { amount: 'abc' }
+      const wrapper2 = await mountForm()
+      expect((wrapper2.find('#op-amount').element as HTMLInputElement).value).toBe('')
+    })
+
+    it('pre-fills type, sign and user from query params', async () => {
+      mocks.route.query = { type_id: '1', sign: '-', user_id: '2' }
+      const wrapper = await mountForm()
+
+      expect((wrapper.find('#op-type').element as HTMLInputElement).value).toBe('Alimentari')
+      expect((wrapper.find('#op-sign').element as HTMLSelectElement).value).toBe('-')
+      expect((wrapper.find('#op-user').element as HTMLSelectElement).value).toBe('2')
+    })
+  })
+
+    it('ignores an invalid sign in query params', async () => {
+      mocks.route.query = { sign: 'foo' }
+      const wrapper = await mountForm()
+
+      expect((wrapper.vm.$.setupState as any).sign).toBe('')
+      expect((wrapper.find('#op-sign').element as HTMLSelectElement).value).toBe('')
+    })
+
+    it('ignores a user_id that is not a known user and falls back to the current user', async () => {
+      mocks.route.query = { user_id: '999' }
+      const wrapper = await mountForm()
+
+      expect((wrapper.find('#op-user').element as HTMLSelectElement).value).toBe('1')
+    })
+
+    it('applies a valid user_id from query params', async () => {
+      mocks.route.query = { user_id: '2' }
+      const wrapper = await mountForm()
+
+      expect((wrapper.find('#op-user').element as HTMLSelectElement).value).toBe('2')
+    })
 
   describe('searchable type field', () => {
     it('renders a text input for type search', async () => {
