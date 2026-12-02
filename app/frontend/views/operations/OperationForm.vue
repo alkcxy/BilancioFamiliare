@@ -30,7 +30,8 @@ const userId = ref<number | null>(null)
 const sign = ref<'+' | '-' | ''>('')
 const amount = ref<number | null>(null)
 const note = ref('')
-const existingWithdrawalIds = ref<number[]>([])
+const withdrawalIds = ref<number[]>([])
+const withdrawalToAdd = ref<number | null>(null)
 
 // repeater fields (only on create)
 const repeat = ref(0)
@@ -78,33 +79,29 @@ const filteredTypes = computed(() => {
   return selectableTypes.value.filter((t) => typeOptionLabel(t).toLowerCase().includes(q))
 })
 
-// Auto-select open withdrawals FIFO (oldest first) until their remaining
-// amounts cover the expense; existing links (edit mode) are kept and topped up
-const withdrawalIds = computed<number[]>(() => {
-  if (sign.value !== '-') return []
-  const selected = new Set(existingWithdrawalIds.value)
-  if (amount.value == null) return [...selected]
-  const byDate = [...withdrawals.value]
+// Open withdrawals still spendable, oldest first; already-selected ones are disabled
+const availableWithdrawals = computed(() =>
+  [...withdrawals.value]
     .filter((w) => (w.remaining ?? 0) > 0)
-    .sort((a, b) => a.date.localeCompare(b.date))
-  let covered = withdrawals.value
-    .filter((w) => selected.has(w.id))
-    .reduce((acc, w) => acc + (w.remaining ?? 0), 0)
-  for (const w of byDate) {
-    if (covered >= amount.value) break
-    if (!selected.has(w.id)) {
-      selected.add(w.id)
-      covered += w.remaining ?? 0
-    }
-  }
-  return byDate.filter((w) => selected.has(w.id)).map((w) => w.id)
-})
+    .sort((a, b) => a.date.localeCompare(b.date)),
+)
 
 const selectedWithdrawals = computed(() =>
   withdrawalIds.value
     .map((id) => withdrawals.value.find((w) => w.id === id))
     .filter((w): w is Withdrawal => !!w),
 )
+
+function addWithdrawal() {
+  if (withdrawalToAdd.value != null && !withdrawalIds.value.includes(withdrawalToAdd.value)) {
+    withdrawalIds.value.push(withdrawalToAdd.value)
+  }
+  withdrawalToAdd.value = null
+}
+
+function removeWithdrawal(id: number) {
+  withdrawalIds.value = withdrawalIds.value.filter((wid) => wid !== id)
+}
 
 // sum of the remaining amounts of the selected withdrawals
 const selectedRemaining = computed(() =>
@@ -248,7 +245,7 @@ onMounted(async () => {
     sign.value = op.sign
     amount.value = op.amount
     note.value = op.note
-    existingWithdrawalIds.value = op.withdrawal_ids ?? []
+    withdrawalIds.value = op.withdrawal_ids ?? []
   } else {
     const q = route.query
     if (q.type_id) {
@@ -434,13 +431,22 @@ async function submit() {
                :class="coverageHint.ok ? 'alert-success' : 'alert-warning'">
             {{ coverageHint.text }}
           </div>
-          <ul v-if="selectedWithdrawals.length" id="op-withdrawals-list" class="list-group">
-            <li v-for="w in selectedWithdrawals" :key="w.id" class="list-group-item py-1 small"
+          <ul v-if="selectedWithdrawals.length" id="op-withdrawals-list" class="list-group mb-2">
+            <li v-for="w in selectedWithdrawals" :key="w.id"
+                class="list-group-item py-1 small d-flex justify-content-between align-items-center"
                 :data-withdrawal-id="w.id">
-              {{ w.date }} — {{ currency(w.amount) }}<template v-if="w.remaining != null"> (rimanenti {{ currency(w.remaining) }})</template><template v-if="w.note"> ({{ w.note }})</template>
+              <span>{{ w.date }} — {{ currency(w.amount) }}<template v-if="w.remaining != null"> (rimanenti {{ currency(w.remaining) }})</template><template v-if="w.note"> ({{ w.note }})</template></span>
+              <button type="button" class="btn btn-sm btn-outline-danger py-0 ms-2"
+                      :data-remove-withdrawal="w.id" @click="removeWithdrawal(w.id)">✕</button>
             </li>
           </ul>
-          <p v-else class="text-muted small mb-0">Nessun prelievo selezionato.</p>
+          <select id="op-withdrawal-add" v-model.number="withdrawalToAdd" class="form-control" @change="addWithdrawal">
+            <option :value="null">Aggiungi prelievo…</option>
+            <option v-for="w in availableWithdrawals" :key="w.id" :value="w.id"
+                    :disabled="withdrawalIds.includes(w.id)">
+              {{ w.date }} — {{ currency(w.amount) }}<template v-if="w.remaining != null"> (rimanenti {{ currency(w.remaining) }})</template><template v-if="w.note"> ({{ w.note }})</template>
+            </option>
+          </select>
         </div>
       </div>
 
