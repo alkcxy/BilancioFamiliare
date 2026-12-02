@@ -38,6 +38,15 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
     assert_includes ids, operations(:one).id
   end
 
+  test "show exposes the remaining amount" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    Operation.create!(amount: 30, date: Date.today, sign: '-', type: types(:one), user: @user, withdrawal: w)
+    get withdrawal_url(w), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal 70.0, json['remaining']
+  end
+
   test "should get edit" do
     get edit_withdrawal_url(@withdrawal), headers: @headers, as: :json
     assert_response :success

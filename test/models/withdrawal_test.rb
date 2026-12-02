@@ -58,4 +58,17 @@ class WithdrawalTest < ActiveSupport::TestCase
     w.destroy
     assert_nil op.reload.withdrawal_id
   end
+
+  test "remaining_amount subtracts linked operations" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal: w)
+    assert_equal 70, w.remaining_amount
+  end
+
+  test "remaining_amount can exclude an already-linked operation" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal: w)
+    assert_equal 70, w.remaining_amount
+    assert_equal 100, w.remaining_amount(except: op)
+  end
 end

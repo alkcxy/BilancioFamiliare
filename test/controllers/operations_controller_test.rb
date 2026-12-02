@@ -51,7 +51,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should create operation linked to a withdrawal" do
-    w = withdrawals(:one)
+    w = Withdrawal.create!(amount: 500, date: Date.today, user: @user)
     assert_difference('Operation.count') do
       post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_id: w.id } }, headers: @headers, as: :json
     end
@@ -88,6 +88,25 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     json = JSON.parse(response.body)
     assert_equal withdrawals(:one).id, json['withdrawal_id']
     assert_equal withdrawals(:one).id, json['withdrawal']['id']
+  end
+
+  test "should reject operation linked to an exhausted withdrawal" do
+    w = Withdrawal.create!(amount: 50, date: Date.today, user: @user)
+    Operation.create!(amount: 50, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal: w)
+    assert_no_difference('Operation.count') do
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_id: w.id } }, headers: @headers, as: :json
+    end
+
+    assert_response :unprocessable_content
+  end
+
+  test "should reject operation linked to a complete withdrawal" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, complete: true)
+    assert_no_difference('Operation.count') do
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_id: w.id } }, headers: @headers, as: :json
+    end
+
+    assert_response :unprocessable_content
   end
 
   test "should get max" do

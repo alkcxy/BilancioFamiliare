@@ -55,6 +55,28 @@ class OperationTest < ActiveSupport::TestCase
     assert op.errors[:withdrawal_id].any?
   end
 
+  test "rejects a withdrawal with no remaining amount" do
+    w = Withdrawal.create!(amount: 50, date: Date.today, user: @user)
+    Operation.create!(amount: 50, date: Date.today, sign: '-', user: @user, type: @type, withdrawal: w)
+    op = Operation.new(amount: 10, date: Date.today, sign: '-', user: @user, type: @type, withdrawal: w)
+    assert_not op.valid?
+    assert op.errors[:withdrawal_id].any?
+  end
+
+  test "rejects a complete withdrawal" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, complete: true)
+    op = Operation.new(amount: 10, date: Date.today, sign: '-', user: @user, type: @type, withdrawal: w)
+    assert_not op.valid?
+    assert op.errors[:withdrawal_id].any?
+  end
+
+  test "updating a linked operation does not count its own amount twice" do
+    w = Withdrawal.create!(amount: 30, date: Date.today, user: @user)
+    op = Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, type: @type, withdrawal: w)
+    op.reload
+    assert op.update(note: 'updated')
+  end
+
   test "scope by_month" do
     Operation.create!(amount: 10, date: Date.new(2023, 1, 1), sign: '+', user: @user, type: @type)
     Operation.create!(amount: 20, date: Date.new(2023, 1, 15), sign: '+', user: @user, type: @type)
