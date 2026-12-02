@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { operationService } from '../services/operationService'
 import { frequentOperations, frequentOperationQuery, FREQUENT_LIMIT } from '../utils/frequentOperations'
 import type { FrequentOperation } from '../utils/frequentOperations'
@@ -48,6 +48,7 @@ async function loadOnce() {
     shortcuts.value = frequentOperations(ops, FREQUENT_LIMIT)
   } catch {
     failed.value = true
+    loaded.value = false // retry on the next hover
   } finally {
     loading.value = false
   }
@@ -79,7 +80,37 @@ function onLeave(e: MouseEvent | FocusEvent) {
   scheduleHide()
 }
 
+function closeMenu() {
+  if (hideTimer !== null) {
+    clearTimeout(hideTimer)
+    hideTimer = null
+  }
+  open.value = false
+}
+
+// touch: first tap on the FAB only opens the menu, second tap navigates
+function onFabClick(e: MouseEvent) {
+  if (!open.value) {
+    e.preventDefault()
+    show()
+  }
+}
+
+function onDocPointer(e: Event) {
+  if (!open.value) return
+  const t = e.target
+  if (t instanceof Node && root.value?.contains(t)) return
+  closeMenu()
+}
+
+onMounted(() => {
+  document.addEventListener('click', onDocPointer)
+  document.addEventListener('touchstart', onDocPointer)
+})
+
 onUnmounted(() => {
+  document.removeEventListener('click', onDocPointer)
+  document.removeEventListener('touchstart', onDocPointer)
   if (hideTimer !== null) clearTimeout(hideTimer)
 })
 </script>
@@ -91,12 +122,16 @@ onUnmounted(() => {
     style="position:fixed; bottom:0; right:0; width:20rem; height:22rem; z-index:1040; pointer-events:none;"
     @focusin="show"
     @focusout="onLeave"
+    @keydown.esc="closeMenu"
+    @click.capture="onFabClick"
   >
     <Transition name="fan">
       <div
         v-if="open"
         class="fan-layer"
-        style="pointer-events:auto;"
+        style="pointer-events:none;"
+        role="menu"
+        aria-label="Operazioni frequenti"
         @mouseenter="show"
         @mouseleave="onLeave"
       >
@@ -127,6 +162,7 @@ onUnmounted(() => {
       class="btn btn-primary rounded-circle shadow"
       style="position:absolute; bottom:1.5rem; right:1.5rem; width:3.5rem; height:3.5rem; font-size:1.75rem; line-height:1; display:flex; align-items:center; justify-content:center; pointer-events:auto;"
       title="Nuova operazione"
+      :aria-expanded="open"
       @mouseenter="show"
       @mouseleave="onLeave"
     >+</router-link>
@@ -148,6 +184,10 @@ onUnmounted(() => {
   font-size: 0.9rem;
   font-weight: 600;
   white-space: nowrap;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
   background: #fff;
   border: 1px solid rgba(0, 0, 0, 0.15);
   text-decoration: none;

@@ -8,11 +8,26 @@ import type { Operation } from '../types'
 
 const mocks = vi.hoisted(() => ({
   year: vi.fn(),
+  navigate: vi.fn(),
 }))
 
 vi.mock('../services/operationService', () => ({
   operationService: { year: mocks.year },
 }))
+
+// stub that "navigates" on click only when the click was not prevented (FAB case)
+const NavLinkStub = {
+  name: 'RouterLink',
+  props: ['to'],
+  template: '<a @click="onClick"><slot /></a>',
+  methods: {
+    onClick(e: Event) {
+      if (!(e as MouseEvent).defaultPrevented && typeof (this as any).to === 'string') {
+        mocks.navigate((this as any).to)
+      }
+    },
+  },
+}
 
 function opsFixture(): Operation[] {
   const lidl = { id: 1, name: 'Alimentari' }
@@ -27,27 +42,31 @@ function opsFixture(): Operation[] {
   ]
 }
 
-function mountFab() {
+function mountFab(stub: unknown = RouterLinkStub) {
   return mount(FrequentOperationsFab, {
-    global: { stubs: { RouterLink: RouterLinkStub } },
+    global: { stubs: { RouterLink: stub as any } },
   })
 }
 
+function routerLinks(wrapper: ReturnType<typeof mountFab>, stub: unknown = RouterLinkStub) {
+  return wrapper.findAllComponents(stub as any)
+}
+
 // satellites are the router-links with an object `to`; the FAB itself has a string `to`
-function satellites(wrapper: ReturnType<typeof mountFab>) {
-  return wrapper
-    .findAllComponents(RouterLinkStub)
-    .filter((l) => typeof l.props('to') === 'object' && l.props('to') !== null)
+function satellites(wrapper: ReturnType<typeof mountFab>, stub?: unknown) {
+  return routerLinks(wrapper, stub).filter((l) => typeof l.props('to') === 'object' && l.props('to') !== null)
 }
 
-function fabLink(wrapper: ReturnType<typeof mountFab>) {
-  return wrapper.findAllComponents(RouterLinkStub).find((l) => l.props('to') === '/operations/new')!
+function fabLink(wrapper: ReturnType<typeof mountFab>, stub?: unknown) {
+  return routerLinks(wrapper, stub).find((l) => l.props('to') === '/operations/new')!
 }
 
-async function openViaFab(wrapper: ReturnType<typeof mountFab>) {
-  await fabLink(wrapper).trigger('mouseenter')
+async function openViaFab(wrapper: ReturnType<typeof mountFab>, stub?: unknown) {
+  await fabLink(wrapper, stub).trigger('mouseenter')
   await flushPromises()
 }
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', () => {
   beforeEach(() => {
@@ -82,7 +101,6 @@ describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', (
 
     const links = satellites(wrapper)
     expect(links).toHaveLength(3)
-    // alimentary groups 3 occurrences (amounts 10/25/10) into one satellite: most recent wins
     expect(links[0].props('to')).toEqual({
       path: '/operations/new',
       query: { type_id: 1, sign: '-', user_id: 1, amount: 10, note: 'Lidl' },
@@ -96,7 +114,7 @@ describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', (
       query: { type_id: 3, sign: '-', user_id: 2, amount: 50, note: 'Extra' },
     })
 
-    // pills with the FULL type name + sign + formatted amount (no initials)
+    // pills with the FULL type name + sign + formatted amount (no initials, no count badge)
     expect(links[0].classes()).toContain('rounded-pill')
     expect(links[0].text()).toContain('Alimentari')
     expect(links[0].text()).toContain('−')
@@ -173,7 +191,7 @@ describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', (
     }
   })
 
-  it('(f) the big wrapper is pointer-events:none (page below stays interactive); FAB and fan layer are auto', async () => {
+  it('(f) wrapper is pointer-events:none, FAB is auto, fan layer is none and only the pills are auto', async () => {
     mocks.year.mockResolvedValue(opsFixture())
     const wrapper = mountFab()
 
@@ -181,7 +199,9 @@ describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', (
     expect(fabLink(wrapper).attributes('style')).toContain('pointer-events: auto')
 
     await openViaFab(wrapper)
-    expect(wrapper.find('.fan-layer').attributes('style')).toContain('pointer-events: auto')
+    expect(wrapper.find('.fan-layer').attributes('style')).toContain('pointer-events: none')
+    // pills themselves stay interactive (CSS class, checked on the source)
+    expect(fabSource).toMatch(/\.satellite[^{]*\{[^}]*pointer-events:\s*auto/)
   })
 
   it('(g) focusin opens the column for keyboard accessibility', async () => {
@@ -195,7 +215,7 @@ describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', (
     expect(satellites(wrapper).length).toBeGreaterThan(0)
   })
 
-  it('(h) caps the satellites at 5 in a vertical wavy column above the FAB', async () => {
+  it('(h) caps the satellites at 5 in a vertical wavy column above the FAB, no count badge', async () => {
     const many = Array.from({ length: 8 }, (_, i) =>
       op({ id: i + 1, sign: '-', type_id: i + 1, user_id: 1, amount: i + 1, note: `t${i + 1}`, type: { id: i + 1, name: `T${i + 1}` }, date: '2026-01-01' }),
     )
@@ -289,5 +309,80 @@ describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', (
     await openViaFab(wrapper)
 
     expect(wrapper.text()).toContain('Impossibile caricare')
+  })
+
+  it('(l) retries loading on the next hover after a failure', async () => {
+    mocks.year.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(opsFixture())
+    const wrapper = mountFab()
+
+    await openViaFab(wrapper)
+    expect(wrapper.text()).toContain('Impossibile caricare')
+    expect(mocks.year).toHaveBeenCalledTimes(1)
+
+    await fabLink(wrapper).trigger('mouseenter') // hover again -> retry
+    await flushPromises()
+
+    expect(mocks.year).toHaveBeenCalledTimes(2)
+    expect(satellites(wrapper)).toHaveLength(3)
+  })
+
+  it('(m) a11y: Escape closes the menu, FAB exposes aria-expanded, fan layer is role=menu, pills have max-width/ellipsis', async () => {
+    mocks.year.mockResolvedValue(opsFixture())
+    const wrapper = mountFab()
+    const fab = fabLink(wrapper)
+    expect(fab.attributes('aria-expanded')).toBe('false')
+
+    await openViaFab(wrapper)
+    expect(fab.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.find('.fan-layer').attributes('role')).toBe('menu')
+    expect(wrapper.find('.fan-layer').attributes('aria-label')).toBeTruthy()
+    expect(fabSource).toMatch(/\.satellite[^{]*\{[^}]*max-width/)
+    expect(fabSource).toMatch(/\.satellite[^{]*\{[^}]*text-overflow:\s*ellipsis/)
+
+    await wrapper.trigger('keydown', { key: 'Escape' })
+    await nextTick()
+    await sleep(30)
+    await nextTick()
+    expect(wrapper.find('.fan-layer').exists()).toBe(false)
+  })
+
+  it('(n) tap on the FAB with the menu closed prevents navigation and opens the menu', async () => {
+    mocks.year.mockResolvedValue(opsFixture())
+    const wrapper = mountFab(NavLinkStub)
+
+    const evt = new MouseEvent('click', { bubbles: true, cancelable: true })
+    fabLink(wrapper, NavLinkStub).element.dispatchEvent(evt)
+    await flushPromises()
+
+    expect(evt.defaultPrevented).toBe(true)
+    expect(mocks.navigate).not.toHaveBeenCalled()
+    expect(wrapper.find('.fan-layer').exists()).toBe(true)
+  })
+
+  it('(o) tap on the FAB with the menu open lets the router-link navigate', async () => {
+    mocks.year.mockResolvedValue(opsFixture())
+    const wrapper = mountFab(NavLinkStub)
+    await openViaFab(wrapper, NavLinkStub)
+
+    const evt = new MouseEvent('click', { bubbles: true, cancelable: true })
+    fabLink(wrapper, NavLinkStub).element.dispatchEvent(evt)
+    await flushPromises()
+
+    expect(evt.defaultPrevented).toBe(false)
+    expect(mocks.navigate).toHaveBeenCalledWith('/operations/new')
+  })
+
+  it('(p) a click outside the component closes an open menu', async () => {
+    mocks.year.mockResolvedValue(opsFixture())
+    const wrapper = mountFab()
+    await openViaFab(wrapper)
+    expect(wrapper.find('.fan-layer').exists()).toBe(true)
+
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    await nextTick()
+    await sleep(30)
+    await nextTick()
+
+    expect(wrapper.find('.fan-layer').exists()).toBe(false)
   })
 })
