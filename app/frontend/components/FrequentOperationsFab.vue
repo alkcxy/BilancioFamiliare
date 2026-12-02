@@ -12,17 +12,15 @@ const loading = ref(false)
 const failed = ref(false)
 const shortcuts = ref<FrequentOperation[]>([])
 
-// two-row layout (rem): wrapper anchored bottom-right, FAB in its corner,
-// satellites split ceil(n/2) on the upper row and the rest on the lower row
-const WRAPPER_W = 16
-const WRAPPER_H = 18
+// concentric arcs (rem) centered on the FAB center, upper-left quadrant
+const WRAPPER_W = 20
+const WRAPPER_H = 16
 const FAB_OFFSET = 1.5
 const FAB_SIZE = 3.5
-const SAT_SIZE = 3.75
-const ROW_X = 9 // row center, from wrapper left
-const ROW_STEP_X = 4.75 // center distance within a row (~1rem edge gap)
-const ROW_STEP_Y = 4.75 // vertical distance between the two row centers
-const LOWER_ROW_DY = 4.25 // lower row center above the FAB center
+const INNER_R = 4.5
+const OUTER_R = 7.5
+const ARC_START = 180 // deg, screen coords (y down): 180 = left
+const ARC_END = 270 // 270 = straight up
 
 const items = computed(() =>
   shortcuts.value.map((s) => ({ ...s, to: frequentOperationQuery(s) })),
@@ -30,35 +28,28 @@ const items = computed(() =>
 
 const positions = computed(() => {
   const n = items.value.length
+  const cx = WRAPPER_W - FAB_OFFSET - FAB_SIZE / 2
   const cy = WRAPPER_H - FAB_OFFSET - FAB_SIZE / 2
-  const topCount = Math.ceil(n / 2)
-  const lowerY = cy - LOWER_ROW_DY
-  const upperY = lowerY - ROW_STEP_Y
+  const innerCount = Math.ceil(n / 2)
   return items.value.map((item, i) => {
-    const upper = i < topCount
-    const count = upper ? topCount : n - topCount
-    const idxInRow = upper ? i : i - topCount
-    const x = ROW_X + (idxInRow - (count - 1) / 2) * ROW_STEP_X
-    const y = upper ? upperY : lowerY
+    const inner = i < innerCount
+    const count = inner ? innerCount : n - innerCount
+    const idx = inner ? i : i - innerCount
+    const radius = inner ? INNER_R : OUTER_R
+    const angle = count === 1 ? (ARC_START + ARC_END) / 2 : ARC_START + ((ARC_END - ARC_START) * idx) / (count - 1)
+    const rad = (angle * Math.PI) / 180
+    // pills on the upper part of the arc grow left/up so they stay inside the wrapper
+    const transform = angle > 225 ? 'translate(-100%, -100%)' : 'translate(-50%, -50%)'
     return {
       ...item,
       style: {
-        left: `${x}rem`,
-        top: `${y}rem`,
-        width: `${SAT_SIZE}rem`,
-        height: `${SAT_SIZE}rem`,
-        fontSize: '1.15rem',
+        left: `${cx + radius * Math.cos(rad)}rem`,
+        top: `${cy + radius * Math.sin(rad)}rem`,
+        transform,
       },
     }
   })
 })
-
-function initials(name: string): string {
-  const words = name.split(/\s+/).filter(Boolean)
-  if (!words.length) return ''
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase()
-  return words.map((w) => w[0]).join('').slice(0, 2).toUpperCase()
-}
 
 async function loadOnce() {
   if (loaded.value) return
@@ -101,7 +92,7 @@ onUnmounted(() => {
 <template>
   <div
     class="frequent-fab"
-    style="position:fixed; bottom:0; right:0; width:16rem; height:18rem; z-index:1040;"
+    style="position:fixed; bottom:0; right:0; width:20rem; height:16rem; z-index:1040;"
     @mouseenter="show"
     @mouseleave="scheduleHide"
     @focusin="show"
@@ -112,12 +103,12 @@ onUnmounted(() => {
         v-for="p in positions"
         :key="p.key"
         :to="p.to"
-        class="satellite rounded-circle shadow"
+        class="satellite rounded-pill shadow"
         :class="p.sign === '-' ? 'satellite-out' : 'satellite-in'"
         :style="p.style"
         :title="`${p.typeName} ${p.sign === '-' ? '−' : '+'}${currency(p.amount)}${p.note ? ` — ${p.note}` : ''} (${p.count}×)`"
       >
-        {{ initials(p.typeName) }}
+        {{ p.typeName }} {{ p.sign === '-' ? '−' : '+' }}{{ currency(p.amount) }}
         <span class="satellite-count badge rounded-pill" style="top:-0.45rem; right:-0.45rem;">{{ p.count }}</span>
       </router-link>
     </div>
@@ -147,11 +138,13 @@ onUnmounted(() => {
 
 .satellite {
   position: absolute;
-  transform: translate(-50%, -50%);
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  font-weight: 700;
+  gap: 0.3rem;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
   background: #fff;
   border: 1px solid rgba(0, 0, 0, 0.15);
   text-decoration: none;

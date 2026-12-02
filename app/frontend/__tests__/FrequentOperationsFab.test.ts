@@ -45,7 +45,7 @@ function fabLink(wrapper: ReturnType<typeof mountFab>) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-describe('FrequentOperationsFab (fan of satellites)', () => {
+describe('FrequentOperationsFab (concentric pill arcs)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -61,7 +61,7 @@ describe('FrequentOperationsFab (fan of satellites)', () => {
     expect(fab.text()).toBe('+')
   })
 
-  it('(b) mouseenter on the wrapper opens the fan with satellite chips carrying the pre-filled query', async () => {
+  it('(b) mouseenter on the wrapper opens the fan with pill satellites carrying the full name, sign, amount and the pre-filled query', async () => {
     mocks.year.mockResolvedValue(opsFixture())
     const wrapper = mountFab()
 
@@ -87,15 +87,16 @@ describe('FrequentOperationsFab (fan of satellites)', () => {
       path: '/operations/new',
       query: { type_id: 3, sign: '-', user_id: 2, amount: 50, note: 'Extra' },
     })
-    // bigger circles with readable initials (still circles, not pills)
-    expect(links[0].classes()).toContain('rounded-circle')
-    expect(links[0].attributes('style')).toContain('3.75rem')
-    expect(links[0].attributes('style')).toContain('1.15rem')
-    expect(links[0].text()).toContain('AL') // initials of Alimentari
+
+    // pills with the FULL type name + sign + formatted amount (no initials)
+    expect(links[0].classes()).toContain('rounded-pill')
+    expect(links[0].text()).toContain('Alimentari')
+    expect(links[0].text()).toContain('−')
+    expect(links[0].text()).toContain('10,00')
     expect(links[0].text()).toContain('3') // count badge
-    expect(links[1].text()).toContain('ST') // initials of Stipendio
+    expect(links[1].text()).toContain('Stipendio')
+    expect(links[1].text()).toContain('+1000,00')
     expect(links[0].attributes('title')).toContain('Lidl')
-    expect(links[0].attributes('title')).toContain('10,00')
   })
 
   it('(c) mouseleave on the FAB button (inside the wrapper) keeps the fan open', async () => {
@@ -141,7 +142,7 @@ describe('FrequentOperationsFab (fan of satellites)', () => {
     expect(satellites(wrapper).length).toBeGreaterThan(0)
   })
 
-  it('(f) caps the satellites at 5 even when there are more templates', async () => {
+  it('(f) caps the satellites at 5 and lays them out on two concentric arcs around the FAB, badge outside', async () => {
     const many = Array.from({ length: 8 }, (_, i) =>
       op({ id: i + 1, sign: '-', type_id: i + 1, user_id: 1, amount: i + 1, note: `t${i + 1}`, type: { id: i + 1, name: `T${i + 1}` }, date: '2026-01-01' }),
     )
@@ -151,27 +152,36 @@ describe('FrequentOperationsFab (fan of satellites)', () => {
     await wrapper.trigger('mouseenter')
     await flushPromises()
 
-    expect(satellites(wrapper)).toHaveLength(5)
-
-    // satellites laid out on TWO distinct rows above the FAB
     const sats = satellites(wrapper)
-    const rows: Record<string, number[]> = {}
-    sats.forEach((s) => {
+    expect(sats).toHaveLength(5)
+
+    // two concentric arcs centered on the FAB center: 3 on the inner radius, 2 on the outer
+    const WRAPPER_W = 20
+    const WRAPPER_H = 16
+    const cx = WRAPPER_W - 1.5 - 3.5 / 2
+    const cy = WRAPPER_H - 1.5 - 3.5 / 2
+    const radii = sats.map((s) => {
       const style = s.attributes('style')
-      const t = /top: ([\d.]+)rem/.exec(style)![1]
-      const l = Number(/left: ([\d.]+)rem/.exec(style)![1])
-      ;(rows[t] ??= []).push(l)
+      const l = Number(/left: ([\d.-]+)rem/.exec(style)![1])
+      const t = Number(/top: ([\d.-]+)rem/.exec(style)![1])
+      // every anchor point stays inside the hover wrapper
+      expect(l).toBeGreaterThanOrEqual(0)
+      expect(l).toBeLessThanOrEqual(WRAPPER_W)
+      expect(t).toBeGreaterThanOrEqual(0)
+      expect(t).toBeLessThanOrEqual(WRAPPER_H)
+      return Math.hypot(l - cx, t - cy)
     })
-    expect(Object.keys(rows)).toHaveLength(2)
-    expect(Object.values(rows).map((r) => r.length).sort((a, b) => b - a)).toEqual([3, 2])
-    // same-row centers are farther apart than the old arc layout (> 4rem center distance)
-    Object.values(rows).forEach((xs) => {
-      xs.sort((a, b) => a - b)
-      for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThan(4)
-    })
-    // hover wrapper tall enough to contain both rows
-    expect(wrapper.attributes('style')).toContain('18rem')
-    // count badge sits OUTSIDE the circle (negative offset) so it never covers the label
+    const inner = radii.filter((r) => r < 6)
+    const outer = radii.filter((r) => r >= 6)
+    expect(inner).toHaveLength(3)
+    expect(outer).toHaveLength(2)
+    // each arc shares a single radius, inner < outer
+    expect(new Set(inner.map((r) => r.toFixed(3))).size).toBe(1)
+    expect(new Set(outer.map((r) => r.toFixed(3))).size).toBe(1)
+    expect(inner[0]).toBeLessThan(outer[0])
+    // wrapper big enough for the outer arc
+    expect(wrapper.attributes('style')).toContain('20rem')
+    // count badge sits OUTSIDE the pill (negative offset) so it never covers the label
     sats.forEach((s) => {
       const badge = s.find('.satellite-count')
       expect(badge.exists()).toBe(true)
