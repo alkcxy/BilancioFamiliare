@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   opPut: vi.fn().mockResolvedValue({ id: 5 }),
   opGet: vi.fn(),
   wdGetList: vi.fn(),
-  wdGetMine: vi.fn(),
   apiPost: vi.fn(),
   route: { params: {} as Record<string, string>, query: {} as Record<string, string> },
 }))
@@ -69,7 +68,7 @@ const WITHDRAWALS = [
 ]
 
 vi.mock('../services/withdrawalService', () => ({
-  withdrawalService: { getList: mocks.wdGetList, getMine: mocks.wdGetMine },
+  withdrawalService: { getList: mocks.wdGetList },
 }))
 
 vi.mock('../lib/api', () => ({
@@ -95,7 +94,6 @@ describe('OperationForm', () => {
     mocks.opPost.mockResolvedValue({ id: 99 })
     mocks.opPut.mockResolvedValue({ id: 5 })
     mocks.wdGetList.mockResolvedValue(WITHDRAWALS)
-    mocks.wdGetMine.mockResolvedValue(WITHDRAWALS)
     mocks.apiPost.mockResolvedValue([])
     mocks.route.params = {}
     mocks.route.query = {}
@@ -495,18 +493,35 @@ describe('OperationForm', () => {
       expect(wrapper.text()).toContain("non coprono l'importo")
     })
 
-    it('loads the picker withdrawals via getMine, never the family-wide getList', async () => {
-      // server returns only the current user's open withdrawals (ids 3 and 5; id 4 belongs to user 2)
-      mocks.wdGetMine.mockResolvedValue([WITHDRAWALS[0], WITHDRAWALS[2]])
-      const wrapper = await mountForm()
+    it('loads the picker withdrawals via getList with the selected user id', async () => {
+      const wrapper = await mountForm() // create mode defaults to current user id 1
       await fillRequiredFields(wrapper)
       await wrapper.find('#op-use-cash').setValue(true)
-      await wrapper.find('#op-amount').setValue(100) // only id 3 (remaining 160) can be selected
+      await wrapper.find('#op-amount').setValue(100)
       await nextTick()
 
-      expect(mocks.wdGetMine).toHaveBeenCalled()
-      expect(mocks.wdGetList).not.toHaveBeenCalled()
-      expect(selectedIds(wrapper)).toEqual(['3'])
+      expect(mocks.wdGetList).toHaveBeenCalledWith(1)
+      expect(selectedIds(wrapper)).toEqual(['4', '3'])
+    })
+
+    it('reloads withdrawals for the newly selected user and prunes selections that no longer belong to them', async () => {
+      mocks.route.params = { id: '5' }
+      mocks.opGet.mockResolvedValue({
+        id: 5, note: 'Spesa', sign: '-', amount: 30, type_id: 1, user_id: 1,
+        year: 2026, month: 1, day: 11, withdrawal_ids: [3, 4],
+      })
+      const wrapper = await mountForm()
+      await flushPromises()
+      expect(mocks.wdGetList).toHaveBeenCalledWith(1)
+      expect(selectedIds(wrapper)).toEqual(['4', '3'])
+
+      // user 2 owns only withdrawal id 4 in this mock
+      mocks.wdGetList.mockResolvedValue([WITHDRAWALS[1]])
+      await wrapper.find('#op-user').setValue('2')
+      await flushPromises()
+
+      expect(mocks.wdGetList).toHaveBeenLastCalledWith(2)
+      expect(selectedIds(wrapper)).toEqual(['4']) // id 3 pruned: not in user 2's withdrawals
     })
 
     it('sends an empty withdrawal_ids array for income', async () => {

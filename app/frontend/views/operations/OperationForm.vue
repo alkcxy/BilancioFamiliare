@@ -235,11 +235,14 @@ async function checkDuplicates() {
   }
 }
 
+async function loadWithdrawals(userId: number | null) {
+  withdrawals.value = await withdrawalService.getList(userId ?? undefined)
+}
+
 onMounted(async () => {
-  const [ts, us, ws] = await Promise.all([typeService.getList(), userService.getList(), withdrawalService.getMine()])
+  const [ts, us] = await Promise.all([typeService.getList(), userService.getList()])
   types.value = ts
   users.value = us
-  withdrawals.value = ws
 
   if (isEdit.value) {
     const op = await operationService.get(route.params.id as string)
@@ -268,6 +271,16 @@ onMounted(async () => {
     if (Number.isFinite(qAmount) && qAmount > 0) amount.value = qAmount
     if (q.note) note.value = String(q.note)
   }
+
+  await loadWithdrawals(userId.value)
+
+  // Reload the picker when the selected user changes and drop linked
+  // withdrawals that do not belong to the new user (the API would reject them)
+  watch(userId, async (uid) => {
+    await loadWithdrawals(uid)
+    const ids = new Set(withdrawals.value.map((w) => w.id))
+    existingWithdrawalIds.value = existingWithdrawalIds.value.filter((id) => ids.has(id))
+  })
 })
 
 async function submit() {
