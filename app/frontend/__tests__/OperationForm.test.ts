@@ -62,8 +62,9 @@ vi.mock('../services/operationService', () => ({
 }))
 
 const WITHDRAWALS = [
-  { id: 3, amount: 200, date: '2026-01-10', note: 'Contanti', year: 2026, month: 1, day: 10, user_id: 1, complete: false, archive: false, user: { id: 1, name: 'Tester' }, created_at: '', updated_at: '', url: '' },
-  { id: 4, amount: 100, date: '2026-01-05', note: 'FONDO', year: 2026, month: 1, day: 5, user_id: 2, complete: false, archive: false, user: { id: 2, name: 'Altro' }, created_at: '', updated_at: '', url: '' },
+  { id: 3, amount: 200, date: '2026-01-10', note: 'Contanti', year: 2026, month: 1, day: 10, user_id: 1, complete: false, archive: false, user: { id: 1, name: 'Tester' }, created_at: '', updated_at: '', url: '', remaining: 160 },
+  { id: 4, amount: 100, date: '2026-01-05', note: 'FONDO', year: 2026, month: 1, day: 5, user_id: 2, complete: false, archive: false, user: { id: 2, name: 'Altro' }, created_at: '', updated_at: '', url: '', remaining: 50 },
+  { id: 5, amount: 80, date: '2026-01-03', note: 'ESaurito', year: 2026, month: 1, day: 3, user_id: 1, complete: false, archive: false, user: { id: 1, name: 'Tester' }, created_at: '', updated_at: '', url: '', remaining: 0 },
 ]
 
 vi.mock('../services/withdrawalService', () => ({
@@ -460,6 +461,28 @@ describe('OperationForm', () => {
       await flushPromises()
 
       expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ withdrawal_id: 4 }))
+    })
+
+    it('shows the remaining amount in the withdrawal option labels', async () => {
+      const wrapper = await mountForm()
+      await wrapper.find('#op-sign').setValue('-')
+
+      const options = wrapper.findAll('#op-withdrawal option')
+      const opt3 = options.find((o) => o.attributes('value') === '3')
+      expect(opt3).toBeDefined()
+      expect(opt3!.text()).toContain('rimanenti')
+      expect(opt3!.text()).toContain('160,00')
+    })
+
+    it('disables withdrawal options with no remaining amount', async () => {
+      const wrapper = await mountForm()
+      await wrapper.find('#op-sign').setValue('-')
+
+      const options = wrapper.findAll('#op-withdrawal option')
+      const opt5 = options.find((o) => o.attributes('value') === '5')!
+      expect(opt5.attributes('disabled')).toBeDefined()
+      const opt3 = options.find((o) => o.attributes('value') === '3')!
+      expect(opt3.attributes('disabled')).toBeUndefined()
     })
 
     it('allows unlinking a withdrawal in edit mode', async () => {

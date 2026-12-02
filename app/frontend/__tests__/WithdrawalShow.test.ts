@@ -36,6 +36,7 @@ const WITHDRAWAL = {
   created_at: '',
   updated_at: '',
   url: '/withdrawals/3.json',
+  remaining: 150,
   operations: [
     { id: 11, date: '2026-01-11', sign: '-', amount: 30, note: 'Spesa' },
     { id: 12, date: '2026-01-12', sign: '-', amount: 20, note: 'Bar' },
@@ -59,6 +60,16 @@ describe('WithdrawalShow', () => {
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
     expect(hrefs).toContain('/operations/11')
     expect(hrefs).toContain('/operations/12')
+  })
+
+  it('shows amount, linked spending total and remaining', async () => {
+    const wrapper = mount(WithdrawalShow, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    const text = wrapper.text()
+    expect(text).toContain('Rimanenti')
+    expect(text).toContain('150,00')
+    expect(text).toContain('50,00') // 30 + 20 linked operations
   })
 
   it('shows an explicit message when no operation is linked', async () => {
