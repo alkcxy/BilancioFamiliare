@@ -45,7 +45,7 @@ function fabLink(wrapper: ReturnType<typeof mountFab>) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-describe('FrequentOperationsFab (concentric pill arcs)', () => {
+describe('FrequentOperationsFab (wavy vertical column)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -61,7 +61,7 @@ describe('FrequentOperationsFab (concentric pill arcs)', () => {
     expect(fab.text()).toBe('+')
   })
 
-  it('(b) mouseenter on the wrapper opens the fan with pill satellites carrying the full name, sign, amount and the pre-filled query', async () => {
+  it('(b) mouseenter on the wrapper opens the column with pill satellites carrying the full name, sign, amount and the pre-filled query', async () => {
     mocks.year.mockResolvedValue(opsFixture())
     const wrapper = mountFab()
 
@@ -99,7 +99,7 @@ describe('FrequentOperationsFab (concentric pill arcs)', () => {
     expect(links[0].attributes('title')).toContain('Lidl')
   })
 
-  it('(c) mouseleave on the FAB button (inside the wrapper) keeps the fan open', async () => {
+  it('(c) mouseleave on the FAB button (inside the wrapper) keeps the column open', async () => {
     mocks.year.mockResolvedValue(opsFixture())
     const wrapper = mountFab()
 
@@ -111,7 +111,7 @@ describe('FrequentOperationsFab (concentric pill arcs)', () => {
     expect(wrapper.find('.fan-layer').exists()).toBe(true)
   })
 
-  it('(d) mouseleave on the wrapper closes the fan after a short delay, without reloading on re-entry', async () => {
+  it('(d) mouseleave on the wrapper closes the column after a short delay, without reloading on re-entry', async () => {
     mocks.year.mockResolvedValue(opsFixture())
     const wrapper = mountFab()
 
@@ -131,7 +131,7 @@ describe('FrequentOperationsFab (concentric pill arcs)', () => {
     expect(mocks.year).toHaveBeenCalledTimes(1) // (h) loaded once
   })
 
-  it('(e) focusin opens the fan for keyboard accessibility', async () => {
+  it('(e) focusin opens the column for keyboard accessibility', async () => {
     mocks.year.mockResolvedValue(opsFixture())
     const wrapper = mountFab()
 
@@ -142,7 +142,7 @@ describe('FrequentOperationsFab (concentric pill arcs)', () => {
     expect(satellites(wrapper).length).toBeGreaterThan(0)
   })
 
-  it('(f) caps the satellites at 5 and lays them out on two concentric arcs around the FAB, badge outside', async () => {
+  it('(f) caps the satellites at 5 in a vertical wavy column above the FAB, badge outside', async () => {
     const many = Array.from({ length: 8 }, (_, i) =>
       op({ id: i + 1, sign: '-', type_id: i + 1, user_id: 1, amount: i + 1, note: `t${i + 1}`, type: { id: i + 1, name: `T${i + 1}` }, date: '2026-01-01' }),
     )
@@ -155,32 +155,28 @@ describe('FrequentOperationsFab (concentric pill arcs)', () => {
     const sats = satellites(wrapper)
     expect(sats).toHaveLength(5)
 
-    // two concentric arcs centered on the FAB center: 3 on the inner radius, 2 on the outer
+    // vertical wavy column: distinct decreasing tops (one above the other), oscillating lefts, all inside the wrapper
     const WRAPPER_W = 20
-    const WRAPPER_H = 16
+    const WRAPPER_H = 22
     const cx = WRAPPER_W - 1.5 - 3.5 / 2
-    const cy = WRAPPER_H - 1.5 - 3.5 / 2
-    const radii = sats.map((s) => {
+    const positions = sats.map((s) => {
       const style = s.attributes('style')
       const l = Number(/left: ([\d.-]+)rem/.exec(style)![1])
       const t = Number(/top: ([\d.-]+)rem/.exec(style)![1])
-      // every anchor point stays inside the hover wrapper
       expect(l).toBeGreaterThanOrEqual(0)
       expect(l).toBeLessThanOrEqual(WRAPPER_W)
       expect(t).toBeGreaterThanOrEqual(0)
       expect(t).toBeLessThanOrEqual(WRAPPER_H)
-      return Math.hypot(l - cx, t - cy)
+      return { l, t }
     })
-    const inner = radii.filter((r) => r < 6)
-    const outer = radii.filter((r) => r >= 6)
-    expect(inner).toHaveLength(3)
-    expect(outer).toHaveLength(2)
-    // each arc shares a single radius, inner < outer
-    expect(new Set(inner.map((r) => r.toFixed(3))).size).toBe(1)
-    expect(new Set(outer.map((r) => r.toFixed(3))).size).toBe(1)
-    expect(inner[0]).toBeLessThan(outer[0])
-    // wrapper big enough for the outer arc
-    expect(wrapper.attributes('style')).toContain('20rem')
+    const tops = positions.map((p) => p.t)
+    expect(new Set(tops).size).toBe(5)
+    for (let i = 1; i < tops.length; i++) expect(tops[i]).toBeLessThan(tops[i - 1])
+    const lefts = positions.map((p) => p.l)
+    expect(new Set(lefts).size).toBeGreaterThanOrEqual(2) // wavy horizontal offset
+    lefts.forEach((l) => expect(Math.abs(l - cx)).toBeCloseTo(1.5, 5))
+    // wrapper tall enough for the whole column
+    expect(wrapper.attributes('style')).toContain('22rem')
     // count badge sits OUTSIDE the pill (negative offset) so it never covers the label
     sats.forEach((s) => {
       const badge = s.find('.satellite-count')

@@ -12,43 +12,30 @@ const loading = ref(false)
 const failed = ref(false)
 const shortcuts = ref<FrequentOperation[]>([])
 
-// concentric arcs (rem) centered on the FAB center, upper-left quadrant
+// wavy vertical column (rem) above the FAB, inside the hover wrapper
 const WRAPPER_W = 20
-const WRAPPER_H = 16
+const WRAPPER_H = 22
 const FAB_OFFSET = 1.5
 const FAB_SIZE = 3.5
-const INNER_R = 4.5
-const OUTER_R = 7.5
-const ARC_START = 180 // deg, screen coords (y down): 180 = left
-const ARC_END = 270 // 270 = straight up
+const STEP_Y = 3.25 // vertical distance between consecutive satellites
+const WAVE = 1.5 // alternating horizontal offset
 
 const items = computed(() =>
   shortcuts.value.map((s) => ({ ...s, to: frequentOperationQuery(s) })),
 )
 
 const positions = computed(() => {
-  const n = items.value.length
   const cx = WRAPPER_W - FAB_OFFSET - FAB_SIZE / 2
   const cy = WRAPPER_H - FAB_OFFSET - FAB_SIZE / 2
-  const innerCount = Math.ceil(n / 2)
-  return items.value.map((item, i) => {
-    const inner = i < innerCount
-    const count = inner ? innerCount : n - innerCount
-    const idx = inner ? i : i - innerCount
-    const radius = inner ? INNER_R : OUTER_R
-    const angle = count === 1 ? (ARC_START + ARC_END) / 2 : ARC_START + ((ARC_END - ARC_START) * idx) / (count - 1)
-    const rad = (angle * Math.PI) / 180
-    // pills on the upper part of the arc grow left/up so they stay inside the wrapper
-    const transform = angle > 225 ? 'translate(-100%, -100%)' : 'translate(-50%, -50%)'
-    return {
-      ...item,
-      style: {
-        left: `${cx + radius * Math.cos(rad)}rem`,
-        top: `${cy + radius * Math.sin(rad)}rem`,
-        transform,
-      },
-    }
-  })
+  return items.value.map((item, i) => ({
+    ...item,
+    style: {
+      // satellite 0 is closest to the FAB; the column climbs with a side-to-side wave
+      left: `${cx + (i % 2 === 0 ? -WAVE : WAVE)}rem`,
+      top: `${cy - (i + 1) * STEP_Y}rem`,
+      transform: 'translate(-100%, -50%)',
+    },
+  }))
 })
 
 async function loadOnce() {
@@ -92,7 +79,7 @@ onUnmounted(() => {
 <template>
   <div
     class="frequent-fab"
-    style="position:fixed; bottom:0; right:0; width:20rem; height:16rem; z-index:1040;"
+    style="position:fixed; bottom:0; right:0; width:20rem; height:22rem; z-index:1040;"
     @mouseenter="show"
     @mouseleave="scheduleHide"
     @focusin="show"
@@ -171,9 +158,9 @@ onUnmounted(() => {
 .fan-status {
   position: absolute;
   top: 1rem;
-  right: 1rem;
+  left: 1rem;
   max-width: 10rem;
-  text-align: right;
+  text-align: left;
 }
 
 @keyframes fan-pop {
