@@ -107,6 +107,14 @@ class OperationTest < ActiveSupport::TestCase
     assert_equal true, w.reload.complete
   end
 
+  test "changing the user of a linked operation is rejected even if the link already exists" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = Operation.create!(amount: 50, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [w.id])
+    op.user_id = users(:two).id
+    assert_not op.valid?
+    assert op.errors[:withdrawal_ids].any?
+  end
+
   test "scope by_month" do
     Operation.create!(amount: 10, date: Date.new(2023, 1, 1), sign: '+', user: @user, type: @type)
     Operation.create!(amount: 20, date: Date.new(2023, 1, 15), sign: '+', user: @user, type: @type)

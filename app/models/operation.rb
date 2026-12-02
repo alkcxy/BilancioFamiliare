@@ -78,11 +78,13 @@ class Operation < ApplicationRecord
       return
     end
     selected.each do |w|
-      # existing links may stay even if the withdrawal became complete in the meantime
-      next if persisted? && OperationWithdrawal.exists?(operation_id: id, withdrawal_id: w.id)
       if w.user_id != user_id
         errors.add(:withdrawal_ids, "prelievo di un altro utente")
-      elsif w.complete?
+        next
+      end
+      # existing links may stay even if the withdrawal became complete in the meantime
+      already_linked = persisted? && OperationWithdrawal.exists?(operation_id: id, withdrawal_id: w.id)
+      if w.complete? && !already_linked
         errors.add(:withdrawal_ids, "prelievo completo")
       end
     end

@@ -9,7 +9,7 @@ const route = useRoute()
 const router = useRouter()
 const w = ref<Withdrawal | null>(null)
 
-const spent = computed(() => (w.value?.operations ?? []).reduce((acc, o) => acc + o.amount, 0))
+const spent = computed(() => (w.value?.operations ?? []).filter((o) => o.sign === '-').reduce((acc, o) => acc + o.amount, 0))
 const remaining = computed(() =>
   w.value ? w.value.remaining ?? w.value.amount - spent.value : 0,
 )

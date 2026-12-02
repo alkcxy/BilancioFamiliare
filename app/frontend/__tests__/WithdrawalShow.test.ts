@@ -67,13 +67,21 @@ describe('WithdrawalShow', () => {
   })
 
   it('shows amount, linked spending total and remaining', async () => {
+    mocks.get.mockResolvedValue({
+      ...WITHDRAWAL,
+      operations: [
+        ...WITHDRAWAL.operations,
+        { id: 13, date: '2026-01-13', sign: '+', amount: 10, note: 'Rimborso' },
+      ],
+    })
     const wrapper = mount(WithdrawalShow, { global: GLOBAL_STUBS })
     await flushPromises()
 
     const text = wrapper.text()
     expect(text).toContain('Rimanenti')
     expect(text).toContain('150,00')
-    expect(text).toContain('50,00') // 30 + 20 linked operations
+    expect(text).toContain('50,00') // 30 + 20 linked expenses; the +10 refund is not spending
+    expect(text).not.toContain('60,00')
   })
 
   it('shows an explicit message when no operation is linked', async () => {

@@ -97,4 +97,11 @@ class WithdrawalTest < ActiveSupport::TestCase
     assert_equal true, w.reload.complete
     assert_equal 100, w.remaining_amount
   end
+
+  test "archiving a withdrawal also marks it complete so it stays visible in the archive list" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    w.update!(archive: true)
+    assert_equal true, w.reload.complete
+    assert_equal true, w.archive
+  end
 end

@@ -24,6 +24,11 @@ class Withdrawal < ApplicationRecord
   validates :user_id, presence: true
   validates :date, presence: true
 
+  # the archive list filters on archive AND complete: never archive without completing
+  before_validation do
+    self.complete = true if archive?
+  end
+
   # Amount still spendable: withdrawal amount minus linked expenses.
   # Pass except: to skip an already-linked operation (e.g. on update).
   # Uses the loaded association when available to avoid N+1 queries.
