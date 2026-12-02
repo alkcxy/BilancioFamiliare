@@ -52,10 +52,12 @@ class WithdrawalTest < ActiveSupport::TestCase
     assert_includes w.operations, operations(:one)
   end
 
-  test "destroying a withdrawal unlinks its operations" do
+  test "destroying a withdrawal unlinks its operations and removes the join rows" do
     w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
     op = Operation.create!(amount: 50, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal_ids: [w.id])
-    w.destroy
+    assert_difference('OperationWithdrawal.count', -1) do
+      w.destroy
+    end
     assert_empty op.reload.withdrawal_ids
   end
 

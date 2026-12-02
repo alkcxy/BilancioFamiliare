@@ -77,6 +77,15 @@ class OperationTest < ActiveSupport::TestCase
     assert op.update(note: 'updated')
   end
 
+  test "destroying a linked operation removes the join rows" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = Operation.create!(amount: 50, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [w.id])
+    assert_difference('OperationWithdrawal.count', -1) do
+      op.destroy
+    end
+    assert_equal 100, w.reload.remaining_amount
+  end
+
   test "scope by_month" do
     Operation.create!(amount: 10, date: Date.new(2023, 1, 1), sign: '+', user: @user, type: @type)
     Operation.create!(amount: 20, date: Date.new(2023, 1, 15), sign: '+', user: @user, type: @type)
