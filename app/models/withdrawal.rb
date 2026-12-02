@@ -33,6 +33,12 @@ class Withdrawal < ApplicationRecord
     amount - ops.sum(&:amount)
   end
 
+  # A withdrawal is complete when all its cash is bound to operations,
+  # even without the manual flag. Never unsets the flag automatically.
+  def sync_complete_flag!
+    update!(complete: true) if !complete? && remaining_amount <= 0
+  end
+
   before_save do
      self.year = date.year
      self.month = date.month

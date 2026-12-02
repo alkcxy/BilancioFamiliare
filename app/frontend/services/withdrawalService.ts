@@ -20,6 +20,6 @@ export const withdrawalService = {
   put: (id: number | string, w: WithdrawalPayload) =>
     api.patch<Withdrawal>(`/withdrawals/${id}.json`, { withdrawal: w }),
   archive: (id: number | string) =>
-    api.patch<Withdrawal>(`/withdrawals/${id}.json`, { withdrawal: { archive: true } }),
+    api.patch<Withdrawal>(`/withdrawals/${id}.json`, { withdrawal: { archive: true, complete: true } }),
   destroy: (id: number | string) => api.delete<void>(`/withdrawals/${id}.json`),
 }

@@ -4,6 +4,8 @@ class OperationWithdrawal < ApplicationRecord
 
   after_create :touch_sibling_operations
   after_destroy :touch_sibling_operations
+  after_create :sync_withdrawal_complete
+  after_destroy :sync_withdrawal_complete
 
   private
 
@@ -14,5 +16,9 @@ class OperationWithdrawal < ApplicationRecord
       .where(operation_withdrawals: { withdrawal_id: withdrawal_id })
       .where.not(id: operation_id)
       .update_all(updated_at: Time.current)
+  end
+
+  def sync_withdrawal_complete
+    withdrawal.sync_complete_flag!
   end
 end

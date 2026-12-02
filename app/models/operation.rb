@@ -33,7 +33,10 @@ class Operation < ApplicationRecord
   def touch_withdrawals_and_siblings
     ids = withdrawal_ids
     return if ids.empty?
-    Withdrawal.where(id: ids).update_all(updated_at: Time.current)
+    Withdrawal.where(id: ids).find_each do |w|
+      w.sync_complete_flag!
+      w.touch
+    end
     Operation.joins(:operation_withdrawals)
       .where(operation_withdrawals: { withdrawal_id: ids })
       .where.not(id: id)
@@ -75,6 +78,8 @@ class Operation < ApplicationRecord
       return
     end
     selected.each do |w|
+      # existing links may stay even if the withdrawal became complete in the meantime
+      next if persisted? && OperationWithdrawal.exists?(operation_id: id, withdrawal_id: w.id)
       if w.user_id != user_id
         errors.add(:withdrawal_ids, "prelievo di un altro utente")
       elsif w.complete?

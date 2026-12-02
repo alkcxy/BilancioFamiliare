@@ -99,6 +99,14 @@ class OperationTest < ActiveSupport::TestCase
     end
   end
 
+  test "updating the amount of a linked operation completes the withdrawal when nothing remains" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = Operation.create!(amount: 50, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [w.id])
+    assert_equal false, w.reload.complete
+    op.update!(amount: 100)
+    assert_equal true, w.reload.complete
+  end
+
   test "scope by_month" do
     Operation.create!(amount: 10, date: Date.new(2023, 1, 1), sign: '+', user: @user, type: @type)
     Operation.create!(amount: 20, date: Date.new(2023, 1, 15), sign: '+', user: @user, type: @type)

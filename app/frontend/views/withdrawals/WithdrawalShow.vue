@@ -55,7 +55,7 @@ async function archive() {
       </table>
     </div>
     <router-link :to="`/withdrawals/${w.id}/edit`" class="btn btn-warning">Modifica</router-link>
-    <button v-if="w.complete && !w.archive" class="btn btn-secondary ms-2" @click="archive">Archivia</button>
+    <button v-if="!w.archive && (w.complete || remaining <= 0)" class="btn btn-secondary ms-2" @click="archive">Archivia</button>
     <router-link to="/withdrawals" class="btn btn-secondary ms-2">Indietro</router-link>
   </div>
 </template>

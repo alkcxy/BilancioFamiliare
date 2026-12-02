@@ -56,17 +56,19 @@ describe('WithdrawalsAll', () => {
     expect(wrapper.text()).toContain('speso')
   })
 
-  it('shows the Archive button only on completed, not-yet-archived withdrawals', async () => {
+  it('shows the Archive button on completed or exhausted, not-yet-archived withdrawals', async () => {
     mocks.getAll.mockResolvedValue([
       wd(1, { remaining: 50 }),
       wd(2, { complete: true, remaining: 0 }),
       wd(3, { complete: true, archive: true, remaining: 0 }),
+      wd(4, { complete: false, remaining: 0 }), // exhausted but flag not set
+      wd(5, { complete: false, remaining: 10 }),
     ])
     const wrapper = mount(WithdrawalsAll, { global: GLOBAL_STUBS })
     await flushPromises()
 
     const archiveButtons = wrapper.findAll('button').filter((b) => b.text() === 'Archivia')
-    expect(archiveButtons.length).toBe(1)
+    expect(archiveButtons.length).toBe(2) // ids 2 and 4
   })
 
   it('archives a completed withdrawal and removes its row from the list', async () => {

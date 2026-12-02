@@ -6,10 +6,11 @@ import type { Withdrawal } from '../types'
 const mocks = vi.hoisted(() => ({
   getList: vi.fn(),
   destroy: vi.fn(),
+  archive: vi.fn(),
 }))
 
 vi.mock('../services/withdrawalService', () => ({
-  withdrawalService: { getList: mocks.getList, destroy: mocks.destroy },
+  withdrawalService: { getList: mocks.getList, destroy: mocks.destroy, archive: mocks.archive },
 }))
 
 const GLOBAL_STUBS = {
@@ -62,5 +63,21 @@ describe('WithdrawalsList', () => {
     const badges = wrapper.findAll('.badge')
     expect(badges.length).toBe(1)
     expect(badges[0].text()).toBe('esaurito')
+  })
+
+  it('shows the Archive button only on exhausted withdrawals and archives them', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true))
+    mocks.archive.mockResolvedValue({})
+    mocks.getList.mockResolvedValue([wd(1, 70), wd(2, 0)])
+    const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    const archiveButtons = wrapper.findAll('button').filter((b) => b.text() === 'Archivia')
+    expect(archiveButtons.length).toBe(1)
+
+    await archiveButtons[0].trigger('click')
+    await flushPromises()
+    expect(mocks.archive).toHaveBeenCalledWith(2)
+    expect(wrapper.text()).not.toContain('Prelievo 2')
   })
 })

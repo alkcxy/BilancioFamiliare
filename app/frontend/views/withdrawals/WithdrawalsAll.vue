@@ -14,6 +14,9 @@ async function destroy(id: number) {
   withdrawals.value = withdrawals.value.filter((w) => w.id !== id)
 }
 
+// archivable = completed (manual flag or auto when remaining hit 0) and not archived yet
+const archivable = (w: Withdrawal) => !w.archive && (w.complete || (w.remaining ?? 0) <= 0)
+
 async function archive(id: number) {
   if (!confirm('Archiviare questo prelievo?')) return
   await withdrawalService.archive(id)
@@ -44,7 +47,7 @@ async function archive(id: number) {
           <td><router-link :to="`/withdrawals/${w.id}`" class="btn btn-sm btn-primary">&#9432;</router-link></td>
           <td><router-link :to="`/withdrawals/${w.id}/edit`" class="btn btn-sm btn-warning">✏</router-link></td>
           <td><button class="btn btn-sm btn-danger" @click="destroy(w.id)">🗑</button></td>
-          <td><button v-if="w.complete && !w.archive" class="btn btn-sm btn-secondary" @click="archive(w.id)">Archivia</button></td>
+          <td><button v-if="archivable(w)" class="btn btn-sm btn-secondary" @click="archive(w.id)">Archivia</button></td>
         </tr>
       </tbody>
     </table>

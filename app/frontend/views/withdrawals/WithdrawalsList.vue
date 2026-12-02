@@ -13,6 +13,15 @@ async function destroy(id: number) {
   await withdrawalService.destroy(id)
   withdrawals.value = withdrawals.value.filter((w) => w.id !== id)
 }
+
+// archivable = completed (manual flag or auto when remaining hit 0) and not archived yet
+const archivable = (w: Withdrawal) => !w.archive && (w.complete || (w.remaining ?? 0) <= 0)
+
+async function archive(id: number) {
+  if (!confirm('Archiviare questo prelievo?')) return
+  await withdrawalService.archive(id)
+  withdrawals.value = withdrawals.value.filter((w) => w.id !== id)
+}
 </script>
 
 <template>
@@ -20,7 +29,7 @@ async function destroy(id: number) {
     <h1>Prelievi</h1>
     <div class="table-responsive">
     <table class="table table-striped table-hover">
-      <thead><tr><th>Data</th><th>Note</th><th>Utente</th><th>Importo</th><th>Rimanenti</th><th colspan="3"></th></tr></thead>
+      <thead><tr><th>Data</th><th>Note</th><th>Utente</th><th>Importo</th><th>Rimanenti</th><th colspan="4"></th></tr></thead>
       <tbody>
         <tr v-for="w in withdrawals" :key="w.id">
           <td>{{ w.date }}</td>
@@ -34,6 +43,7 @@ async function destroy(id: number) {
           <td><router-link :to="`/withdrawals/${w.id}`" class="btn btn-sm btn-primary">&#9432;</router-link></td>
           <td><router-link :to="`/withdrawals/${w.id}/edit`" class="btn btn-sm btn-warning">✏</router-link></td>
           <td><button class="btn btn-sm btn-danger" @click="destroy(w.id)">🗑</button></td>
+          <td><button v-if="archivable(w)" class="btn btn-sm btn-secondary" @click="archive(w.id)">Archivia</button></td>
         </tr>
       </tbody>
     </table>

@@ -84,8 +84,8 @@ describe('WithdrawalShow', () => {
     expect(wrapper.text()).toContain('Nessuna operazione collegata')
   })
 
-  it('shows the Archive button only on completed, not-yet-archived withdrawals', async () => {
-    mocks.get.mockResolvedValue({ ...WITHDRAWAL, complete: false })
+  it('shows the Archive button on completed or exhausted, not-yet-archived withdrawals', async () => {
+    mocks.get.mockResolvedValue({ ...WITHDRAWAL, complete: false, remaining: 150 })
     const open = mount(WithdrawalShow, { global: GLOBAL_STUBS })
     await flushPromises()
     expect(open.findAll('button').some((b) => b.text() === 'Archivia')).toBe(false)
@@ -96,6 +96,12 @@ describe('WithdrawalShow', () => {
     await flushPromises()
     expect(completed.findAll('button').some((b) => b.text() === 'Archivia')).toBe(true)
     completed.unmount()
+
+    mocks.get.mockResolvedValue({ ...WITHDRAWAL, complete: false, archive: false, remaining: 0, operations: [] })
+    const exhausted = mount(WithdrawalShow, { global: GLOBAL_STUBS })
+    await flushPromises()
+    expect(exhausted.findAll('button').some((b) => b.text() === 'Archivia')).toBe(true)
+    exhausted.unmount()
 
     mocks.get.mockResolvedValue({ ...WITHDRAWAL, complete: true, archive: true })
     const archived = mount(WithdrawalShow, { global: GLOBAL_STUBS })
