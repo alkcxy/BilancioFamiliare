@@ -13,7 +13,6 @@ import LineChart from '../../components/charts/LineChart.vue'
 import NavigationYear from './NavigationYear.vue'
 import TitleYear from './TitleYear.vue'
 import TableYear from './TableYear.vue'
-import PieChartPerUser from './PieChartPerUser.vue'
 import type { Type } from '../../types'
 
 const route = useRoute()
@@ -93,6 +92,5 @@ watch(
       Impossibile caricare le operazioni. Ricarica la pagina.
     </div>
     <TableYear :operations="filteredOps" :operations-prev="filteredOpsPrev" :year="year" />
-    <PieChartPerUser :operations="filteredOps" />
   </div>
 </template>

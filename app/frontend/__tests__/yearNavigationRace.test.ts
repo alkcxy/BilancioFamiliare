@@ -30,7 +30,6 @@ vi.mock('../services/operationService', () => ({
 const GLOBAL_STUBS = {
   stubs: {
     RouterLink: { template: '<a><slot /></a>' },
-    PieChartPerUser: true,
     LineChart: true,
   },
 }

@@ -14,7 +14,6 @@ import BarChart from '../../components/charts/BarChart.vue'
 import NavigationMonth from './NavigationMonth.vue'
 import TitleMonth from './TitleMonth.vue'
 import TableMonth from './TableMonth.vue'
-import PieChartPerUser from './PieChartPerUser.vue'
 import type { Type } from '../../types'
 
 const route = useRoute()
@@ -85,6 +84,5 @@ async function destroy(id: number) {
       Impossibile caricare le operazioni. Ricarica la pagina.
     </div>
     <TableMonth :operations="filteredOps" @destroy="destroy" />
-    <PieChartPerUser :operations="filteredOps" />
   </div>
 </template>

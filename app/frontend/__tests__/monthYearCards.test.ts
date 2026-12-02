@@ -50,7 +50,7 @@ const ops2026 = [
 ]
 const ops2025 = [mk(50, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: 2025, month: 5 })]
 
-const stubs = { RouterLink: true, BarChart: true, LineChart: true, DoughnutChart: true }
+const stubs = { RouterLink: true, BarChart: true, LineChart: true }
 
 async function flush() {
   await new Promise((r) => setTimeout(r, 0))
@@ -82,6 +82,8 @@ describe('MonthView cards', () => {
     expect(wrapper.text()).toContain('medie giornaliere per tipologia')
     // the year cards of the home variant must not appear here
     expect(wrapper.text()).not.toContain('Top 5 per importo (anno)')
+    // no doughnut per-user cards
+    expect(wrapper.find('.card-header.bg-primary').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -110,6 +112,8 @@ describe('YearView cards', () => {
     expect(wrapper.text()).toContain('Sforato')
     expect(wrapper.text()).toContain('Entrate/Uscite per Mese — Anno 2026')
     expect(wrapper.text()).toContain('Saldo totale anno 2026')
+    // no doughnut per-user cards
+    expect(wrapper.find('.card-header.bg-primary').exists()).toBe(false)
     wrapper.unmount()
   })
 })
