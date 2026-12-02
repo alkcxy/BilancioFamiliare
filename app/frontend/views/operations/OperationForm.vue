@@ -4,11 +4,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { operationService } from '../../services/operationService'
 import { userService } from '../../services/userService'
 import { typeService } from '../../services/typeService'
+import { withdrawalService } from '../../services/withdrawalService'
 import { api } from '../../lib/api'
 import { currency } from '../../utils/format'
 import FormRepeater from './FormRepeater.vue'
 import { useAuthStore } from '../../stores/auth'
-import type { Type, User } from '../../types'
+import type { Type, User, Withdrawal } from '../../types'
 
 type DuplicateMatch = {
   id: number; amount: number; date: string; note: string
@@ -29,6 +30,7 @@ const userId = ref<number | null>(null)
 const sign = ref<'+' | '-' | ''>('')
 const amount = ref<number | null>(null)
 const note = ref('')
+const withdrawalId = ref<number | null>(null)
 
 // repeater fields (only on create)
 const repeat = ref(0)
@@ -42,6 +44,7 @@ const dayOfMonthRepeat = ref('1')
 // support data
 const types = ref<Type[]>([])
 const users = ref<User[]>([])
+const withdrawals = ref<Withdrawal[]>([])
 const submitted = ref(false)
 const errors = ref<string[]>([])
 
@@ -191,9 +194,10 @@ async function checkDuplicates() {
 }
 
 onMounted(async () => {
-  const [ts, us] = await Promise.all([typeService.getList(), userService.getList()])
+  const [ts, us, ws] = await Promise.all([typeService.getList(), userService.getList(), withdrawalService.getList()])
   types.value = ts
   users.value = us
+  withdrawals.value = ws
 
   if (isEdit.value) {
     const op = await operationService.get(route.params.id as string)
@@ -203,6 +207,7 @@ onMounted(async () => {
     sign.value = op.sign
     amount.value = op.amount
     note.value = op.note
+    withdrawalId.value = op.withdrawal_id ?? null
   } else {
     const q = route.query
     if (q.type_id) {
@@ -239,6 +244,7 @@ async function submit() {
     sign: sign.value as '+' | '-',
     amount: amount.value!,
     note: note.value,
+    withdrawal_id: sign.value === '-' ? withdrawalId.value || null : null,
   }
 
   if (!isEdit.value && repeat.value === 1) {
@@ -367,6 +373,18 @@ async function submit() {
               <br />Media mensile: {{ currency(avgAmount) }}
             </div>
           </template>
+        </div>
+      </div>
+
+      <div v-if="sign === '-'" class="row mb-3">
+        <label for="op-withdrawal" class="col-sm-2 col-form-label">Prelievo</label>
+        <div class="col-sm-10">
+          <select id="op-withdrawal" v-model.number="withdrawalId" class="form-control">
+            <option :value="null">Nessun prelievo</option>
+            <option v-for="w in withdrawals" :key="w.id" :value="w.id">
+              {{ w.date }} — {{ currency(w.amount) }}<template v-if="w.note"> ({{ w.note }})</template>
+            </option>
+          </select>
         </div>
       </div>
 

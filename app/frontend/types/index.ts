@@ -12,6 +12,12 @@ export interface OperationUser {
   name: string
 }
 
+export interface OperationWithdrawal {
+  id: number
+  date: string
+  amount: number
+}
+
 export interface Operation {
   id: number
   note: string
@@ -19,6 +25,8 @@ export interface Operation {
   amount: number
   type_id: number
   user_id: number
+  withdrawal_id: number | null
+  withdrawal?: OperationWithdrawal | null
   date: string
   year: number
   month: number
@@ -101,6 +109,14 @@ export interface User {
   url: string
 }
 
+export interface WithdrawalOperation {
+  id: number
+  date: string
+  sign: '+' | '-'
+  amount: number
+  note: string | null
+}
+
 export interface Withdrawal {
   id: number
   amount: number
@@ -113,6 +129,7 @@ export interface Withdrawal {
   complete: boolean
   archive: boolean
   user: OperationUser
+  operations?: WithdrawalOperation[]
   created_at: string
   updated_at: string
   url: string

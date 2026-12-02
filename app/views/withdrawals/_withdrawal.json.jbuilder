@@ -8,4 +8,7 @@ json.cache! withdrawal do
   json.url withdrawal_url(withdrawal, format: :json)
   json.created_at withdrawal.created_at.to_i
   json.updated_at withdrawal.updated_at.to_i
+  json.operations withdrawal.operations.order(:date, :id).map do |op|
+    { id: op.id, date: op.date, sign: op.sign, amount: op.amount.to_f, note: op.note }
+  end
 end

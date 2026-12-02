@@ -50,6 +50,46 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :no_content
   end
 
+  test "should create operation linked to a withdrawal" do
+    w = withdrawals(:one)
+    assert_difference('Operation.count') do
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_id: w.id } }, headers: @headers, as: :json
+    end
+
+    assert_response :created
+    json = JSON.parse(response.body)
+    assert_equal w.id, json['withdrawal_id']
+    assert_equal w.id, json['withdrawal']['id']
+  end
+
+  test "should reject operation linked to another user's withdrawal" do
+    w = withdrawals(:two)
+    assert_no_difference('Operation.count') do
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_id: w.id } }, headers: @headers, as: :json
+    end
+
+    assert_response :unprocessable_content
+  end
+
+  test "should update operation linking and unlinking a withdrawal" do
+    w = withdrawals(:one)
+    patch operation_path(@operation), params: { operation: { withdrawal_id: w.id } }, headers: @headers, as: :json
+    assert_response :success
+    assert_equal w.id, @operation.reload.withdrawal_id
+
+    patch operation_path(@operation), params: { operation: { withdrawal_id: nil } }, headers: @headers, as: :json
+    assert_response :success
+    assert_nil @operation.reload.withdrawal_id
+  end
+
+  test "show includes the linked withdrawal" do
+    get operation_path(@operation), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal withdrawals(:one).id, json['withdrawal_id']
+    assert_equal withdrawals(:one).id, json['withdrawal']['id']
+  end
+
   test "should get max" do
     get max_operations_path, headers: @headers, as: :json
     assert_response :success

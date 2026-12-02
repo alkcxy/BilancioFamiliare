@@ -23,6 +23,22 @@ onMounted(async () => { w.value = await withdrawalService.get(route.params.id as
     <p><strong>Utente:</strong> {{ w.user.name }}</p>
     <p><strong>Prelevati:</strong> {{ w.amount }}</p>
     <p><strong>Note:</strong><br /><pre>{{ w.note }}</pre></p>
+    <h2>Operazioni collegate</h2>
+    <p v-if="!w.operations || w.operations.length === 0">Nessuna operazione collegata a questo prelievo.</p>
+    <div v-else class="table-responsive">
+      <table class="table table-striped table-hover">
+        <thead><tr><th>Data</th><th>Segno</th><th>Importo</th><th>Note</th><th></th></tr></thead>
+        <tbody>
+          <tr v-for="op in w.operations" :key="op.id">
+            <td>{{ op.date }}</td>
+            <td>{{ op.sign }}</td>
+            <td>{{ op.amount }}</td>
+            <td>{{ op.note }}</td>
+            <td><router-link :to="`/operations/${op.id}`" class="btn btn-sm btn-primary">&#9432;</router-link></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <router-link :to="`/withdrawals/${w.id}/edit`" class="btn btn-warning">Modifica</router-link>
     <router-link to="/withdrawals" class="btn btn-secondary ms-2">Indietro</router-link>
   </div>

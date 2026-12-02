@@ -28,6 +28,7 @@ one:
   note: "Esselunga Roma"
   type: one
   user: one
+  withdrawal: one
 
 two:
   date: 2016-06-20

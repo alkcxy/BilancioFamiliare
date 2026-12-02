@@ -37,6 +37,24 @@ class OperationTest < ActiveSupport::TestCase
     assert_equal 15, op.day
   end
 
+  test "withdrawal link is optional" do
+    op = Operation.new(amount: 100, date: Date.today, sign: '+', user: @user, type: @type)
+    assert op.valid?
+  end
+
+  test "can link a withdrawal of the same user" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = Operation.new(amount: 50, date: Date.today, sign: '-', user: @user, type: @type, withdrawal: w)
+    assert op.valid?
+  end
+
+  test "rejects a withdrawal of another user" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: users(:two))
+    op = Operation.new(amount: 50, date: Date.today, sign: '-', user: @user, type: @type, withdrawal: w)
+    assert_not op.valid?
+    assert op.errors[:withdrawal_id].any?
+  end
+
   test "scope by_month" do
     Operation.create!(amount: 10, date: Date.new(2023, 1, 1), sign: '+', user: @user, type: @type)
     Operation.create!(amount: 20, date: Date.new(2023, 1, 15), sign: '+', user: @user, type: @type)

@@ -46,4 +46,16 @@ class WithdrawalTest < ActiveSupport::TestCase
     w = withdrawals(:one)
     assert_kind_of User, w.user
   end
+
+  test "has many operations" do
+    w = withdrawals(:one)
+    assert_includes w.operations, operations(:one)
+  end
+
+  test "destroying a withdrawal unlinks its operations" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = Operation.create!(amount: 50, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal: w)
+    w.destroy
+    assert_nil op.reload.withdrawal_id
+  end
 end

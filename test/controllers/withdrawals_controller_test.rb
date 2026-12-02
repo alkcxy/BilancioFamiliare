@@ -30,6 +30,14 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "show includes the linked operations" do
+    get withdrawal_url(@withdrawal), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    ids = json['operations'].map { |o| o['id'] }
+    assert_includes ids, operations(:one).id
+  end
+
   test "should get edit" do
     get edit_withdrawal_url(@withdrawal), headers: @headers, as: :json
     assert_response :success

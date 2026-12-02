@@ -14,6 +14,8 @@
 #  day        :integer          not null
 #  created_at :datetime         not null
 #  updated_at :datetime         not null
+#  raw_note   :text
+#  withdrawal_id :bigint
 #
 
 class Operation < ApplicationRecord
@@ -21,6 +23,7 @@ class Operation < ApplicationRecord
   set_start_date :date
   belongs_to :type, touch: true
   belongs_to :user, touch: true
+  belongs_to :withdrawal, optional: true, touch: true
 
   validates :note, length: { maximum: 4000 }, presence: false
   validates :sign, presence: true
@@ -30,10 +33,17 @@ class Operation < ApplicationRecord
   validates :date, presence: true
 
   validate :type_must_be_enabled
+  validate :withdrawal_must_belong_to_same_user
 
   def type_must_be_enabled
     if will_save_change_to_type_id? && type && type.disabled == true
       errors.add(:type_id, "categoria disattivata")
+    end
+  end
+
+  def withdrawal_must_belong_to_same_user
+    if withdrawal_id.present? && withdrawal && withdrawal.user_id != user_id
+      errors.add(:withdrawal_id, "prelievo di un altro utente")
     end
   end
 

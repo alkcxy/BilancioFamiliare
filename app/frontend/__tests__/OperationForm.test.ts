@@ -5,6 +5,9 @@ import OperationForm from '../views/operations/OperationForm.vue'
 
 const mocks = vi.hoisted(() => ({
   opPost: vi.fn().mockResolvedValue({ id: 99 }),
+  opPut: vi.fn().mockResolvedValue({ id: 5 }),
+  opGet: vi.fn(),
+  wdGetList: vi.fn(),
   apiPost: vi.fn(),
   route: { params: {} as Record<string, string>, query: {} as Record<string, string> },
 }))
@@ -49,11 +52,22 @@ vi.mock('../services/userService', () => ({
 vi.mock('../services/operationService', () => ({
   operationService: {
     post: mocks.opPost,
+    put: mocks.opPut,
+    get: mocks.opGet,
     spending_limit_cap: vi.fn().mockReturnValue(null),
     spending_limit_amount: vi.fn().mockReturnValue(null),
     month: vi.fn().mockResolvedValue([]),
     year: vi.fn().mockResolvedValue([]),
   },
+}))
+
+const WITHDRAWALS = [
+  { id: 3, amount: 200, date: '2026-01-10', note: 'Contanti', year: 2026, month: 1, day: 10, user_id: 1, complete: false, archive: false, user: { id: 1, name: 'Tester' }, created_at: '', updated_at: '', url: '' },
+  { id: 4, amount: 100, date: '2026-01-05', note: 'FONDO', year: 2026, month: 1, day: 5, user_id: 2, complete: false, archive: false, user: { id: 2, name: 'Altro' }, created_at: '', updated_at: '', url: '' },
+]
+
+vi.mock('../services/withdrawalService', () => ({
+  withdrawalService: { getList: mocks.wdGetList },
 }))
 
 vi.mock('../lib/api', () => ({
@@ -77,6 +91,8 @@ describe('OperationForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.opPost.mockResolvedValue({ id: 99 })
+    mocks.opPut.mockResolvedValue({ id: 5 })
+    mocks.wdGetList.mockResolvedValue(WITHDRAWALS)
     mocks.apiPost.mockResolvedValue([])
     mocks.route.params = {}
     mocks.route.query = {}
@@ -374,6 +390,92 @@ describe('OperationForm', () => {
       expect(warnSpy.mock.calls.flat().join(' ')).not.toMatch(/unmount/i)
       warnSpy.mockRestore()
       vi.useRealTimers()
+    })
+  })
+
+  describe('withdrawal link', () => {
+    async function fillRequiredFields(wrapper: Awaited<ReturnType<typeof mountForm>>) {
+      await wrapper.find('#op-type').setValue('Alimentari')
+      await nextTick()
+      await wrapper.find('#op-sign').setValue('-')
+      await wrapper.find('#op-amount').setValue(20)
+    }
+
+    it('shows the withdrawal select only for expenses (sign "-")', async () => {
+      const wrapper = await mountForm()
+      expect(wrapper.find('#op-withdrawal').exists()).toBe(false)
+
+      await wrapper.find('#op-sign').setValue('+')
+      expect(wrapper.find('#op-withdrawal').exists()).toBe(false)
+
+      await wrapper.find('#op-sign').setValue('-')
+      expect(wrapper.find('#op-withdrawal').exists()).toBe(true)
+      const options = wrapper.findAll('#op-withdrawal option').map((o) => o.text())
+      expect(options.some((t) => t.includes('200'))).toBe(true)
+    })
+
+    it('sends withdrawal_id when a withdrawal is selected on an expense', async () => {
+      const wrapper = await mountForm()
+      await fillRequiredFields(wrapper)
+      await wrapper.find('#op-withdrawal').setValue('3')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '-', withdrawal_id: 3 }))
+    })
+
+    it('sends withdrawal_id null when no withdrawal is selected', async () => {
+      const wrapper = await mountForm()
+      await fillRequiredFields(wrapper)
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ withdrawal_id: null }))
+    })
+
+    it('sends withdrawal_id null for income even if a withdrawal was selected', async () => {
+      const wrapper = await mountForm()
+      await fillRequiredFields(wrapper)
+      await wrapper.find('#op-withdrawal').setValue('3')
+      await wrapper.find('#op-sign').setValue('+')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '+', withdrawal_id: null }))
+    })
+
+    it('pre-fills the withdrawal in edit mode and keeps it on update', async () => {
+      mocks.route.params = { id: '5' }
+      mocks.opGet.mockResolvedValue({
+        id: 5, note: 'Spesa', sign: '-', amount: 30, type_id: 1, user_id: 1,
+        year: 2026, month: 1, day: 11, withdrawal_id: 4,
+        withdrawal: { id: 4, date: '2026-01-05', amount: 100 },
+      })
+      const wrapper = await mountForm()
+      await flushPromises()
+
+      expect((wrapper.find('#op-withdrawal').element as HTMLSelectElement).value).toBe('4')
+
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ withdrawal_id: 4 }))
+    })
+
+    it('allows unlinking a withdrawal in edit mode', async () => {
+      mocks.route.params = { id: '5' }
+      mocks.opGet.mockResolvedValue({
+        id: 5, note: 'Spesa', sign: '-', amount: 30, type_id: 1, user_id: 1,
+        year: 2026, month: 1, day: 11, withdrawal_id: 4,
+      })
+      const wrapper = await mountForm()
+      await flushPromises()
+
+      await wrapper.find('#op-withdrawal').setValue('')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ withdrawal_id: null }))
     })
   })
 })

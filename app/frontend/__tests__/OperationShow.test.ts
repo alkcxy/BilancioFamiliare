@@ -1,0 +1,73 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import OperationShow from '../views/operations/OperationShow.vue'
+
+const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  destroy: vi.fn(),
+  route: { params: { id: '7' } as Record<string, string> },
+  push: vi.fn(),
+}))
+
+vi.mock('vue-router', () => ({
+  useRoute: () => mocks.route,
+  useRouter: () => ({ push: mocks.push }),
+}))
+
+const GLOBAL_STUBS = {
+  stubs: {
+    RouterLink: { template: '<a :href="to"><slot /></a>', props: ['to'] },
+  },
+}
+
+vi.mock('../services/operationService', () => ({
+  operationService: { get: mocks.get, destroy: mocks.destroy },
+}))
+
+const BASE_OP = {
+  id: 7,
+  note: 'Spesa',
+  sign: '-',
+  amount: 30,
+  type_id: 1,
+  user_id: 1,
+  date: '2026-01-11',
+  year: 2026,
+  month: 1,
+  day: 11,
+  type: { id: 1, name: 'Alimentari' },
+  user: { id: 1, name: 'Tester' },
+  created_at: 0,
+  updated_at: 0,
+  url: '/operations/7.json',
+}
+
+describe('OperationShow', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('shows a link to the linked withdrawal', async () => {
+    mocks.get.mockResolvedValue({
+      ...BASE_OP,
+      withdrawal_id: 3,
+      withdrawal: { id: 3, date: '2026-01-10', amount: 200 },
+    })
+    const wrapper = mount(OperationShow, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Prelievo')
+    const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
+    expect(hrefs).toContain('/withdrawals/3')
+  })
+
+  it('does not show the withdrawal link when the operation is not linked', async () => {
+    mocks.get.mockResolvedValue({ ...BASE_OP, withdrawal_id: null })
+    const wrapper = mount(OperationShow, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Prelievo n.')
+    const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
+    expect(hrefs.some((h) => h?.startsWith('/withdrawals/'))).toBe(false)
+  })
+})

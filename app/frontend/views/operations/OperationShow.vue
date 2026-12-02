@@ -30,6 +30,12 @@ async function destroy() {
       <li><strong>Tipo:</strong> {{ op.type.name }}</li>
       <li><strong>Utente:</strong> {{ op.user.name }}</li>
       <li><strong>Importo:</strong> {{ op.sign }} {{ op.amount }}</li>
+      <li v-if="op.withdrawal">
+        <strong>Prelievo:</strong>
+        <router-link :to="`/withdrawals/${op.withdrawal.id}`">
+          Prelievo n. {{ op.withdrawal.id }} del {{ op.withdrawal.date }} ({{ op.withdrawal.amount }} €)
+        </router-link>
+      </li>
     </ul>
     <p>{{ op.note }}</p>
     <router-link :to="`/operations/${op.id}/edit`" class="btn btn-warning">✏</router-link>
