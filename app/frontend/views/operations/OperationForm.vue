@@ -381,8 +381,9 @@ async function submit() {
         <div class="col-sm-10">
           <select id="op-withdrawal" v-model.number="withdrawalId" class="form-control">
             <option :value="null">Nessun prelievo</option>
-            <option v-for="w in withdrawals" :key="w.id" :value="w.id">
-              {{ w.date }} — {{ currency(w.amount) }}<template v-if="w.note"> ({{ w.note }})</template>
+            <option v-for="w in withdrawals" :key="w.id" :value="w.id"
+                    :disabled="w.remaining != null && w.remaining <= 0">
+              {{ w.date }} — {{ currency(w.amount) }}<template v-if="w.remaining != null"> (rimanenti {{ currency(w.remaining) }})</template><template v-if="w.note"> ({{ w.note }})</template>
             </option>
           </select>
         </div>

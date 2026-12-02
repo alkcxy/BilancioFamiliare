@@ -130,6 +130,7 @@ export interface Withdrawal {
   archive: boolean
   user: OperationUser
   operations?: WithdrawalOperation[]
+  remaining?: number
   created_at: string
   updated_at: string
   url: string

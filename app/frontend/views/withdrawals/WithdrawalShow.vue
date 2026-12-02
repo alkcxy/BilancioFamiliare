@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { withdrawalService } from '../../services/withdrawalService'
+import { currency } from '../../utils/format'
 import type { Withdrawal } from '../../types'
 
 const route = useRoute()
 const w = ref<Withdrawal | null>(null)
+
+const spent = computed(() => (w.value?.operations ?? []).reduce((acc, o) => acc + o.amount, 0))
+const remaining = computed(() =>
+  w.value ? w.value.remaining ?? w.value.amount - spent.value : 0,
+)
 
 onMounted(async () => { w.value = await withdrawalService.get(route.params.id as string) })
 </script>
@@ -21,7 +27,9 @@ onMounted(async () => { w.value = await withdrawalService.get(route.params.id as
     </div>
     <p><strong>Data del ritiro:</strong> {{ w.date }}</p>
     <p><strong>Utente:</strong> {{ w.user.name }}</p>
-    <p><strong>Prelevati:</strong> {{ w.amount }}</p>
+    <p><strong>Prelevati:</strong> {{ currency(w.amount) }}</p>
+    <p><strong>Spesi in operazioni collegate:</strong> {{ currency(spent) }}</p>
+    <p><strong>Rimanenti:</strong> {{ currency(remaining) }}</p>
     <p><strong>Note:</strong><br /><pre>{{ w.note }}</pre></p>
     <h2>Operazioni collegate</h2>
     <p v-if="!w.operations || w.operations.length === 0">Nessuna operazione collegata a questo prelievo.</p>
