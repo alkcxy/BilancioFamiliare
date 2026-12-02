@@ -4,11 +4,16 @@ import { useRoute } from 'vue-router'
 import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
 import { filterByOr } from '../../utils/operationsGrouping'
+import { buildChartData } from '../../utils/chartData'
+import { monthVsAvgIncome } from '../../utils/periodSummary'
+import { MONTHS } from '../../utils/months'
 import FilterTypes from '../FilterTypes.vue'
+import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
+import MonthSpendingTop from '../../components/MonthSpendingTop.vue'
+import BarChart from '../../components/charts/BarChart.vue'
 import NavigationMonth from './NavigationMonth.vue'
 import TitleMonth from './TitleMonth.vue'
 import TableMonth from './TableMonth.vue'
-import PieChartPerUser from './PieChartPerUser.vue'
 import type { Type } from '../../types'
 
 const route = useRoute()
@@ -21,16 +26,25 @@ const selectedTypes = ref<Type[]>([])
 const failed = ref(false)
 
 const allOps = computed(() => (store.byYear.get(year.value) ?? []).filter((o) => o.month === month.value))
+// previous year too, for the trailing 12-month average income
+const windowOps = computed(() => [
+  ...(store.byYear.get(year.value) ?? []),
+  ...(store.byYear.get(year.value - 1) ?? []),
+])
 
 const filteredOps = computed(() =>
   selectedTypes.value.length ? filterByOr(allOps.value, 'type.id', selectedTypes.value) : allOps.value,
 )
 
+const monthBar = computed(() => monthVsAvgIncome(allOps.value, windowOps.value, year.value, month.value))
+const monthBarTitle = computed(() => `${MONTHS[month.value - 1].name} ${year.value} vs media entrate (12 mesi)`)
+const chartData = computed(() => buildChartData(filteredOps.value))
+
 watch(
   [year, month],
   () => {
     failed.value = false
-    operationService.month(year.value, month.value).catch(() => {
+    Promise.all([operationService.month(year.value, month.value), operationService.year(year.value - 1)]).catch(() => {
       failed.value = true
     })
   },
@@ -47,11 +61,28 @@ async function destroy(id: number) {
   <div>
     <TitleMonth :year="year" :month="month" />
     <NavigationMonth :year="year" :month="month" />
+    <SpendingVsIncomeBar
+      :title="monthBarTitle"
+      :income-ref="monthBar.incomeRef"
+      :total-spending="monthBar.totalSpending"
+      :by-type="monthBar.byType"
+      :over="monthBar.over"
+    />
+    <MonthSpendingTop :year="year" :month="month" />
+    <template v-for="(item, i) in chartData.perDayBySign" :key="i">
+      <div v-if="item.data.labels.length" class="card mb-3">
+        <div class="card-header">
+          <h3 class="card-title mb-0 fs-6">{{ item.cat }} medie giornaliere per tipologia</h3>
+        </div>
+        <div class="card-body">
+          <BarChart :data="item.data" />
+        </div>
+      </div>
+    </template>
     <FilterTypes @changed="selectedTypes = $event" />
     <div v-if="failed" class="alert alert-danger">
       Impossibile caricare le operazioni. Ricarica la pagina.
     </div>
     <TableMonth :operations="filteredOps" @destroy="destroy" />
-    <PieChartPerUser :operations="filteredOps" />
   </div>
 </template>

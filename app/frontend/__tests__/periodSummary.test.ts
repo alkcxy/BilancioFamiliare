@@ -1,0 +1,164 @@
+import { describe, it, expect } from 'vitest'
+import {
+  spendingTypeIds,
+  avgMonthlyIncome12m,
+  monthVsAvgIncome,
+  yearVsIncome,
+  monthlyLimitAvgForYear,
+  limitsVsIncome,
+} from '../utils/periodSummary'
+import { op } from './fixtures/operation'
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+function type(id: number, name: string, extra: Record<string, unknown> = {}) {
+  return { id, name, ...extra } as never
+}
+
+interface MkOpts {
+  sign?: '+' | '-'
+  amount?: number
+  typeId?: number
+  t?: ReturnType<typeof type>
+  year?: number
+  month?: number
+  day?: number
+}
+
+function mk(id: number, opts: MkOpts = {}) {
+  const {
+    sign = '-',
+    amount = 100,
+    typeId = 1,
+    t = type(typeId, `Cat${typeId}`),
+    year = 2026,
+    month = 3,
+    day = 10,
+  } = opts
+  return op({ id, sign, amount, type_id: typeId, type: t, year, month, day, date: `${year}-${pad2(month)}-${pad2(day)}` })
+}
+
+const STIPENDIO = type(9, 'Stipendio')
+
+describe('spendingTypeIds', () => {
+  it('marks a type with at least one debit as spending; pure-credit types are income', () => {
+    const ops = [mk(1, { sign: '-', typeId: 1 }), mk(2, { sign: '+', typeId: 9, t: STIPENDIO })]
+    expect([...spendingTypeIds(ops)].sort((a, b) => a - b)).toEqual([1])
+  })
+})
+
+describe('avgMonthlyIncome12m', () => {
+  it('averages income over the 12 months ending at (year, month), excluding older ops and credits on spending types', () => {
+    const ops = [
+      mk(1, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: 2026, month: 3 }),
+      mk(2, { sign: '+', amount: 600, typeId: 9, t: STIPENDIO, year: 2025, month: 4 }), // window starts 2025-04
+      mk(3, { sign: '+', amount: 9999, typeId: 9, t: STIPENDIO, year: 2025, month: 3 }), // outside window
+      mk(4, { sign: '+', amount: 500, typeId: 1, year: 2026, month: 3 }), // credit on a spending type: refund, not income
+      mk(5, { sign: '-', amount: 100, typeId: 1, year: 2026, month: 3 }),
+    ]
+    expect(avgMonthlyIncome12m(ops, 2026, 3)).toBe(150) // (1200 + 600) / 12
+  })
+
+  it('rounds to 2 decimals like the backend', () => {
+    const ops = [mk(1, { sign: '+', amount: 1000, typeId: 9, t: STIPENDIO, year: 2026, month: 1 })]
+    expect(avgMonthlyIncome12m(ops, 2026, 1)).toBeCloseTo(1000 / 12, 2)
+  })
+})
+
+describe('monthVsAvgIncome', () => {
+  const monthOps = [
+    mk(1, { sign: '-', amount: 300, typeId: 1, t: type(1, 'Casa'), year: 2026, month: 11 }),
+    mk(2, { sign: '-', amount: 200, typeId: 2, t: type(2, 'Auto'), year: 2026, month: 11 }),
+    mk(3, { sign: '+', amount: 50, typeId: 1, t: type(1, 'Casa'), year: 2026, month: 11 }), // refund lowers net spending
+    mk(4, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: 2026, month: 11 }),
+  ]
+  // 12 income ops of 1200 inside the window 2025-12 .. 2026-11
+  const windowOps = Array.from({ length: 12 }, (_, i) =>
+    mk(100 + i, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: i === 0 ? 2025 : 2026, month: i === 0 ? 12 : i }))
+
+  it('computes net spending of the month vs the trailing 12-month average income', () => {
+    const res = monthVsAvgIncome(monthOps, windowOps, 2026, 11)
+    expect(res.totalSpending).toBeCloseTo(450) // 300 + 200 - 50 refund
+    expect(res.incomeRef).toBeCloseTo(1200)
+    expect(res.over).toBe(false)
+    expect(res.byType).toEqual([
+      { type_id: 1, name: 'Casa', amount: 250 },
+      { type_id: 2, name: 'Auto', amount: 200 },
+    ])
+  })
+
+  it('flags over when net spending exceeds the average income', () => {
+    const res = monthVsAvgIncome([mk(1, { sign: '-', amount: 1300, typeId: 1, year: 2026, month: 11 })], windowOps, 2026, 11)
+    expect(res.totalSpending).toBeCloseTo(1300)
+    expect(res.incomeRef).toBeCloseTo(1200)
+    expect(res.over).toBe(true)
+  })
+})
+
+describe('yearVsIncome', () => {
+  it('compares yearly net spending against yearly income', () => {
+    const yOps = [
+      mk(1, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: 2026, month: 1 }),
+      mk(2, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: 2026, month: 2 }),
+      mk(3, { sign: '-', amount: 1000, typeId: 1, t: type(1, 'Casa'), year: 2026, month: 5 }),
+      mk(4, { sign: '+', amount: 100, typeId: 1, t: type(1, 'Casa'), year: 2026, month: 6 }),
+    ]
+    const res = yearVsIncome(yOps)
+    expect(res.incomeRef).toBeCloseTo(2400)
+    expect(res.totalSpending).toBeCloseTo(900)
+    expect(res.over).toBe(false)
+    expect(res.byType).toEqual([{ type_id: 1, name: 'Casa', amount: 900 }])
+  })
+
+  it('flags over when spending exceeds income', () => {
+    const yOps = [
+      mk(1, { sign: '+', amount: 1000, typeId: 9, t: STIPENDIO, year: 2026, month: 1 }),
+      mk(2, { sign: '-', amount: 1500, typeId: 1, year: 2026, month: 2 }),
+    ]
+    expect(yearVsIncome(yOps).over).toBe(true)
+  })
+})
+
+describe('monthlyLimitAvgForYear', () => {
+  it('averages the effective monthly limit over the 12 months of the year (mid-year change)', () => {
+    const t = type(1, 'Sport', {
+      spending_limit: {
+        '1': { year: 2026, month: 1, amount: 100 },
+        '2': { year: 2026, month: 7, amount: 200 },
+      },
+    })
+    expect(monthlyLimitAvgForYear(t, 2026)).toBe(150) // (6*100 + 6*200) / 12
+  })
+
+  it('falls back to spending_roof when no limit entry applies', () => {
+    expect(monthlyLimitAvgForYear(type(1, 'Casa', { spending_roof: 100 }), 2026)).toBe(100)
+  })
+
+  it('applies a limit entry from a previous year to all 12 months', () => {
+    const t = type(1, 'Casa', { spending_limit: { '1': { year: 2025, month: 6, amount: 80 } } })
+    expect(monthlyLimitAvgForYear(t, 2026)).toBe(80)
+  })
+
+  it('returns 0 when the type has neither limit nor roof', () => {
+    expect(monthlyLimitAvgForYear(type(1, 'Altro'), 2026)).toBe(0)
+  })
+})
+
+describe('limitsVsIncome', () => {
+  it('sums the yearly average limits of the types present in the year vs the average monthly income of the year', () => {
+    const yOps = [
+      mk(1, { sign: '+', amount: 2400, typeId: 9, t: STIPENDIO, year: 2026, month: 1 }),
+      mk(2, { sign: '-', amount: 500, typeId: 1, t: type(1, 'Casa', { spending_limit: { '1': { year: 2026, month: 1, amount: 100 } } }), year: 2026, month: 2 }),
+      mk(3, { sign: '-', amount: 800, typeId: 2, t: type(2, 'Sport', { spending_roof: 200 }), year: 2026, month: 3 }),
+      mk(4, { sign: '-', amount: 50, typeId: 3, t: type(3, 'Extra'), year: 2026, month: 4 }), // no roof: excluded from limits
+    ]
+    const res = limitsVsIncome(yOps, 2026)
+    expect(res.incomeRef).toBeCloseTo(200) // 2400 / 12
+    expect(res.totalLimit).toBeCloseTo(300)
+    expect(res.over).toBe(true)
+    expect(res.byType).toEqual([
+      { type_id: 2, name: 'Sport', amount: 200 },
+      { type_id: 1, name: 'Casa', amount: 100 },
+    ])
+  })
+})

@@ -13,11 +13,23 @@ import type { Operation } from '../types'
 import { MONTHS } from '../utils/months'
 import { currency, formatDate, formatYearMonth } from '../utils/format'
 
+// without props the component shows the current month/year (home page);
+// with year+month it renders only the card of that period
+const props = withDefaults(defineProps<{ year?: number; month?: number }>(), {})
+
 const pad2 = (n: number) => String(n).padStart(2, '0')
 const now = new Date()
-const year = now.getFullYear()
-const month = now.getMonth() + 1
-const refDate = `${year}-${pad2(month)}-${pad2(now.getDate())}`
+const year = computed(() => props.year ?? now.getFullYear())
+const month = computed(() => props.month ?? now.getMonth() + 1)
+// for an explicit period the roof is evaluated at the end of that month
+const refDate = computed(() => {
+  if (props.year !== undefined && props.month !== undefined) {
+    const lastDay = new Date(year.value, month.value, 0).getDate()
+    return `${year.value}-${pad2(month.value)}-${pad2(lastDay)}`
+  }
+  return `${year.value}-${pad2(month.value)}-${pad2(now.getDate())}`
+})
+const singleMonth = computed(() => props.year !== undefined && props.month !== undefined)
 
 const loading = ref(true)
 const failed = ref(false)
@@ -27,10 +39,10 @@ const yearNoRoofTop = ref<MonthSpendingEntry[]>([])
 const yearOps = ref<Operation[]>([])
 const modalEntry = ref<{ typeId: number; typeName: string } | null>(null)
 
-const monthLabel = computed(() => `${MONTHS[month - 1].name} ${year}`)
+const monthLabel = computed(() => `${MONTHS[month.value - 1].name} ${year.value}`)
 const monthTopAbsolute = computed(() => result.value?.topAbsolute.slice(0, 5) ?? [])
 const yearTopAbsolute = computed(() =>
-  yearSpendingTop(yearOps.value, year, refDate, 1000)
+  yearSpendingTop(yearOps.value, year.value, refDate.value, 1000)
     .topAbsolute.filter((e) => e.roof !== null)
     .slice(0, 5),
 )
@@ -65,11 +77,11 @@ onUnmounted(() => {
 
 onMounted(async () => {
   try {
-    const ops = await operationService.year(year)
+    const ops = await operationService.year(year.value)
     yearOps.value = ops
-    result.value = monthSpendingTop(ops.filter((o) => o.month === month), ops, refDate, 1000)
-    yearTop.value = yearSpendingTop(ops, year, refDate)
-    yearNoRoofTop.value = yearTopBySpendNoRoof(ops, year, refDate, 5)
+    result.value = monthSpendingTop(ops.filter((o) => o.month === month.value), ops, refDate.value, 1000)
+    yearTop.value = yearSpendingTop(ops, year.value, refDate.value)
+    yearNoRoofTop.value = yearTopBySpendNoRoof(ops, year.value, refDate.value, 5)
   } catch {
     failed.value = true
   } finally {
@@ -143,7 +155,7 @@ onMounted(async () => {
     </div>
   </div>
 
-  <div v-if="yearTop" class="card mb-3">
+  <div v-if="!singleMonth && yearTop" class="card mb-3">
     <div class="card-header">
       <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top per categoria</h3>
     </div>
@@ -200,7 +212,7 @@ onMounted(async () => {
     </div>
   </div>
 
-  <div v-if="yearTop" class="card mb-3">
+  <div v-if="!singleMonth && yearTop" class="card mb-3">
     <div class="card-header">
       <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie</h3>
     </div>
