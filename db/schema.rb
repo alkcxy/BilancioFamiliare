@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_03_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_000000) do
   create_table "operation_withdrawals", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.bigint "operation_id", null: false
     t.bigint "withdrawal_id", null: false
@@ -106,8 +106,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_000000) do
     t.index ["year"], name: "index_withdrawals_on_year"
   end
 
-  add_foreign_key "operation_withdrawals", "operations"
-  add_foreign_key "operation_withdrawals", "withdrawals"
+  add_foreign_key "operation_withdrawals", "operations", on_delete: :cascade
+  add_foreign_key "operation_withdrawals", "withdrawals", on_delete: :cascade
   add_foreign_key "operations", "types"
   add_foreign_key "operations", "users"
 end
