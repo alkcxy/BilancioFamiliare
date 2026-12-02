@@ -142,6 +142,28 @@ describe('OperationForm', () => {
     })
   })
 
+    it('ignores an invalid sign in query params', async () => {
+      mocks.route.query = { sign: 'foo' }
+      const wrapper = await mountForm()
+
+      expect((wrapper.vm.$.setupState as any).sign).toBe('')
+      expect((wrapper.find('#op-sign').element as HTMLSelectElement).value).toBe('')
+    })
+
+    it('ignores a user_id that is not a known user and falls back to the current user', async () => {
+      mocks.route.query = { user_id: '999' }
+      const wrapper = await mountForm()
+
+      expect((wrapper.find('#op-user').element as HTMLSelectElement).value).toBe('1')
+    })
+
+    it('applies a valid user_id from query params', async () => {
+      mocks.route.query = { user_id: '2' }
+      const wrapper = await mountForm()
+
+      expect((wrapper.find('#op-user').element as HTMLSelectElement).value).toBe('2')
+    })
+
   describe('searchable type field', () => {
     it('renders a text input for type search', async () => {
       const wrapper = await mountForm()

@@ -209,8 +209,13 @@ onMounted(async () => {
       const qt = types.value.find((t) => t.id === Number(q.type_id))
       if (qt && qt.disabled !== true && !parentTypeIds.value.has(qt.id)) typeId.value = qt.id
     }
-    userId.value = q.user_id ? Number(q.user_id) : (auth.currentUser?.id ?? null)
-    if (q.sign) sign.value = q.sign as '+' | '-'
+    const qUser = Number(q.user_id)
+    if (q.user_id && Number.isInteger(qUser) && users.value.some((u) => u.id === qUser)) {
+      userId.value = qUser
+    } else {
+      userId.value = auth.currentUser?.id ?? null
+    }
+    if (q.sign === '+' || q.sign === '-') sign.value = q.sign
     const qAmount = Number(q.amount)
     if (Number.isFinite(qAmount) && qAmount > 0) amount.value = qAmount
     if (q.note) note.value = String(q.note)
