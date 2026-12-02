@@ -38,7 +38,7 @@ async function archive(id: number) {
           <td>{{ currency(w.amount) }}</td>
           <td>
             <span v-if="(w.remaining ?? 0) <= 0" class="badge bg-danger">esaurito</span>
-            <template v-else>{{ currency(w.remaining ?? 0) }}</template>
+            <template v-else><span class="badge bg-success">spendibile</span> {{ currency(w.remaining ?? 0) }}</template>
           </td>
           <td><router-link :to="`/withdrawals/${w.id}`" class="btn btn-sm btn-primary">&#9432;</router-link></td>
           <td><router-link :to="`/withdrawals/${w.id}/edit`" class="btn btn-sm btn-warning">✏</router-link></td>

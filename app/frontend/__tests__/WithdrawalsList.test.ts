@@ -54,15 +54,15 @@ describe('WithdrawalsList', () => {
     expect(wrapper.text()).toContain('12,50')
   })
 
-  it('marks exhausted withdrawals (remaining 0) with a badge', async () => {
+  it('marks open withdrawals as spendibile and exhausted ones (remaining 0) as esaurito', async () => {
     mocks.getList.mockResolvedValue([wd(1, 70), wd(2, 0)])
     const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('esaurito')
-    const badges = wrapper.findAll('.badge')
-    expect(badges.length).toBe(1)
-    expect(badges[0].text()).toBe('esaurito')
+    const badges = wrapper.findAll('.badge').map((b) => b.text())
+    expect(badges).toContain('spendibile')
+    expect(badges).toContain('esaurito')
+    expect(wrapper.text()).toContain('70,00')
   })
 
   it('shows the Archive button only on exhausted withdrawals and archives them', async () => {
