@@ -12,12 +12,17 @@ const loading = ref(false)
 const failed = ref(false)
 const shortcuts = ref<FrequentOperation[]>([])
 
-// fan geometry (rem): wrapper is a square anchored bottom-right, FAB sits in its corner
-const WRAPPER = 16
+// two-row layout (rem): wrapper anchored bottom-right, FAB in its corner,
+// satellites split ceil(n/2) on the upper row and the rest on the lower row
+const WRAPPER_W = 16
+const WRAPPER_H = 18
 const FAB_OFFSET = 1.5
 const FAB_SIZE = 3.5
-const RADIUS = 5
 const SAT_SIZE = 3.75
+const ROW_X = 9 // row center, from wrapper left
+const ROW_STEP_X = 4.75 // center distance within a row (~1rem edge gap)
+const ROW_STEP_Y = 4.75 // vertical distance between the two row centers
+const LOWER_ROW_DY = 4.25 // lower row center above the FAB center
 
 const items = computed(() =>
   shortcuts.value.map((s) => ({ ...s, to: frequentOperationQuery(s) })),
@@ -25,17 +30,21 @@ const items = computed(() =>
 
 const positions = computed(() => {
   const n = items.value.length
-  const cx = WRAPPER - FAB_OFFSET - FAB_SIZE / 2
-  const cy = WRAPPER - FAB_OFFSET - FAB_SIZE / 2
+  const cy = WRAPPER_H - FAB_OFFSET - FAB_SIZE / 2
+  const topCount = Math.ceil(n / 2)
+  const lowerY = cy - LOWER_ROW_DY
+  const upperY = lowerY - ROW_STEP_Y
   return items.value.map((item, i) => {
-    // fan upward-left: angles 180° (left) .. 270° (up), screen coords (y down)
-    const angle = n === 1 ? 225 : 180 + (90 * i) / (n - 1)
-    const rad = (angle * Math.PI) / 180
+    const upper = i < topCount
+    const count = upper ? topCount : n - topCount
+    const idxInRow = upper ? i : i - topCount
+    const x = ROW_X + (idxInRow - (count - 1) / 2) * ROW_STEP_X
+    const y = upper ? upperY : lowerY
     return {
       ...item,
       style: {
-        left: `${cx + RADIUS * Math.cos(rad)}rem`,
-        top: `${cy + RADIUS * Math.sin(rad)}rem`,
+        left: `${x}rem`,
+        top: `${y}rem`,
         width: `${SAT_SIZE}rem`,
         height: `${SAT_SIZE}rem`,
         fontSize: '1.15rem',
@@ -92,7 +101,7 @@ onUnmounted(() => {
 <template>
   <div
     class="frequent-fab"
-    style="position:fixed; bottom:0; right:0; width:16rem; height:16rem; z-index:1040;"
+    style="position:fixed; bottom:0; right:0; width:16rem; height:18rem; z-index:1040;"
     @mouseenter="show"
     @mouseleave="scheduleHide"
     @focusin="show"
@@ -109,7 +118,7 @@ onUnmounted(() => {
         :title="`${p.typeName} ${p.sign === '-' ? '−' : '+'}${currency(p.amount)}${p.note ? ` — ${p.note}` : ''} (${p.count}×)`"
       >
         {{ initials(p.typeName) }}
-        <span class="satellite-count badge rounded-pill">{{ p.count }}</span>
+        <span class="satellite-count badge rounded-pill" style="top:-0.45rem; right:-0.45rem;">{{ p.count }}</span>
       </router-link>
     </div>
 
@@ -159,16 +168,16 @@ onUnmounted(() => {
 
 .satellite-count {
   position: absolute;
-  top: -0.5rem;
-  right: -0.5rem;
   font-size: 0.7rem;
   background: #6c757d;
   color: #fff;
+  border: 0.125rem solid #fff;
+  box-shadow: 0 0.1rem 0.2rem rgba(0, 0, 0, 0.25);
 }
 
 .fan-status {
   position: absolute;
-  bottom: 8rem;
+  top: 1rem;
   right: 1rem;
   max-width: 10rem;
   text-align: right;

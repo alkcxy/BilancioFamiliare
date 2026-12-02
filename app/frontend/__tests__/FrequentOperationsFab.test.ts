@@ -152,6 +152,32 @@ describe('FrequentOperationsFab (fan of satellites)', () => {
     await flushPromises()
 
     expect(satellites(wrapper)).toHaveLength(5)
+
+    // satellites laid out on TWO distinct rows above the FAB
+    const sats = satellites(wrapper)
+    const rows: Record<string, number[]> = {}
+    sats.forEach((s) => {
+      const style = s.attributes('style')
+      const t = /top: ([\d.]+)rem/.exec(style)![1]
+      const l = Number(/left: ([\d.]+)rem/.exec(style)![1])
+      ;(rows[t] ??= []).push(l)
+    })
+    expect(Object.keys(rows)).toHaveLength(2)
+    expect(Object.values(rows).map((r) => r.length).sort((a, b) => b - a)).toEqual([3, 2])
+    // same-row centers are farther apart than the old arc layout (> 4rem center distance)
+    Object.values(rows).forEach((xs) => {
+      xs.sort((a, b) => a - b)
+      for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThan(4)
+    })
+    // hover wrapper tall enough to contain both rows
+    expect(wrapper.attributes('style')).toContain('18rem')
+    // count badge sits OUTSIDE the circle (negative offset) so it never covers the label
+    sats.forEach((s) => {
+      const badge = s.find('.satellite-count')
+      expect(badge.exists()).toBe(true)
+      expect(badge.attributes('style')).toContain('top: -0.45rem')
+      expect(badge.attributes('style')).toContain('right: -0.45rem')
+    })
   })
 
   it('(g) shows an empty-state message when there are no operations', async () => {
