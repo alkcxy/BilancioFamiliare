@@ -30,8 +30,8 @@ const userId = ref<number | null>(null)
 const sign = ref<'+' | '-' | ''>('')
 const amount = ref<number | null>(null)
 const note = ref('')
-const withdrawalIds = ref<number[]>([])
-const withdrawalToAdd = ref<number | null>(null)
+const useCash = ref(false)
+const existingWithdrawalIds = ref<number[]>([])
 
 // repeater fields (only on create)
 const repeat = ref(0)
@@ -79,12 +79,27 @@ const filteredTypes = computed(() => {
   return selectableTypes.value.filter((t) => typeOptionLabel(t).toLowerCase().includes(q))
 })
 
-// Open withdrawals still spendable, oldest first; already-selected ones are disabled
-const availableWithdrawals = computed(() =>
-  [...withdrawals.value]
+// With the cash flag on, auto-select open withdrawals FIFO (oldest first)
+// until their remaining amounts cover the expense; existing links are kept
+const withdrawalIds = computed<number[]>(() => {
+  if (sign.value !== '-' || !useCash.value) return []
+  const selected = new Set(existingWithdrawalIds.value)
+  if (amount.value == null) return [...selected]
+  const byDate = [...withdrawals.value]
     .filter((w) => (w.remaining ?? 0) > 0)
-    .sort((a, b) => a.date.localeCompare(b.date)),
-)
+    .sort((a, b) => a.date.localeCompare(b.date))
+  let covered = withdrawals.value
+    .filter((w) => selected.has(w.id))
+    .reduce((acc, w) => acc + (w.remaining ?? 0), 0)
+  for (const w of byDate) {
+    if (covered >= amount.value) break
+    if (!selected.has(w.id)) {
+      selected.add(w.id)
+      covered += w.remaining ?? 0
+    }
+  }
+  return byDate.filter((w) => selected.has(w.id)).map((w) => w.id)
+})
 
 const selectedWithdrawals = computed(() =>
   withdrawalIds.value
@@ -92,24 +107,13 @@ const selectedWithdrawals = computed(() =>
     .filter((w): w is Withdrawal => !!w),
 )
 
-function addWithdrawal() {
-  if (withdrawalToAdd.value != null && !withdrawalIds.value.includes(withdrawalToAdd.value)) {
-    withdrawalIds.value.push(withdrawalToAdd.value)
-  }
-  withdrawalToAdd.value = null
-}
-
-function removeWithdrawal(id: number) {
-  withdrawalIds.value = withdrawalIds.value.filter((wid) => wid !== id)
-}
-
 // sum of the remaining amounts of the selected withdrawals
 const selectedRemaining = computed(() =>
   selectedWithdrawals.value.reduce((acc, w) => acc + (w.remaining ?? 0), 0),
 )
 
 const coverageHint = computed(() => {
-  if (sign.value !== '-' || withdrawalIds.value.length === 0 || amount.value == null) return null
+  if (sign.value !== '-' || !useCash.value || withdrawalIds.value.length === 0 || amount.value == null) return null
   const missing = amount.value - selectedRemaining.value
   return missing <= 0
     ? { ok: true, text: `I prelievi selezionati coprono l'importo (rimanenti ${currency(selectedRemaining.value)}).` }
@@ -245,7 +249,8 @@ onMounted(async () => {
     sign.value = op.sign
     amount.value = op.amount
     note.value = op.note
-    withdrawalIds.value = op.withdrawal_ids ?? []
+    existingWithdrawalIds.value = op.withdrawal_ids ?? []
+    useCash.value = existingWithdrawalIds.value.length > 0
   } else {
     const q = route.query
     if (q.type_id) {
@@ -275,6 +280,7 @@ async function submit() {
   if (amount.value == null) errors.value.push('L\'importo è obbligatorio.')
   if (
     sign.value === '-' &&
+    useCash.value &&
     withdrawalIds.value.length > 0 &&
     amount.value != null &&
     selectedRemaining.value < amount.value
@@ -424,29 +430,29 @@ async function submit() {
         </div>
       </div>
 
-      <div v-if="sign === '-'" id="op-withdrawals" class="row mb-3">
+      <div v-if="sign === '-'" class="row mb-3">
+        <div class="col-sm-10 offset-sm-2">
+          <div class="form-check">
+            <input id="op-use-cash" v-model="useCash" type="checkbox" class="form-check-input" />
+            <label for="op-use-cash" class="form-check-label">Usa contanti (prelievi)</label>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="sign === '-' && useCash" id="op-withdrawals" class="row mb-3">
         <label class="col-sm-2 col-form-label">Prelievi</label>
         <div class="col-sm-10">
           <div v-if="coverageHint" id="coverage-hint" class="alert mb-2 py-2"
                :class="coverageHint.ok ? 'alert-success' : 'alert-warning'">
             {{ coverageHint.text }}
           </div>
-          <ul v-if="selectedWithdrawals.length" id="op-withdrawals-list" class="list-group mb-2">
-            <li v-for="w in selectedWithdrawals" :key="w.id"
-                class="list-group-item py-1 small d-flex justify-content-between align-items-center"
+          <ul v-if="selectedWithdrawals.length" id="op-withdrawals-list" class="list-group">
+            <li v-for="w in selectedWithdrawals" :key="w.id" class="list-group-item py-1 small"
                 :data-withdrawal-id="w.id">
-              <span>{{ w.date }} — {{ currency(w.amount) }}<template v-if="w.remaining != null"> (rimanenti {{ currency(w.remaining) }})</template><template v-if="w.note"> ({{ w.note }})</template></span>
-              <button type="button" class="btn btn-sm btn-outline-danger py-0 ms-2"
-                      :data-remove-withdrawal="w.id" @click="removeWithdrawal(w.id)">✕</button>
+              {{ w.date }} — {{ currency(w.amount) }}<template v-if="w.remaining != null"> (rimanenti {{ currency(w.remaining) }})</template><template v-if="w.note"> ({{ w.note }})</template>
             </li>
           </ul>
-          <select id="op-withdrawal-add" v-model.number="withdrawalToAdd" class="form-control" @change="addWithdrawal">
-            <option :value="null">Aggiungi prelievo…</option>
-            <option v-for="w in availableWithdrawals" :key="w.id" :value="w.id"
-                    :disabled="withdrawalIds.includes(w.id)">
-              {{ w.date }} — {{ currency(w.amount) }}<template v-if="w.remaining != null"> (rimanenti {{ currency(w.remaining) }})</template><template v-if="w.note"> ({{ w.note }})</template>
-            </option>
-          </select>
+          <p v-else class="text-muted small mb-0">Nessun prelievo selezionato.</p>
         </div>
       </div>
 
