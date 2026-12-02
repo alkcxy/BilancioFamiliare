@@ -23,6 +23,13 @@ class Withdrawal < ApplicationRecord
   validates :user_id, presence: true
   validates :date, presence: true
 
+  # Amount still spendable: withdrawal amount minus linked operations.
+  # Pass except: to skip an already-linked operation (e.g. on update).
+  def remaining_amount(except: nil)
+    ops = except&.persisted? ? operations.where.not(id: except.id) : operations
+    amount - ops.sum(&:amount)
+  end
+
   before_save do
      self.year = date.year
      self.month = date.month

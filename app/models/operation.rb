@@ -34,6 +34,7 @@ class Operation < ApplicationRecord
 
   validate :type_must_be_enabled
   validate :withdrawal_must_belong_to_same_user
+  validate :withdrawal_must_have_remaining_amount
 
   def type_must_be_enabled
     if will_save_change_to_type_id? && type && type.disabled == true
@@ -44,6 +45,15 @@ class Operation < ApplicationRecord
   def withdrawal_must_belong_to_same_user
     if withdrawal_id.present? && withdrawal && withdrawal.user_id != user_id
       errors.add(:withdrawal_id, "prelievo di un altro utente")
+    end
+  end
+
+  def withdrawal_must_have_remaining_amount
+    return if withdrawal_id.blank? || withdrawal.nil?
+    if withdrawal.complete?
+      errors.add(:withdrawal_id, "prelievo completo")
+    elsif withdrawal.remaining_amount(except: self) <= 0
+      errors.add(:withdrawal_id, "prelievo esaurito")
     end
   end
 

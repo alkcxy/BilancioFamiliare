@@ -5,6 +5,7 @@ json.cache! withdrawal do
     json.name withdrawal.user.name
   end
   json.amount withdrawal.amount.to_f
+  json.remaining withdrawal.remaining_amount.to_f
   json.url withdrawal_url(withdrawal, format: :json)
   json.created_at withdrawal.created_at.to_i
   json.updated_at withdrawal.updated_at.to_i
