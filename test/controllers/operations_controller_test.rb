@@ -50,51 +50,53 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :no_content
   end
 
-  test "should create operation linked to a withdrawal" do
+  test "should create operation linked to withdrawals" do
     w = Withdrawal.create!(amount: 500, date: Date.today, user: @user)
     assert_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_id: w.id } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
     end
 
     assert_response :created
     json = JSON.parse(response.body)
-    assert_equal w.id, json['withdrawal_id']
-    assert_equal w.id, json['withdrawal']['id']
+    assert_equal [w.id], json['withdrawal_ids']
+    assert_equal w.id, json['withdrawals'][0]['id']
+    assert json['withdrawals'][0].key?('remaining')
   end
 
-  test "should reject operation linked to another user's withdrawal" do
-    w = withdrawals(:two)
+  test "should create operation linked to multiple withdrawals" do
+    w1 = Withdrawal.create!(amount: 60, date: Date.today, user: @user)
+    w2 = Withdrawal.create!(amount: 60, date: Date.today, user: @user)
+    assert_difference('Operation.count') do
+      post operations_path, params: { operation: { amount: 100, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w1.id, w2.id] } }, headers: @headers, as: :json
+    end
+
+    assert_response :created
+    assert_equal [w1.id, w2.id].sort, JSON.parse(response.body)['withdrawal_ids'].sort
+  end
+
+  test "should reject operation when withdrawals do not cover the amount" do
+    w = Withdrawal.create!(amount: 30, date: Date.today, user: @user)
     assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_id: w.id } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 100, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
     end
 
     assert_response :unprocessable_content
   end
 
-  test "should update operation linking and unlinking a withdrawal" do
-    w = withdrawals(:one)
-    patch operation_path(@operation), params: { operation: { withdrawal_id: w.id } }, headers: @headers, as: :json
-    assert_response :success
-    assert_equal w.id, @operation.reload.withdrawal_id
+  test "should reject operation linked to another user's withdrawal" do
+    w = withdrawals(:two)
+    assert_no_difference('Operation.count') do
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
+    end
 
-    patch operation_path(@operation), params: { operation: { withdrawal_id: nil } }, headers: @headers, as: :json
-    assert_response :success
-    assert_nil @operation.reload.withdrawal_id
-  end
-
-  test "show includes the linked withdrawal" do
-    get operation_path(@operation), headers: @headers, as: :json
-    assert_response :success
-    json = JSON.parse(response.body)
-    assert_equal withdrawals(:one).id, json['withdrawal_id']
-    assert_equal withdrawals(:one).id, json['withdrawal']['id']
+    assert_response :unprocessable_content
   end
 
   test "should reject operation linked to an exhausted withdrawal" do
     w = Withdrawal.create!(amount: 50, date: Date.today, user: @user)
-    Operation.create!(amount: 50, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal: w)
+    Operation.create!(amount: 50, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id])
     assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_id: w.id } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
     end
 
     assert_response :unprocessable_content
@@ -103,10 +105,29 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "should reject operation linked to a complete withdrawal" do
     w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, complete: true)
     assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_id: w.id } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
     end
 
     assert_response :unprocessable_content
+  end
+
+  test "should update operation linking and unlinking withdrawals" do
+    w = withdrawals(:one)
+    patch operation_path(@operation), params: { operation: { withdrawal_ids: [w.id] } }, headers: @headers, as: :json
+    assert_response :success
+    assert_equal [w.id], @operation.reload.withdrawal_ids
+
+    patch operation_path(@operation), params: { operation: { withdrawal_ids: [] } }, headers: @headers, as: :json
+    assert_response :success
+    assert_empty @operation.reload.withdrawal_ids
+  end
+
+  test "show includes the linked withdrawals" do
+    get operation_path(@operation), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal [withdrawals(:one).id], json['withdrawal_ids']
+    assert_equal withdrawals(:one).id, json['withdrawals'][0]['id']
   end
 
   test "should get max" do

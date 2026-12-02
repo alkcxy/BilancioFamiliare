@@ -42,37 +42,37 @@ class OperationTest < ActiveSupport::TestCase
     assert op.valid?
   end
 
-  test "can link a withdrawal of the same user" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
-    op = Operation.new(amount: 50, date: Date.today, sign: '-', user: @user, type: @type, withdrawal: w)
+  test "can link multiple withdrawals of the same user when their remaining covers the amount" do
+    w1 = Withdrawal.create!(amount: 60, date: Date.today, user: @user)
+    w2 = Withdrawal.create!(amount: 60, date: Date.today, user: @user)
+    op = Operation.new(amount: 100, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [w1.id, w2.id])
     assert op.valid?
+  end
+
+  test "rejects when the selected withdrawals do not cover the amount" do
+    w = Withdrawal.create!(amount: 50, date: Date.today, user: @user)
+    op = Operation.new(amount: 100, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [w.id])
+    assert_not op.valid?
+    assert op.errors[:withdrawal_ids].any?
   end
 
   test "rejects a withdrawal of another user" do
     w = Withdrawal.create!(amount: 100, date: Date.today, user: users(:two))
-    op = Operation.new(amount: 50, date: Date.today, sign: '-', user: @user, type: @type, withdrawal: w)
+    op = Operation.new(amount: 50, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [w.id])
     assert_not op.valid?
-    assert op.errors[:withdrawal_id].any?
-  end
-
-  test "rejects a withdrawal with no remaining amount" do
-    w = Withdrawal.create!(amount: 50, date: Date.today, user: @user)
-    Operation.create!(amount: 50, date: Date.today, sign: '-', user: @user, type: @type, withdrawal: w)
-    op = Operation.new(amount: 10, date: Date.today, sign: '-', user: @user, type: @type, withdrawal: w)
-    assert_not op.valid?
-    assert op.errors[:withdrawal_id].any?
+    assert op.errors[:withdrawal_ids].any?
   end
 
   test "rejects a complete withdrawal" do
     w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, complete: true)
-    op = Operation.new(amount: 10, date: Date.today, sign: '-', user: @user, type: @type, withdrawal: w)
+    op = Operation.new(amount: 10, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [w.id])
     assert_not op.valid?
-    assert op.errors[:withdrawal_id].any?
+    assert op.errors[:withdrawal_ids].any?
   end
 
   test "updating a linked operation does not count its own amount twice" do
     w = Withdrawal.create!(amount: 30, date: Date.today, user: @user)
-    op = Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, type: @type, withdrawal: w)
+    op = Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [w.id])
     op.reload
     assert op.update(note: 'updated')
   end

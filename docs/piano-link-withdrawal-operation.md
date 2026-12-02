@@ -1,5 +1,11 @@
 # Piano: collegare operazioni ai prelievi (issue #3)
 
+> **Rework (many-to-many):** la prima versione usava `operations.withdrawal_id`
+> (FK singola). La semantica decisa dall'utente è che un'operazione può essere
+> finanziata da PIÙ prelievi: tabella ponte `operation_withdrawals`, validazione
+> "somma dei `remaining_amount` dei prelievi selezionati >= amount dell'operazione".
+> Il flag `complete` resta manuale.
+
 ## Cosa dice l'issue
 
 "Bind spending to cash withdrawals or an ATM payment" — body: "Currently withdrawals

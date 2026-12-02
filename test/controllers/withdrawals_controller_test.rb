@@ -40,7 +40,7 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
 
   test "show exposes the remaining amount" do
     w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
-    Operation.create!(amount: 30, date: Date.today, sign: '-', type: types(:one), user: @user, withdrawal: w)
+    Operation.create!(amount: 30, date: Date.today, sign: '-', type: types(:one), user: @user, withdrawal_ids: [w.id])
     get withdrawal_url(w), headers: @headers, as: :json
     assert_response :success
     json = JSON.parse(response.body)
