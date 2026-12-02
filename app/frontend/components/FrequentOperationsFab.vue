@@ -110,7 +110,6 @@ onUnmounted(() => {
           :title="`${p.typeName} ${p.sign === '-' ? '−' : '+'}${currency(p.amount)}${p.note ? ` — ${p.note}` : ''} (${p.count}×)`"
         >
           {{ p.typeName }} {{ p.sign === '-' ? '−' : '+' }}{{ currency(p.amount) }}
-          <span class="satellite-count badge rounded-pill" style="top:-0.45rem; right:-0.45rem;">{{ p.count }}</span>
         </router-link>
       </div>
     </Transition>
@@ -160,15 +159,6 @@ onUnmounted(() => {
 
 .satellite-in {
   color: #198754;
-}
-
-.satellite-count {
-  position: absolute;
-  font-size: 0.7rem;
-  background: #6c757d;
-  color: #fff;
-  border: 0.125rem solid #fff;
-  box-shadow: 0 0.1rem 0.2rem rgba(0, 0, 0, 0.25);
 }
 
 .fan-status {

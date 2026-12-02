@@ -101,7 +101,6 @@ describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', (
     expect(links[0].text()).toContain('Alimentari')
     expect(links[0].text()).toContain('−')
     expect(links[0].text()).toContain('10,00')
-    expect(links[0].text()).toContain('3') // count badge
     expect(links[1].text()).toContain('Stipendio')
     expect(links[1].text()).toContain('+1000,00')
     expect(links[0].attributes('title')).toContain('Lidl')
@@ -196,7 +195,7 @@ describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', (
     expect(satellites(wrapper).length).toBeGreaterThan(0)
   })
 
-  it('(h) caps the satellites at 5 in a vertical wavy column above the FAB, badge outside', async () => {
+  it('(h) caps the satellites at 5 in a vertical wavy column above the FAB', async () => {
     const many = Array.from({ length: 8 }, (_, i) =>
       op({ id: i + 1, sign: '-', type_id: i + 1, user_id: 1, amount: i + 1, note: `t${i + 1}`, type: { id: i + 1, name: `T${i + 1}` }, date: '2026-01-01' }),
     )
@@ -230,13 +229,8 @@ describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', (
     lefts.forEach((l) => expect(Math.abs(l - cx)).toBeCloseTo(1.5, 5))
     // wrapper tall enough for the whole column
     expect(wrapper.attributes('style')).toContain('22rem')
-    // count badge sits OUTSIDE the pill (negative offset) so it never covers the label
-    sats.forEach((s) => {
-      const badge = s.find('.satellite-count')
-      expect(badge.exists()).toBe(true)
-      expect(badge.attributes('style')).toContain('top: -0.45rem')
-      expect(badge.attributes('style')).toContain('right: -0.45rem')
-    })
+    // the count badge is not rendered on FAB satellites anymore
+    sats.forEach((s) => expect(s.find('.satellite-count').exists()).toBe(false))
   })
 
   it('(i) wraps the satellite column in a Transition with mirrored enter/leave CSS classes', async () => {
