@@ -184,7 +184,7 @@ onUnmounted(() => {
   font-size: 0.9rem;
   font-weight: 600;
   white-space: nowrap;
-  max-width: 12rem;
+  max-width: 18rem;
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: auto;

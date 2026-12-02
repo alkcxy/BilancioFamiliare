@@ -336,7 +336,7 @@ describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', (
     expect(fab.attributes('aria-expanded')).toBe('true')
     expect(wrapper.find('.fan-layer').attributes('role')).toBe('menu')
     expect(wrapper.find('.fan-layer').attributes('aria-label')).toBeTruthy()
-    expect(fabSource).toMatch(/\.satellite[^{]*\{[^}]*max-width/)
+    expect(fabSource).toMatch(/\.satellite[^{]*\{[^}]*max-width:\s*18rem/)
     expect(fabSource).toMatch(/\.satellite[^{]*\{[^}]*text-overflow:\s*ellipsis/)
 
     await wrapper.trigger('keydown', { key: 'Escape' })
@@ -370,6 +370,28 @@ describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', (
 
     expect(evt.defaultPrevented).toBe(false)
     expect(mocks.navigate).toHaveBeenCalledWith('/operations/new')
+  })
+
+  it('(q) long type names are not truncated: pill max-width 18rem, full label and amount present', async () => {
+    const longName = 'Spesa Galaxy S25 Ultra'
+    mocks.year.mockResolvedValue([
+      op({ id: 1, sign: '-', type_id: 9, user_id: 1, amount: 1299.99, note: ' rateato', type: { id: 9, name: longName }, date: '2026-03-01' }),
+    ])
+    const wrapper = mountFab()
+
+    await openViaFab(wrapper)
+
+    const sats = satellites(wrapper)
+    expect(sats).toHaveLength(1)
+    expect(sats[0].text()).toContain(longName)
+    expect(sats[0].text()).toContain('\u2212')
+    expect(sats[0].text()).toContain('1299,99')
+    expect(sats[0].attributes('title')).toContain(longName)
+    expect(fabSource).toMatch(/\.satellite[^{]*\{[^}]*max-width:\s*18rem/)
+    // anchor stays inside the 20rem wrapper (the pill grows leftwards)
+    const style = sats[0].attributes('style')
+    const l = Number(/left: ([\d.-]+)rem/.exec(style)![1])
+    expect(l).toBeLessThanOrEqual(20)
   })
 
   it('(p) a click outside the component closes an open menu', async () => {
