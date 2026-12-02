@@ -30,7 +30,7 @@ const userId = ref<number | null>(null)
 const sign = ref<'+' | '-' | ''>('')
 const amount = ref<number | null>(null)
 const note = ref('')
-const withdrawalId = ref<number | null>(null)
+const withdrawalIds = ref<number[]>([])
 
 // repeater fields (only on create)
 const repeat = ref(0)
@@ -76,6 +76,22 @@ const filteredTypes = computed(() => {
   const q = typeQuery.value.trim().toLowerCase()
   if (!q) return selectableTypes.value
   return selectableTypes.value.filter((t) => typeOptionLabel(t).toLowerCase().includes(q))
+})
+
+// sum of the remaining amounts of the selected withdrawals
+const selectedRemaining = computed(() => {
+  const ids = new Set(withdrawalIds.value)
+  return withdrawals.value
+    .filter((w) => ids.has(w.id))
+    .reduce((acc, w) => acc + (w.remaining ?? 0), 0)
+})
+
+const coverageHint = computed(() => {
+  if (sign.value !== '-' || withdrawalIds.value.length === 0 || amount.value == null) return null
+  const missing = amount.value - selectedRemaining.value
+  return missing <= 0
+    ? { ok: true, text: `I prelievi selezionati coprono l'importo (rimanenti ${currency(selectedRemaining.value)}).` }
+    : { ok: false, text: `I prelievi selezionati non coprono l'importo: mancano ${currency(missing)}.` }
 })
 
 function selectType(t: Type) {
@@ -207,7 +223,7 @@ onMounted(async () => {
     sign.value = op.sign
     amount.value = op.amount
     note.value = op.note
-    withdrawalId.value = op.withdrawal_id ?? null
+    withdrawalIds.value = op.withdrawal_ids ?? []
   } else {
     const q = route.query
     if (q.type_id) {
@@ -244,7 +260,7 @@ async function submit() {
     sign: sign.value as '+' | '-',
     amount: amount.value!,
     note: note.value,
-    withdrawal_id: sign.value === '-' ? withdrawalId.value || null : null,
+    withdrawal_ids: sign.value === '-' ? withdrawalIds.value : [],
   }
 
   if (!isEdit.value && repeat.value === 1) {
@@ -377,15 +393,19 @@ async function submit() {
       </div>
 
       <div v-if="sign === '-'" class="row mb-3">
-        <label for="op-withdrawal" class="col-sm-2 col-form-label">Prelievo</label>
+        <label class="col-sm-2 col-form-label">Prelievi</label>
         <div class="col-sm-10">
-          <select id="op-withdrawal" v-model.number="withdrawalId" class="form-control">
-            <option :value="null">Nessun prelievo</option>
-            <option v-for="w in withdrawals" :key="w.id" :value="w.id"
-                    :disabled="w.remaining != null && w.remaining <= 0">
+          <div v-for="w in withdrawals" :key="w.id" class="form-check">
+            <input :id="`op-withdrawal-${w.id}`" v-model="withdrawalIds" class="form-check-input" type="checkbox"
+                   :value="w.id" :disabled="w.remaining != null && w.remaining <= 0" />
+            <label class="form-check-label" :for="`op-withdrawal-${w.id}`">
               {{ w.date }} — {{ currency(w.amount) }}<template v-if="w.remaining != null"> (rimanenti {{ currency(w.remaining) }})</template><template v-if="w.note"> ({{ w.note }})</template>
-            </option>
-          </select>
+            </label>
+          </div>
+          <div v-if="coverageHint" class="alert mt-2 mb-0 py-2"
+               :class="coverageHint.ok ? 'alert-success' : 'alert-warning'">
+            {{ coverageHint.text }}
+          </div>
         </div>
       </div>
 

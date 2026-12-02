@@ -16,6 +16,7 @@ export interface OperationWithdrawal {
   id: number
   date: string
   amount: number
+  remaining?: number
 }
 
 export interface Operation {
@@ -25,8 +26,8 @@ export interface Operation {
   amount: number
   type_id: number
   user_id: number
-  withdrawal_id: number | null
-  withdrawal?: OperationWithdrawal | null
+  withdrawal_ids: number[]
+  withdrawals?: OperationWithdrawal[]
   date: string
   year: number
   month: number

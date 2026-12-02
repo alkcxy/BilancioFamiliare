@@ -11,7 +11,7 @@ export interface OperationPayload {
   amount: number
   note?: string
   raw_note?: string
-  withdrawal_id?: number | null
+  withdrawal_ids?: number[]
   repeat?: 0 | 1
   interval_repeat?: number | string
   type_repeat?: string
