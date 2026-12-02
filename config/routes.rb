@@ -13,6 +13,7 @@ Rails.application.routes.draw do
 
   resources :withdrawals do
     collection do
+      get 'mine' => 'withdrawals#mine', :as => :mine
       get '/all' => 'withdrawals#all', :as => :all
       get '/archive' => 'withdrawals#archive', :as => :archive
       post 'check_duplicates'

@@ -70,6 +70,22 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "mine returns only the open withdrawals of the current user" do
+    get mine_withdrawals_path, headers: @headers, as: :json
+    assert_response :success
+    ids = JSON.parse(response.body).map { |w| w['id'] }
+    assert_includes ids, withdrawals(:one).id
+    assert_not_includes ids, withdrawals(:two).id
+  end
+
+  test "mine excludes complete withdrawals of the current user" do
+    w = Withdrawal.create!(amount: 50, date: Date.today, user: @user, complete: true)
+    get mine_withdrawals_path, headers: @headers, as: :json
+    assert_response :success
+    ids = JSON.parse(response.body).map { |w| w['id'] }
+    assert_not_includes ids, w.id
+  end
+
   test "should get archive withdrawals" do
     get archive_withdrawals_path, headers: @headers, as: :json
     assert_response :success

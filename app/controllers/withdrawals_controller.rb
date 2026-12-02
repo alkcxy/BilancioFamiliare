@@ -7,6 +7,11 @@ class WithdrawalsController < ApplicationController
     @withdrawals = Withdrawal.where(complete: false).includes(:operations)
   end
 
+  # GET /withdrawals/mine.json — open withdrawals of the current user only
+  def mine
+    @withdrawals = Withdrawal.where(complete: false, user_id: @current_user[0]["user"]["id"]).includes(:operations)
+  end
+
   # GET /withdrawals/all.json
   def all
     @withdrawals = Withdrawal.where(archive: false).includes(:operations)
