@@ -4,11 +4,14 @@ import WithdrawalShow from '../views/withdrawals/WithdrawalShow.vue'
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
+  archive: vi.fn(),
+  push: vi.fn(),
   route: { params: { id: '3' } as Record<string, string> },
 }))
 
 vi.mock('vue-router', () => ({
   useRoute: () => mocks.route,
+  useRouter: () => ({ push: mocks.push }),
 }))
 
 const GLOBAL_STUBS = {
@@ -18,7 +21,7 @@ const GLOBAL_STUBS = {
 }
 
 vi.mock('../services/withdrawalService', () => ({
-  withdrawalService: { get: mocks.get },
+  withdrawalService: { get: mocks.get, archive: mocks.archive },
 }))
 
 const WITHDRAWAL = {
@@ -46,6 +49,7 @@ const WITHDRAWAL = {
 describe('WithdrawalShow', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.stubGlobal('confirm', vi.fn(() => true))
     mocks.get.mockResolvedValue(WITHDRAWAL)
   })
 
@@ -78,5 +82,38 @@ describe('WithdrawalShow', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Nessuna operazione collegata')
+  })
+
+  it('shows the Archive button only on completed, not-yet-archived withdrawals', async () => {
+    mocks.get.mockResolvedValue({ ...WITHDRAWAL, complete: false })
+    const open = mount(WithdrawalShow, { global: GLOBAL_STUBS })
+    await flushPromises()
+    expect(open.findAll('button').some((b) => b.text() === 'Archivia')).toBe(false)
+    open.unmount()
+
+    mocks.get.mockResolvedValue({ ...WITHDRAWAL, complete: true, archive: false })
+    const completed = mount(WithdrawalShow, { global: GLOBAL_STUBS })
+    await flushPromises()
+    expect(completed.findAll('button').some((b) => b.text() === 'Archivia')).toBe(true)
+    completed.unmount()
+
+    mocks.get.mockResolvedValue({ ...WITHDRAWAL, complete: true, archive: true })
+    const archived = mount(WithdrawalShow, { global: GLOBAL_STUBS })
+    await flushPromises()
+    expect(archived.findAll('button').some((b) => b.text() === 'Archivia')).toBe(false)
+  })
+
+  it('archives a completed withdrawal and navigates to the archive list', async () => {
+    mocks.get.mockResolvedValue({ ...WITHDRAWAL, complete: true, archive: false })
+    mocks.archive.mockResolvedValue({})
+    const wrapper = mount(WithdrawalShow, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    const button = wrapper.findAll('button').find((b) => b.text() === 'Archivia')!
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(mocks.archive).toHaveBeenCalledWith(3)
+    expect(mocks.push).toHaveBeenCalledWith('/withdrawals/archive')
   })
 })

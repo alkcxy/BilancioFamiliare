@@ -57,6 +57,15 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "should archive a completed withdrawal via update with only archive param" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, complete: true)
+    patch withdrawal_url(w), params: { withdrawal: { archive: true } }, headers: @headers, as: :json
+    assert_response :success
+    assert_equal true, w.reload.archive
+    assert_equal true, w.complete
+    assert_equal 100, w.amount
+  end
+
   test "should destroy withdrawal" do
     assert_difference('Withdrawal.count', -1) do
       delete withdrawal_url(@withdrawal), headers: @headers, as: :json

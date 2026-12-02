@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { withdrawalService } from '../../services/withdrawalService'
 import { currency } from '../../utils/format'
 import type { Withdrawal } from '../../types'
 
 const route = useRoute()
+const router = useRouter()
 const w = ref<Withdrawal | null>(null)
 
 const spent = computed(() => (w.value?.operations ?? []).reduce((acc, o) => acc + o.amount, 0))
@@ -14,6 +15,12 @@ const remaining = computed(() =>
 )
 
 onMounted(async () => { w.value = await withdrawalService.get(route.params.id as string) })
+
+async function archive() {
+  if (!w.value || !confirm('Archiviare questo prelievo?')) return
+  await withdrawalService.archive(w.value.id)
+  router.push('/withdrawals/archive')
+}
 </script>
 
 <template>
@@ -48,6 +55,7 @@ onMounted(async () => { w.value = await withdrawalService.get(route.params.id as
       </table>
     </div>
     <router-link :to="`/withdrawals/${w.id}/edit`" class="btn btn-warning">Modifica</router-link>
+    <button v-if="w.complete && !w.archive" class="btn btn-secondary ms-2" @click="archive">Archivia</button>
     <router-link to="/withdrawals" class="btn btn-secondary ms-2">Indietro</router-link>
   </div>
 </template>
