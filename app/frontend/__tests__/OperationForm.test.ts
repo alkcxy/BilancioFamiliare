@@ -242,6 +242,26 @@ describe('OperationForm', () => {
       vi.useRealTimers()
     })
 
+    it('renders "Apri" links with clean URLs (no hash prefix)', async () => {
+      vi.useFakeTimers()
+      const match = { id: 7, amount: 42, date: '2025-01-01', note: 'Esselunga', kind: 'probable' as const }
+      setupDuplicateMock([match])
+
+      const wrapper = mount(OperationForm, { global: GLOBAL_STUBS })
+      await flushPromises()
+
+      await wrapper.find('#op-amount').setValue(42)
+      await nextTick()
+
+      vi.advanceTimersByTime(700)
+      await flushPromises()
+
+      const link = wrapper.find('a[target="_blank"]')
+      expect(link.exists()).toBe(true)
+      expect(link.attributes('href')).toBe('/operations/7')
+      vi.useRealTimers()
+    })
+
     it('shows "da verificare" alert for possible matches', async () => {
       vi.useFakeTimers()
       const match = { id: 2, amount: 42, date: '2025-01-02', note: 'Esselunga', kind: 'possible' as const }

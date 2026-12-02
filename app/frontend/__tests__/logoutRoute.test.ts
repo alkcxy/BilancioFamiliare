@@ -9,7 +9,7 @@ vi.mock('../stores/auth', () => ({
 
 vi.mock('vue-router', () => ({
   createRouter: () => ({ beforeEach: vi.fn() }),
-  createWebHashHistory: () => ({}),
+  createWebHistory: () => ({}),
 }))
 
 const originalLocation = window.location

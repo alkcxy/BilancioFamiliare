@@ -1,5 +1,16 @@
 Rails.application.routes.draw do
 
+  post '/login' => 'sessions#create'
+  get '/auth/sso' => 'sso#show'
+
+  root :to => 'vue#index'
+
+  # SPA catch-all: browser navigations (Accept: text/html) to non-API paths get the
+  # Vue app and are routed client-side; API calls fall through to the routes below.
+  # /cable (ActionCable, mounted after these routes) must stay reachable.
+  get '*path', to: 'vue#index', format: false,
+    constraints: ->(req) { !req.path.start_with?('/cable') && !req.path.downcase.end_with?('.json') && req.format.html? }
+
   resources :withdrawals do
     collection do
       get '/all' => 'withdrawals#all', :as => :all
@@ -22,11 +33,5 @@ Rails.application.routes.draw do
     end
   end
   resources :users , except: :destroy
-
-  get '/login' => 'sessions#new'
-  post '/login' => 'sessions#create'
-  get '/auth/sso' => 'sso#show'
-
-  root :to => 'vue#index'
 
 end
