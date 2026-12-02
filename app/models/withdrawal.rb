@@ -16,7 +16,8 @@
 
 class Withdrawal < ApplicationRecord
   belongs_to :user, touch: true
-  has_many :operations, dependent: :nullify
+  has_many :operation_withdrawals, dependent: :destroy
+  has_many :operations, through: :operation_withdrawals
 
   validates :note, length: { maximum: 4000 }, presence: false
   validates :amount, presence: true

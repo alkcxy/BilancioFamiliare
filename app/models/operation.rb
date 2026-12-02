@@ -15,7 +15,6 @@
 #  created_at :datetime         not null
 #  updated_at :datetime         not null
 #  raw_note   :text
-#  withdrawal_id :bigint
 #
 
 class Operation < ApplicationRecord
@@ -23,7 +22,15 @@ class Operation < ApplicationRecord
   set_start_date :date
   belongs_to :type, touch: true
   belongs_to :user, touch: true
-  belongs_to :withdrawal, optional: true, touch: true
+  has_many :operation_withdrawals, dependent: :destroy
+  has_many :withdrawals, through: :operation_withdrawals
+
+  # Keep the withdrawals cache fresh when the operation itself changes
+  after_save :touch_withdrawals
+
+  def touch_withdrawals
+    Withdrawal.where(id: withdrawal_ids).update_all(updated_at: Time.current) if withdrawal_ids.any?
+  end
 
   validates :note, length: { maximum: 4000 }, presence: false
   validates :sign, presence: true
@@ -33,8 +40,7 @@ class Operation < ApplicationRecord
   validates :date, presence: true
 
   validate :type_must_be_enabled
-  validate :withdrawal_must_belong_to_same_user
-  validate :withdrawal_must_have_remaining_amount
+  validate :withdrawals_must_be_spendable
 
   def type_must_be_enabled
     if will_save_change_to_type_id? && type && type.disabled == true
@@ -42,18 +48,23 @@ class Operation < ApplicationRecord
     end
   end
 
-  def withdrawal_must_belong_to_same_user
-    if withdrawal_id.present? && withdrawal && withdrawal.user_id != user_id
-      errors.add(:withdrawal_id, "prelievo di un altro utente")
+  # Each selected withdrawal must belong to the same user and not be complete,
+  # and the sum of their remaining amounts must cover the operation amount.
+  # except: self on update avoids counting the existing links twice.
+  def withdrawals_must_be_spendable
+    return if withdrawal_ids.blank?
+    selected = Withdrawal.where(id: withdrawal_ids.uniq)
+    selected.each do |w|
+      if w.user_id != user_id
+        errors.add(:withdrawal_ids, "prelievo di un altro utente")
+      elsif w.complete?
+        errors.add(:withdrawal_ids, "prelievo completo")
+      end
     end
-  end
-
-  def withdrawal_must_have_remaining_amount
-    return if withdrawal_id.blank? || withdrawal.nil?
-    if withdrawal.complete?
-      errors.add(:withdrawal_id, "prelievo completo")
-    elsif withdrawal.remaining_amount(except: self) <= 0
-      errors.add(:withdrawal_id, "prelievo esaurito")
+    return if errors[:withdrawal_ids].any?
+    remaining = selected.sum { |w| w.remaining_amount(except: self).to_f }
+    if remaining < amount.to_f
+      errors.add(:withdrawal_ids, "i prelievi selezionati non coprono l'importo")
     end
   end
 

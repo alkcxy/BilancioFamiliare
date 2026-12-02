@@ -10,7 +10,16 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_000000) do
+  create_table "operation_withdrawals", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+    t.bigint "operation_id", null: false
+    t.bigint "withdrawal_id", null: false
+    t.datetime "created_at", precision: nil, null: false
+    t.datetime "updated_at", precision: nil, null: false
+    t.index ["operation_id", "withdrawal_id"], name: "index_operation_withdrawals_on_operation_id_and_withdrawal_id", unique: true
+    t.index ["withdrawal_id"], name: "index_operation_withdrawals_on_withdrawal_id"
+  end
+
   create_table "operations", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.text "note"
     t.string "sign", null: false
@@ -24,13 +33,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_000000) do
     t.datetime "created_at", precision: nil, null: false
     t.datetime "updated_at", precision: nil, null: false
     t.text "raw_note"
-    t.bigint "withdrawal_id"
     t.index ["day"], name: "index_operations_on_day"
     t.index ["month"], name: "index_operations_on_month"
     t.index ["sign"], name: "index_operations_on_sign", length: 191
     t.index ["type_id"], name: "index_operations_on_type_id"
     t.index ["user_id"], name: "index_operations_on_user_id"
-    t.index ["withdrawal_id"], name: "index_operations_on_withdrawal_id"
     t.index ["year"], name: "index_operations_on_year"
   end
 
@@ -99,7 +106,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_000000) do
     t.index ["year"], name: "index_withdrawals_on_year"
   end
 
+  add_foreign_key "operation_withdrawals", "operations"
+  add_foreign_key "operation_withdrawals", "withdrawals"
   add_foreign_key "operations", "types"
   add_foreign_key "operations", "users"
-  add_foreign_key "operations", "withdrawals"
 end
