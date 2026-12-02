@@ -236,7 +236,7 @@ async function checkDuplicates() {
 }
 
 onMounted(async () => {
-  const [ts, us, ws] = await Promise.all([typeService.getList(), userService.getList(), withdrawalService.getList()])
+  const [ts, us, ws] = await Promise.all([typeService.getList(), userService.getList(), withdrawalService.getMine()])
   types.value = ts
   users.value = us
   withdrawals.value = ws
