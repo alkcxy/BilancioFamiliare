@@ -116,17 +116,19 @@ describe('frequentOperations', () => {
 describe('future occurrences (already scheduled repeats)', () => {
   const TODAY = '2026-06-15'
 
-  it('esclude i template che hanno almeno un\'occorrenza con data futura', () => {
+  it('esclude solo i gruppi con TUTTE le occorrenze future; un gruppo misto passato+futuro resta visibile', () => {
     const ops = [
-      template(1, { type_id: 1, note: 'A', date: '2026-01-05' }),
-      // same template as id 1, but scheduled in the future (e.g. repeater)
-      template(2, { type_id: 1, note: 'A', date: '2026-07-01' }),
-      template(3, { type_id: 2, note: 'B', date: '2026-02-10' }),
+      template(1, { type_id: 1, note: 'misto', date: '2026-01-05' }),
+      // same group as id 1, but scheduled in the future (e.g. repeater): the group still has a past occurrence
+      template(2, { type_id: 1, note: 'misto', date: '2026-07-01' }),
+      template(3, { type_id: 2, note: 'solo futuro', date: '2026-08-01' }),
+      template(4, { type_id: 2, note: 'solo futuro', date: '2026-09-01' }),
+      template(5, { type_id: 3, note: 'passato', date: '2026-02-10' }),
     ]
 
     const res = frequentOperations(ops, 10, TODAY)
 
-    expect(res.map((r) => r.note)).toEqual(['B'])
+    expect(res.map((r) => r.note).sort()).toEqual(['misto', 'passato'])
   })
 
   it('un\'occorrenza con data uguale a oggi non è futura e non esclude il template', () => {
@@ -142,16 +144,19 @@ describe('future occurrences (already scheduled repeats)', () => {
     expect(res[0].count).toBe(2)
   })
 
-  it('usa la data corrente come default quando today non è passato', () => {
-    const future = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  it('usa la data LOCALE corrente come default per today (stessa formula locale)', () => {
+    const d = new Date()
+    const localToday = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)
+    const localTomorrow = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
     const ops = [
-      template(1, { type_id: 1, note: 'futuro', date: future }),
-      template(2, { type_id: 2, note: 'passato', date: '2020-01-01' }),
+      template(1, { type_id: 1, note: 'futuro', date: localTomorrow }),
+      template(2, { type_id: 2, note: 'oggi', date: localToday }),
     ]
 
     const res = frequentOperations(ops, 10)
 
-    expect(res.map((r) => r.note)).toEqual(['passato'])
+    expect(res.map((r) => r.note)).toEqual(['oggi'])
   })
 })
 

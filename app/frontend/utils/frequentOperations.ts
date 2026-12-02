@@ -15,16 +15,21 @@ export interface FrequentOperation {
 
 export const FREQUENT_LIMIT = 5
 
+function localToday(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export function frequentOperations(
   ops: Operation[],
   limit = FREQUENT_LIMIT,
-  today = new Date().toISOString().slice(0, 10),
+  today = localToday(),
 ): FrequentOperation[] {
   const groups = new Map<string, FrequentOperation>()
-  const futureKeys = new Set<string>()
+  const futureCount = new Map<string, number>()
   for (const op of ops) {
     const key = [op.sign, op.type_id, op.user_id].join('|')
-    if (op.date > today) futureKeys.add(key)
+    if (op.date > today) futureCount.set(key, (futureCount.get(key) ?? 0) + 1)
     const note = (op.note ?? '').trim()
     const existing = groups.get(key)
     if (existing) {
@@ -51,7 +56,7 @@ export function frequentOperations(
     }
   }
   return [...groups.values()]
-    .filter((g) => !futureKeys.has(g.key))
+    .filter((g) => (futureCount.get(g.key) ?? 0) < g.count)
     .sort((a, b) => b.count - a.count || b.lastDate.localeCompare(a.lastDate) || a.key.localeCompare(b.key))
     .slice(0, limit)
 }
