@@ -1,12 +1,9 @@
 json.cache! operation do
-  json.extract! operation, :id, :note, :sign, :type_id, :user_id, :withdrawal_id, :date, :year, :month, :day
-  if operation.withdrawal
-    json.withdrawal do
-      json.id operation.withdrawal.id
-      json.date operation.withdrawal.date
-      json.amount operation.withdrawal.amount.to_f
-    end
-  end
+  json.extract! operation, :id, :note, :sign, :type_id, :user_id, :date, :year, :month, :day
+  json.withdrawal_ids operation.withdrawal_ids
+  json.withdrawals operation.withdrawals.map { |w|
+    { id: w.id, date: w.date, amount: w.amount.to_f, remaining: w.remaining_amount.to_f }
+  }
   json.type do
     json.id operation.type.id
     json.name operation.type.name
