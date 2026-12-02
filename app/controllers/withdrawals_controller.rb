@@ -2,14 +2,11 @@ class WithdrawalsController < ApplicationController
   before_action :set_withdrawal, only: [:show, :edit, :update, :destroy]
   before_action :authorize
 
-  # GET /withdrawals.json
+  # GET /withdrawals.json — open withdrawals, optionally filtered by user_id
   def index
-    @withdrawals = Withdrawal.where(complete: false).includes(:operations)
-  end
-
-  # GET /withdrawals/mine.json — open withdrawals of the current user only
-  def mine
-    @withdrawals = Withdrawal.where(complete: false, user_id: @current_user[0]["user"]["id"]).includes(:operations)
+    base = Withdrawal.where(complete: false).includes(:operations)
+    base = base.where(user_id: params[:user_id]) if params[:user_id].present?
+    @withdrawals = base
   end
 
   # GET /withdrawals/all.json
