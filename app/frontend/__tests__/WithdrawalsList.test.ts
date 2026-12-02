@@ -1,0 +1,83 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import WithdrawalsList from '../views/withdrawals/WithdrawalsList.vue'
+import type { Withdrawal } from '../types'
+
+const mocks = vi.hoisted(() => ({
+  getList: vi.fn(),
+  destroy: vi.fn(),
+  archive: vi.fn(),
+}))
+
+vi.mock('../services/withdrawalService', () => ({
+  withdrawalService: { getList: mocks.getList, destroy: mocks.destroy, archive: mocks.archive },
+}))
+
+const GLOBAL_STUBS = {
+  stubs: {
+    RouterLink: { template: '<a :href="to"><slot /></a>', props: ['to'] },
+  },
+}
+
+function wd(id: number, remaining: number): Withdrawal {
+  return {
+    id,
+    amount: 100,
+    date: '2026-01-10',
+    note: `Prelievo ${id}`,
+    year: 2026,
+    month: 1,
+    day: 10,
+    user_id: 1,
+    complete: false,
+    archive: false,
+    user: { id: 1, name: 'Tester' },
+    remaining,
+    created_at: '',
+    updated_at: '',
+    url: `/withdrawals/${id}.json`,
+  } as Withdrawal
+}
+
+describe('WithdrawalsList', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('shows a Remaining column with the formatted remaining amount', async () => {
+    mocks.getList.mockResolvedValue([wd(1, 70), wd(2, 12.5)])
+    const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Rimanenti')
+    expect(wrapper.text()).toContain('70,00')
+    expect(wrapper.text()).toContain('12,50')
+  })
+
+  it('marks open withdrawals as spendibile and exhausted ones (remaining 0) as esaurito', async () => {
+    mocks.getList.mockResolvedValue([wd(1, 70), wd(2, 0)])
+    const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    const badges = wrapper.findAll('.badge').map((b) => b.text())
+    expect(badges).toContain('spendibile')
+    expect(badges).toContain('esaurito')
+    expect(wrapper.text()).toContain('70,00')
+  })
+
+  it('shows the Archive button only on exhausted withdrawals and archives them', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true))
+    mocks.archive.mockResolvedValue({})
+    mocks.getList.mockResolvedValue([wd(1, 70), wd(2, 0)])
+    const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    const archiveButtons = wrapper.findAll('button').filter((b) => b.text() === 'Archivia')
+    expect(archiveButtons.length).toBe(1)
+
+    await archiveButtons[0].trigger('click')
+    await flushPromises()
+    expect(mocks.archive).toHaveBeenCalledWith(2)
+    expect(wrapper.text()).not.toContain('Prelievo 2')
+  })
+})

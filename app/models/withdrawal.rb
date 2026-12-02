@@ -24,6 +24,11 @@ class Withdrawal < ApplicationRecord
   validates :user_id, presence: true
   validates :date, presence: true
 
+  # the archive list filters on archive AND complete: never archive without completing
+  before_validation do
+    self.complete = true if archive?
+  end
+
   # Amount still spendable: withdrawal amount minus linked expenses.
   # Pass except: to skip an already-linked operation (e.g. on update).
   # Uses the loaded association when available to avoid N+1 queries.
@@ -31,6 +36,12 @@ class Withdrawal < ApplicationRecord
     ops = operations.to_a.select { |o| o.sign == '-' }
     ops = ops.reject { |o| o.id == except.id } if except&.persisted?
     amount - ops.sum(&:amount)
+  end
+
+  # A withdrawal is complete when all its cash is bound to operations,
+  # even without the manual flag. Never unsets the flag automatically.
+  def sync_complete_flag!
+    update!(complete: true) if !complete? && remaining_amount <= 0
   end
 
   before_save do

@@ -81,4 +81,27 @@ class WithdrawalTest < ActiveSupport::TestCase
     OperationWithdrawal.create!(operation: income, withdrawal: w)
     assert_equal 70, w.remaining_amount
   end
+
+  test "complete flag is set automatically when the remaining reaches zero" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    assert_equal false, w.complete
+    Operation.create!(amount: 100, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal_ids: [w.id])
+    assert_equal true, w.reload.complete
+  end
+
+  test "complete flag is not unset automatically when a linked operation is removed" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = Operation.create!(amount: 100, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal_ids: [w.id])
+    assert_equal true, w.reload.complete
+    op.destroy
+    assert_equal true, w.reload.complete
+    assert_equal 100, w.remaining_amount
+  end
+
+  test "archiving a withdrawal also marks it complete so it stays visible in the archive list" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    w.update!(archive: true)
+    assert_equal true, w.reload.complete
+    assert_equal true, w.archive
+  end
 end
