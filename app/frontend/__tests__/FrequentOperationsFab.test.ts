@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { nextTick } from 'vue'
+import { Transition } from 'vue'
+import fabSource from '../components/FrequentOperationsFab.vue?raw'
 import FrequentOperationsFab from '../components/FrequentOperationsFab.vue'
 import { op } from './fixtures/operation'
 import type { Operation } from '../types'
@@ -195,6 +197,48 @@ describe('FrequentOperationsFab (wavy vertical column)', () => {
 
     expect(wrapper.text()).toContain('Nessuna operazione')
     expect(satellites(wrapper)).toHaveLength(0)
+  })
+
+  it('(i) wraps the satellite column in a Transition with mirrored enter/leave CSS classes', async () => {
+    mocks.year.mockResolvedValue(opsFixture())
+    const wrapper = mountFab()
+
+    expect(wrapper.findComponent(Transition).exists()).toBe(true)
+    expect(fabSource).toContain('<Transition name="fan">')
+    expect(fabSource).toContain('fan-enter-active')
+    expect(fabSource).toContain('fan-enter-from')
+    expect(fabSource).toContain('fan-leave-active')
+    expect(fabSource).toContain('fan-leave-to')
+
+    await wrapper.trigger('mouseenter')
+    await flushPromises()
+    expect(wrapper.find('.fan-layer').exists()).toBe(true)
+  })
+
+  it('(j) after mouseleave the 180ms hide delay elapses, then open flips false and the leave transition removes the pills', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.year.mockResolvedValue(opsFixture())
+      const wrapper = mountFab()
+
+      await wrapper.trigger('mouseenter')
+      await vi.advanceTimersByTimeAsync(0)
+      await nextTick()
+      expect(wrapper.find('.fan-layer').exists()).toBe(true)
+
+      await wrapper.trigger('mouseleave')
+      await vi.advanceTimersByTimeAsync(179)
+      await nextTick()
+      // grace period not elapsed yet: still open
+      expect(wrapper.find('.fan-layer').exists()).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(1) // 180ms: hide timer fires, open = false, leave starts
+      await vi.advanceTimersByTimeAsync(50) // leave transition (0-duration in jsdom) completes
+      await nextTick()
+      expect(wrapper.find('.fan-layer').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('(g) shows an error message when loading fails', async () => {

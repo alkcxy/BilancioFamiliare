@@ -85,7 +85,8 @@ onUnmounted(() => {
     @focusin="show"
     @focusout="scheduleHide"
   >
-    <div v-if="open" class="fan-layer">
+    <Transition name="fan">
+      <div v-if="open" class="fan-layer">
       <router-link
         v-for="p in positions"
         :key="p.key"
@@ -98,7 +99,8 @@ onUnmounted(() => {
         {{ p.typeName }} {{ p.sign === '-' ? '−' : '+' }}{{ currency(p.amount) }}
         <span class="satellite-count badge rounded-pill" style="top:-0.45rem; right:-0.45rem;">{{ p.count }}</span>
       </router-link>
-    </div>
+      </div>
+    </Transition>
 
     <div v-if="open && loading" class="fan-status small text-muted">Caricamento…</div>
     <div v-else-if="open && failed" class="fan-status small alert alert-danger py-1 mb-0">
@@ -135,7 +137,6 @@ onUnmounted(() => {
   background: #fff;
   border: 1px solid rgba(0, 0, 0, 0.15);
   text-decoration: none;
-  animation: fan-pop 0.15s ease-out;
 }
 
 .satellite-out {
@@ -163,14 +164,15 @@ onUnmounted(() => {
   text-align: left;
 }
 
-@keyframes fan-pop {
-  from {
-    opacity: 0;
-    scale: 0.4;
-  }
-  to {
-    opacity: 1;
-    scale: 1;
-  }
+.fan-enter-active,
+.fan-leave-active {
+  transition: opacity 0.18s ease, scale 0.18s ease;
+  transform-origin: bottom right;
+}
+
+.fan-enter-from,
+.fan-leave-to {
+  opacity: 0;
+  scale: 0.85;
 }
 </style>
