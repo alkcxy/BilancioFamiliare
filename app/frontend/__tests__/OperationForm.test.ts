@@ -394,7 +394,7 @@ describe('OperationForm', () => {
     })
   })
 
-  describe('withdrawal auto-selection', () => {
+  describe('withdrawal manual selection', () => {
     async function fillRequiredFields(wrapper: Awaited<ReturnType<typeof mountForm>>) {
       await wrapper.find('#op-type').setValue('Alimentari')
       await nextTick()
@@ -406,7 +406,7 @@ describe('OperationForm', () => {
       return wrapper.findAll('#op-withdrawals-list li').map((li) => li.attributes('data-withdrawal-id')!)
     }
 
-    it('shows the withdrawals section only for expenses (sign "-") and read-only', async () => {
+    it('shows the withdrawals section only for expenses and selects nothing by default', async () => {
       const wrapper = await mountForm()
       expect(wrapper.find('#op-withdrawals').exists()).toBe(false)
 
@@ -414,14 +414,26 @@ describe('OperationForm', () => {
       expect(wrapper.find('#op-withdrawals').exists()).toBe(false)
 
       await wrapper.find('#op-sign').setValue('-')
+      await wrapper.find('#op-amount').setValue(20)
+      await nextTick()
       expect(wrapper.find('#op-withdrawals').exists()).toBe(true)
-      expect(wrapper.findAll('input[type="checkbox"]').length).toBe(0)
+      expect(wrapper.find('#op-withdrawals-list').exists()).toBe(false)
+      expect(wrapper.find('#coverage-hint').exists()).toBe(false)
     })
 
-    it('auto-selects withdrawals FIFO by date and stops once the amount is covered', async () => {
+    it('submits freely with an empty withdrawal_ids array when nothing is selected', async () => {
       const wrapper = await mountForm()
       await fillRequiredFields(wrapper)
-      await wrapper.find('#op-amount').setValue(40) // oldest with remaining>0 is id 4 (50) -> covers alone
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '-', withdrawal_ids: [] }))
+    })
+
+    it('adds a withdrawal via the select and sends its id', async () => {
+      const wrapper = await mountForm()
+      await fillRequiredFields(wrapper)
+      await wrapper.find('#op-withdrawal-add').setValue('4')
       await nextTick()
 
       expect(selectedIds(wrapper)).toEqual(['4'])
@@ -431,63 +443,84 @@ describe('OperationForm', () => {
       expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ withdrawal_ids: [4] }))
     })
 
-    it('accumulates withdrawals in date order until the amount is covered', async () => {
+    it('accumulates multiple withdrawals and disables already-selected options', async () => {
       const wrapper = await mountForm()
       await fillRequiredFields(wrapper)
-      await wrapper.find('#op-amount').setValue(100) // id 4 (50) + id 3 (160) -> [4, 3]
+      await wrapper.find('#op-withdrawal-add').setValue('4')
+      await wrapper.find('#op-withdrawal-add').setValue('3')
       await nextTick()
 
       expect(selectedIds(wrapper)).toEqual(['4', '3'])
+      const opt4 = wrapper.findAll('#op-withdrawal-add option').find((o) => o.attributes('value') === '4')!
+      expect(opt4.attributes('disabled')).toBeDefined()
 
       await wrapper.find('form').trigger('submit')
       await flushPromises()
       expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ withdrawal_ids: [4, 3] }))
     })
 
-    it('shows a green coverage hint above the list when covered', async () => {
+    it('does not offer withdrawals with no remaining amount', async () => {
+      const wrapper = await mountForm()
+      await wrapper.find('#op-sign').setValue('-')
+      const values = wrapper.findAll('#op-withdrawal-add option').map((o) => o.attributes('value'))
+      expect(values).not.toContain('5')
+      expect(values).toContain('4')
+      expect(values).toContain('3')
+    })
+
+    it('removes a selected withdrawal with its remove button', async () => {
+      const wrapper = await mountForm()
+      await fillRequiredFields(wrapper)
+      await wrapper.find('#op-withdrawal-add').setValue('4')
+      await nextTick()
+      expect(selectedIds(wrapper)).toEqual(['4'])
+
+      await wrapper.find('[data-remove-withdrawal="4"]').trigger('click')
+      await nextTick()
+      expect(wrapper.find('#op-withdrawals-list').exists()).toBe(false)
+
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ withdrawal_ids: [] }))
+    })
+
+    it('shows a green coverage hint above the list when the selection covers the amount', async () => {
       const wrapper = await mountForm()
       await fillRequiredFields(wrapper)
       await wrapper.find('#op-amount').setValue(40)
+      await wrapper.find('#op-withdrawal-add').setValue('4') // remaining 50 >= 40
       await nextTick()
 
       const hint = wrapper.find('#coverage-hint')
       expect(hint.exists()).toBe(true)
       expect(hint.classes()).toContain('alert-success')
       expect(hint.text()).toContain('coprono')
-
       const list = wrapper.find('#op-withdrawals-list')
       expect(hint.element.compareDocumentPosition(list.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
 
-    it('selects all available withdrawals and shows a yellow hint above the list when not enough', async () => {
+    it('shows a yellow hint above the list and blocks submit when the selection is not enough', async () => {
       const wrapper = await mountForm()
       await fillRequiredFields(wrapper)
-      await wrapper.find('#op-amount').setValue(500) // remaining 50 + 160 = 210 < 500
+      await wrapper.find('#op-amount').setValue(500)
+      await wrapper.find('#op-withdrawal-add').setValue('4')
+      await wrapper.find('#op-withdrawal-add').setValue('3') // 50 + 160 = 210 < 500
       await nextTick()
 
-      expect(selectedIds(wrapper)).toEqual(['4', '3'])
       const hint = wrapper.find('#coverage-hint')
       expect(hint.classes()).toContain('alert-warning')
       expect(hint.text()).toContain('non coprono')
       expect(hint.text()).toContain('290,00')
-
       const list = wrapper.find('#op-withdrawals-list')
       expect(hint.element.compareDocumentPosition(list.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    })
 
-    it('blocks submit before any API call when withdrawals do not cover the amount', async () => {
-      const wrapper = await mountForm()
-      await fillRequiredFields(wrapper)
-      await wrapper.find('#op-amount').setValue(500)
       await wrapper.find('form').trigger('submit')
       await flushPromises()
-
       expect(mocks.opPost).not.toHaveBeenCalled()
       expect(wrapper.text()).toContain("non coprono l'importo")
-      expect(wrapper.text()).toContain('290,00')
     })
 
-    it('sends an empty withdrawal_ids array for income', async () => {
+    it('sends an empty withdrawal_ids array for income even if amount is set', async () => {
       const wrapper = await mountForm()
       await fillRequiredFields(wrapper)
       await wrapper.find('#op-sign').setValue('+')
@@ -497,7 +530,7 @@ describe('OperationForm', () => {
       expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '+', withdrawal_ids: [] }))
     })
 
-    it('keeps the existing links in edit mode and sends them on update', async () => {
+    it('pre-fills the existing links in edit mode and sends them on update', async () => {
       mocks.route.params = { id: '5' }
       mocks.opGet.mockResolvedValue({
         id: 5, note: 'Spesa', sign: '-', amount: 30, type_id: 1, user_id: 1,
@@ -514,23 +547,6 @@ describe('OperationForm', () => {
       expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ withdrawal_ids: [3] }))
     })
 
-    it('adds missing auto-selected withdrawals on top of the existing links in edit mode', async () => {
-      mocks.route.params = { id: '5' }
-      mocks.opGet.mockResolvedValue({
-        id: 5, note: 'Spesa', sign: '-', amount: 100, type_id: 1, user_id: 1,
-        year: 2026, month: 1, day: 11, withdrawal_ids: [4],
-        withdrawals: [{ id: 4, date: '2026-01-05', amount: 100, remaining: 50 }],
-      })
-      const wrapper = await mountForm()
-      await flushPromises()
-
-      expect(selectedIds(wrapper)).toEqual(['4', '3'])
-
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-      expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ withdrawal_ids: [4, 3] }))
-    })
-
     it('allows unlinking all withdrawals in edit mode', async () => {
       mocks.route.params = { id: '5' }
       mocks.opGet.mockResolvedValue({
@@ -540,8 +556,7 @@ describe('OperationForm', () => {
       const wrapper = await mountForm()
       await flushPromises()
 
-      // switch to income: selection is cleared
-      await wrapper.find('#op-sign').setValue('+')
+      await wrapper.find('[data-remove-withdrawal="4"]').trigger('click')
       await wrapper.find('form').trigger('submit')
       await flushPromises()
       expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ withdrawal_ids: [] }))
