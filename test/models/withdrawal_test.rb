@@ -73,4 +73,12 @@ class WithdrawalTest < ActiveSupport::TestCase
     assert_equal 70, w.remaining_amount
     assert_equal 100, w.remaining_amount(except: op)
   end
+
+  test "remaining_amount ignores linked income operations" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal_ids: [w.id])
+    income = Operation.create!(amount: 20, date: Date.today, sign: '+', user: @user, type: types(:one))
+    OperationWithdrawal.create!(operation: income, withdrawal: w)
+    assert_equal 70, w.remaining_amount
+  end
 end

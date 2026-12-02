@@ -86,6 +86,19 @@ class OperationTest < ActiveSupport::TestCase
     assert_equal 100, w.reload.remaining_amount
   end
 
+  test "rejects withdrawal links on an income operation" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = Operation.new(amount: 10, date: Date.today, sign: '+', user: @user, type: @type, withdrawal_ids: [w.id])
+    assert_not op.valid?
+    assert op.errors[:withdrawal_ids].any?
+  end
+
+  test "assigning a nonexistent withdrawal id raises RecordNotFound" do
+    assert_raises(ActiveRecord::RecordNotFound) do
+      Operation.new(amount: 10, date: Date.today, sign: '-', user: @user, type: @type, withdrawal_ids: [0])
+    end
+  end
+
   test "scope by_month" do
     Operation.create!(amount: 10, date: Date.new(2023, 1, 1), sign: '+', user: @user, type: @type)
     Operation.create!(amount: 20, date: Date.new(2023, 1, 15), sign: '+', user: @user, type: @type)

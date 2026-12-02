@@ -206,6 +206,9 @@ class OperationsController < ApplicationController
         format.json { render json: @operation.errors, status: :unprocessable_content }
       end
     end
+  rescue ActiveRecord::RecordNotFound
+    # has_many :through ids writer raises when a withdrawal id does not exist
+    render json: { withdrawal_ids: ['prelievo non trovato'] }, status: :unprocessable_content
   end
 
   # PATCH/PUT /operations/1.json
@@ -219,6 +222,8 @@ class OperationsController < ApplicationController
         format.json { render json: @operation.errors, status: :unprocessable_content }
       end
     end
+  rescue ActiveRecord::RecordNotFound
+    render json: { withdrawal_ids: ['prelievo non trovato'] }, status: :unprocessable_content
   end
 
   # DELETE /operations/1.json

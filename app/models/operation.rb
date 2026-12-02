@@ -25,11 +25,19 @@ class Operation < ApplicationRecord
   has_many :operation_withdrawals, dependent: :destroy
   has_many :withdrawals, through: :operation_withdrawals
 
-  # Keep the withdrawals cache fresh when the operation itself changes
-  after_save :touch_withdrawals
+  # Keep the jbuilder caches fresh when the operation itself changes: the
+  # linked withdrawals (their JSON embeds remaining) and the other operations
+  # linked to the same withdrawals (their JSON embeds the withdrawals' remaining)
+  after_save :touch_withdrawals_and_siblings
 
-  def touch_withdrawals
-    Withdrawal.where(id: withdrawal_ids).update_all(updated_at: Time.current) if withdrawal_ids.any?
+  def touch_withdrawals_and_siblings
+    ids = withdrawal_ids
+    return if ids.empty?
+    Withdrawal.where(id: ids).update_all(updated_at: Time.current)
+    Operation.joins(:operation_withdrawals)
+      .where(operation_withdrawals: { withdrawal_id: ids })
+      .where.not(id: id)
+      .update_all(updated_at: Time.current)
   end
 
   validates :note, length: { maximum: 4000 }, presence: false
@@ -48,12 +56,24 @@ class Operation < ApplicationRecord
     end
   end
 
-  # Each selected withdrawal must belong to the same user and not be complete,
-  # and the sum of their remaining amounts must cover the operation amount.
+  # Only expenses can draw from a withdrawal. Each selected withdrawal must
+  # exist, belong to the same user and not be complete, and the sum of their
+  # remaining amounts must cover the operation amount. The rows are locked
+  # (ordered by id to avoid deadlocks) for the whole save transaction, so two
+  # concurrent operations cannot both spend the same remaining amount.
   # except: self on update avoids counting the existing links twice.
   def withdrawals_must_be_spendable
+    if withdrawal_ids.present? && sign != '-'
+      errors.add(:withdrawal_ids, 'collegabili solo a operazioni di spesa')
+      return
+    end
     return if withdrawal_ids.blank?
-    selected = Withdrawal.where(id: withdrawal_ids.uniq)
+    ids = withdrawal_ids.uniq
+    selected = Withdrawal.where(id: ids).lock.order(:id).to_a
+    if selected.size != ids.size
+      errors.add(:withdrawal_ids, 'prelievo non trovato')
+      return
+    end
     selected.each do |w|
       if w.user_id != user_id
         errors.add(:withdrawal_ids, "prelievo di un altro utente")

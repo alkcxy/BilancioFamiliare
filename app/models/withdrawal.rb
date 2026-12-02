@@ -24,10 +24,12 @@ class Withdrawal < ApplicationRecord
   validates :user_id, presence: true
   validates :date, presence: true
 
-  # Amount still spendable: withdrawal amount minus linked operations.
+  # Amount still spendable: withdrawal amount minus linked expenses.
   # Pass except: to skip an already-linked operation (e.g. on update).
+  # Uses the loaded association when available to avoid N+1 queries.
   def remaining_amount(except: nil)
-    ops = except&.persisted? ? operations.where.not(id: except.id) : operations
+    ops = operations.to_a.select { |o| o.sign == '-' }
+    ops = ops.reject { |o| o.id == except.id } if except&.persisted?
     amount - ops.sum(&:amount)
   end
 

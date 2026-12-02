@@ -111,6 +111,23 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
   end
 
+  test "should reject a nonexistent withdrawal id with 422, not 500" do
+    assert_no_difference('Operation.count') do
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [0] } }, headers: @headers, as: :json
+    end
+
+    assert_response :unprocessable_content
+  end
+
+  test "should reject an income operation linked to withdrawals" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    assert_no_difference('Operation.count') do
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '+', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
+    end
+
+    assert_response :unprocessable_content
+  end
+
   test "should update operation linking and unlinking withdrawals" do
     w = withdrawals(:one)
     patch operation_path(@operation), params: { operation: { withdrawal_ids: [w.id] } }, headers: @headers, as: :json
