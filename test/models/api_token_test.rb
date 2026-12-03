@@ -35,11 +35,11 @@ class ApiTokenTest < ActiveSupport::TestCase
     end
   end
 
-  test "default scope is expenses:create only" do
+  test "default scopes are read-only, writing is opt-in" do
     record, = ApiToken.create_with_token!(@user, name: "t")
-    assert_equal ["expenses:create"], record.scopes
-    assert record.allows?("expenses:create")
-    assert_not record.allows?("operations:read")
+    assert_equal %w[types:read users:read operations:read withdrawals:read], record.scopes
+    assert record.allows?("operations:read")
+    assert_not record.allows?("expenses:create")
   end
 
   test "custom scopes are stored and checked" do

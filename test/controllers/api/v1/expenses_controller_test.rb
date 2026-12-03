@@ -4,7 +4,7 @@ class Api::V1::ExpensesControllerTest < ActionDispatch::IntegrationTest
   setup do
     @user = users(:one)
     @type = Type.create!(name: "SpesaAI")
-    @record, @token = ApiToken.create_with_token!(@user, name: "ai")
+    @record, @token = ApiToken.create_with_token!(@user, name: "ai", scopes: ["expenses:create", "types:read", "operations:read"])
     @headers = { authorization: "Bearer #{@token}" }
   end
 

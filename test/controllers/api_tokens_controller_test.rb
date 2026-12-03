@@ -51,13 +51,13 @@ class ApiTokensControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
-  test "create accepts scopes and defaults to expenses:create" do
-    post api_tokens_path, params: { name: "lettura", scopes: ["types:read", "operations:read"] }, headers: @headers, as: :json
+  test "create accepts scopes and defaults to read-only" do
+    post api_tokens_path, params: { name: "scrittura", scopes: ["expenses:create"] }, headers: @headers, as: :json
     assert_response :created
-    assert_equal ["types:read", "operations:read"], JSON.parse(response.body)['scopes']
+    assert_equal ["expenses:create"], JSON.parse(response.body)['scopes']
 
     post api_tokens_path, params: { name: "default" }, headers: @headers, as: :json
-    assert_equal ["expenses:create"], JSON.parse(response.body)['scopes']
+    assert_equal %w[types:read users:read operations:read withdrawals:read], JSON.parse(response.body)['scopes']
   end
 
   test "create rejects unknown scopes with 422" do

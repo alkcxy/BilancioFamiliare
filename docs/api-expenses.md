@@ -19,13 +19,13 @@ Il token in chiaro viene mostrato **una sola volta**. Scope disponibili:
 
 | scope | permette |
 |---|---|
-| `expenses:create` | `POST /api/v1/expenses` (default se non specificato) |
+| `expenses:create` | `POST /api/v1/expenses` (in scrittura, va richiesto esplicitamente) |
 | `types:read` | `GET /types.json` |
 | `users:read` | `GET /users.json` |
 | `operations:read` | `GET /operations.json`, calendario mese/anno |
 | `withdrawals:read` | `GET /withdrawals.json`, `/all`, `/archive`, show |
 
-Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. Elenco e revoca:
+Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. **Default: solo lettura** (`types:read`, `users:read`, `operations:read`, `withdrawals:read`); per scrivere spese aggiungi `"expenses:create"`. Elenco e revoca:
 
 ```bash
 curl https://bilancio.example.com/api_tokens.json -H "Authorization: Bearer <JWT>"
