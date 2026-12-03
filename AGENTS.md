@@ -11,11 +11,12 @@ BilancioFamiliare is a family budget management application. It features a Ruby 
   - `Operation`: Individual financial transactions (income/expense).
   - `Type`: Categories for operations, supporting hierarchical structures (master-types) and spending limits.
   - `Withdrawal`: Cash withdrawals or specific bank movements.
+  - `OperationWithdrawal`: Join model linking expenses to the withdrawals that funded them (many-to-many).
   - `User`: Application users with authentication.
 
 ## Building and Running
 
-**All development, test, and build operations must run exclusively via Docker (`docker-compose`).**
+**All development, test, and build operations must run exclusively via Docker (`docker compose`).**
 
 ### Prerequisites
 
@@ -26,28 +27,28 @@ BilancioFamiliare is a family budget management application. It features a Ruby 
 
 ```bash
 # Start the full stack
-docker-compose up
+docker compose up
 
 # Build from scratch (use when dependencies change)
-docker-compose build --no-cache
+docker compose build --no-cache
 
 # Start the stack and wait for it to be ready (bundle install runs inside entrypoint.sh)
-docker-compose up -d
-docker-compose logs -f web   # wait until "AVVIO SERVER RAILS" appears, then Ctrl-C
+docker compose up -d
+docker compose logs -f web   # wait until "AVVIO SERVER RAILS" appears, then Ctrl-C
 
 # Run backend tests (only after the stack is up — gems are installed by entrypoint.sh at startup)
-docker-compose exec web bin/rails test
+docker compose exec web bin/rails test
 
 # Run frontend tests (Vitest + Vue Test Utils)
-docker-compose exec web yarn test
+docker compose exec web yarn test
 
 # Run database migrations
-docker-compose exec web bin/rails db:migrate
+docker compose exec web bin/rails db:migrate
 
 # Frontend HMR dev server (Vite serves a static autoBuild by default — this is opt-in)
-docker-compose exec web bin/vite dev   # then open http://localhost:3036
+docker compose exec web bin/vite dev   # then open http://localhost:3036
 
-# IMPORTANT: `docker-compose run --rm web bin/rails <cmd>` bypasses entrypoint.sh
+# IMPORTANT: `docker compose run --rm web bin/rails <cmd>` bypasses entrypoint.sh
 # and fails with GemNotFound. Always use `exec` on a running container instead.
 ```
 
@@ -59,6 +60,13 @@ bin/rails db:create db:migrate db:seed
 bin/rails s
 yarn vite dev   # frontend HMR dev server
 ```
+
+## Production and CI
+
+- The production image is built by the `docker-build.yml` GitHub Actions workflow from **`Dockerfile.prod`** (pushed to Docker Hub as `alkcxy/bilancio:<tag>` on push to `master`, tags `v*`, or PRs labeled `build-docker`).
+- Production runs via `docker compose -f docker-compose.yml -f docker-compose.prod.yml up` with `BILANCIO_VERSION` set. The `as` service must keep the image default CMD (`entrypoint.prod.sh`, which runs `db:migrate` before `rails s`) — see the Migrations section.
+- `pr-gate.yml` runs on every PR to `master`: Rails tests, frontend tests, Dockerfile base-image check, and the `migration-guard` job (`bin/check-migrations origin/master` + migrate-from-scratch schema diff).
+- Work on each story in its own git worktree under `.worktrees/<story-name>/` (e.g. `.worktrees/harden-migrations`), keeping the main checkout on its own branch; never stash/checkout the main tree to switch stories.
 
 ## Migration history
 
@@ -92,4 +100,9 @@ The Rails 5.2 → 8.1 upgrade and the AngularJS → Vue 3/Vite rewrite (PR #84) 
 - `app/frontend/entrypoints/application.ts` — Frontend entry point (mounts Vue + Pinia + Vue Router).
 - `app/frontend/{App.vue,views/,components/,stores/,router/,lib/}` — Vue SFCs, Pinia stores, router, API client.
 - `config/routes.rb` — API and frontend route definitions.
-- `docker-compose.yml` — Local development environment.
+- `docker-compose.yml` — Local development environment (image built from `Dockerfile`).
+- `Dockerfile.prod` + `entrypoint.prod.sh` — Production image and its entrypoint (runs `db:migrate` then `rails s`).
+- `docker-compose.prod.yml` — Production overrides; must not override the `as` service `command`.
+- `.github/workflows/` — `pr-gate.yml` (PR checks), `docker-build.yml` (image build/push), `test.yml`.
+- `bin/check-migrations` — migration guard script (also run in CI).
+- `.worktrees/` — per-story git worktrees.
