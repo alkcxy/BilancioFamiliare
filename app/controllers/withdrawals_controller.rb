@@ -2,6 +2,7 @@ class WithdrawalsController < ApplicationController
   before_action :set_withdrawal, only: [:show, :edit, :update, :destroy]
   before_action :authorize
   before_action -> { require_scope!('withdrawals:read') }, only: [:index, :all, :archive, :show]
+  before_action -> { require_scope!('withdrawals:create') }, only: [:create]
 
   # GET /withdrawals.json — open withdrawals, optionally filtered by user_id
   def index
@@ -106,6 +107,7 @@ class WithdrawalsController < ApplicationController
   # POST /withdrawals.json
   def create
     @withdrawal = Withdrawal.new(withdrawal_params)
+    @withdrawal.user_id ||= current_user.id
 
     respond_to do |format|
       if @withdrawal.save
