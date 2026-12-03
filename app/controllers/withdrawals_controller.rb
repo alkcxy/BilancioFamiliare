@@ -1,6 +1,6 @@
 class WithdrawalsController < ApplicationController
-  before_action :set_withdrawal, only: [:show, :edit, :update, :destroy]
   before_action :authorize
+  before_action :set_withdrawal, only: [:show, :edit, :update, :destroy]
 
   # GET /withdrawals.json — open withdrawals, optionally filtered by user_id
   def index
@@ -105,6 +105,8 @@ class WithdrawalsController < ApplicationController
   # POST /withdrawals.json
   def create
     @withdrawal = Withdrawal.new(withdrawal_params)
+    @withdrawal.user_id = current_user.id if @api_token
+    @withdrawal.user_id ||= current_user.id
 
     respond_to do |format|
       if @withdrawal.save
@@ -117,8 +119,10 @@ class WithdrawalsController < ApplicationController
 
   # PATCH/PUT /withdrawals/1.json
   def update
+    prm = withdrawal_params
+    prm[:user_id] = current_user.id if @api_token
     respond_to do |format|
-      if @withdrawal.update(withdrawal_params)
+      if @withdrawal.update(prm)
         format.json { render :show, status: :ok, location: @withdrawal }
       else
         format.json { render json: @withdrawal.errors, status: :unprocessable_content }

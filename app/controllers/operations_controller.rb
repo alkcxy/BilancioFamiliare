@@ -1,6 +1,6 @@
 class OperationsController < ApplicationController
-  before_action :set_operation, only: [:show, :edit, :update, :destroy]
   before_action :authorize
+  before_action :set_operation, only: [:show, :edit, :update, :destroy]
 
   # GET /operations.json
   def index
@@ -213,8 +213,10 @@ class OperationsController < ApplicationController
 
   # PATCH/PUT /operations/1.json
   def update
+    prm = operation_params
+    prm[:user_id] = current_user.id if @api_token
     respond_to do |format|
-      if @operation.update(operation_params)
+      if @operation.update(prm)
         operation = @operation.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name]} })
         ActionCable.server.broadcast 'operations', { message: operation, method: "update", max: @operation.updated_at.to_i, year: @operation.year }
         format.json { render :show, status: :ok, location: @operation }

@@ -10,14 +10,27 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_03_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_000002) do
+  create_table "api_tokens", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "name", null: false
+    t.string "token_digest", null: false
+    t.datetime "last_used_at"
+    t.datetime "revoked_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.text "scopes"
+    t.index ["token_digest"], name: "index_api_tokens_on_token_digest", unique: true
+    t.index ["user_id"], name: "index_api_tokens_on_user_id"
+  end
+
   create_table "operation_withdrawals", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.bigint "operation_id", null: false
     t.bigint "withdrawal_id", null: false
-    t.datetime "created_at", precision: nil, null: false
-    t.datetime "updated_at", precision: nil, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
     t.index ["operation_id", "withdrawal_id"], name: "index_operation_withdrawals_on_operation_id_and_withdrawal_id", unique: true
-    t.index ["withdrawal_id"], name: "index_operation_withdrawals_on_withdrawal_id"
+    t.index ["withdrawal_id"], name: "fk_rails_abbe90ea9e"
   end
 
   create_table "operations", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
@@ -106,6 +119,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_000000) do
     t.index ["year"], name: "index_withdrawals_on_year"
   end
 
+  add_foreign_key "api_tokens", "users", on_delete: :cascade
   add_foreign_key "operation_withdrawals", "operations", on_delete: :cascade
   add_foreign_key "operation_withdrawals", "withdrawals", on_delete: :cascade
   add_foreign_key "operations", "types"

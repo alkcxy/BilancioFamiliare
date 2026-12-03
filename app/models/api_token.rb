@@ -1,0 +1,68 @@
+class ApiToken < ApplicationRecord
+  SCOPES = %w[
+    operations:create operations:update operations:read
+    types:create types:update types:read
+    withdrawals:create withdrawals:update withdrawals:read
+    users:read
+  ].freeze
+  DEFAULT_SCOPES = %w[types:read users:read operations:read withdrawals:read].freeze
+
+  belongs_to :user
+
+  serialize :scopes, coder: JSON, type: Array
+
+  validates :name, presence: true
+  validates :token_digest, presence: true, uniqueness: true
+  validate :scopes_must_be_known
+
+  scope :active, -> { where(revoked_at: nil) }
+
+  # Returns [record, plain_token]; the plain token is shown only once.
+  def self.create_with_token!(user, name:, scopes: DEFAULT_SCOPES)
+    token = SecureRandom.urlsafe_base64(32)
+    record = create!(user: user, name: name, token_digest: digest(token), scopes: scopes.presence || DEFAULT_SCOPES)
+    [record, token]
+  end
+
+  def allows?(scope)
+    scopes.include?(scope)
+  end
+
+  # Corrupt or non-array JSON in the column must fail closed, not crash auth
+  def scopes
+    super
+  rescue ActiveRecord::SerializationTypeMismatch, JSON::ParserError
+    []
+  end
+
+  def self.digest(token)
+    Digest::SHA256.hexdigest(token.to_s)
+  end
+
+  def self.authenticate_by_token(token)
+    return nil if token.blank?
+    active.find_by(token_digest: digest(token))
+  end
+
+  # Revocation must never fail on validations (e.g. outdated stored scopes):
+  # skip callbacks/validations and write the columns directly.
+  def revoke!
+    update_columns(revoked_at: Time.current, updated_at: Time.current)
+  end
+
+  def revoked?
+    revoked_at.present?
+  end
+
+  def touch_last_used!
+    return if last_used_at && last_used_at > 1.minute.ago
+    update_column(:last_used_at, Time.current)
+  end
+
+  private
+
+  def scopes_must_be_known
+    unknown = (scopes || []) - SCOPES
+    errors.add(:scopes, "sconosciuti: #{unknown.join(', ')}") if unknown.any?
+  end
+end
