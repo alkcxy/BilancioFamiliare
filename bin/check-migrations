@@ -1,0 +1,35 @@
+#!/bin/bash
+# Guard for db/migrate: fails if a migration already present in the base ref
+# is modified or deleted, if timestamps are duplicated, or if a timestamp is
+# in the future (same rule as Rails: must be earlier than now + 1 day).
+set -euo pipefail
+
+base="${1:-origin/master}"
+cd "$(git rev-parse --show-toplevel)"
+
+if ! git rev-parse --verify --quiet "$base" >/dev/null; then
+  echo "check-migrations: base ref '$base' not found" >&2
+  exit 1
+fi
+
+changed=$(git diff --name-status "$base...HEAD" -- db/migrate/ | awk '$1 ~ /^[MD]/ {print $1, $2}')
+if [ -n "$changed" ]; then
+  echo "check-migrations: modifying or deleting migrations already in $base is not allowed:" >&2
+  echo "$changed" >&2
+  exit 1
+fi
+
+now_plus_1d=$(date -d "+1 day" +%Y%m%d%H%M%S)
+dupes=$(ls db/migrate/*.rb | sed -E 's|.*/([0-9]{14})_.*|\1|' | sort | uniq -d)
+if [ -n "$dupes" ]; then
+  echo "check-migrations: duplicated migration timestamps: $dupes" >&2
+  exit 1
+fi
+
+future=$(ls db/migrate/*.rb | sed -E 's|.*/([0-9]{14})_.*|\1|' | awk -v limit="$now_plus_1d" '$1 > limit {print}')
+if [ -n "$future" ]; then
+  echo "check-migrations: migration timestamps in the future (limit $now_plus_1d): $future" >&2
+  exit 1
+fi
+
+echo "check-migrations: OK (base $base)"

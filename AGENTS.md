@@ -72,6 +72,14 @@ The Rails 5.2 → 8.1 upgrade and the AngularJS → Vue 3/Vite rewrite (PR #84) 
 - **Naming:** Model names are English (`Operation`, `Withdrawal`), but some DB/domain terminology uses Italian context (`Bilancio`, `Operazioni`).
 - **Docker strategy:** Build immutable images with `--no-cache` to avoid volume-mount dependency conflicts. `Gemfile` uses `source 'http://rubygems.org'` to bypass SSL issues.
 
+## Migrations
+
+- Never modify, rename, or delete a migration file that is already merged into `master`. Add a new migration instead. `bin/check-migrations origin/master` (run in CI on every PR) fails the build otherwise.
+- Always generate migrations with `bin/rails generate migration` so the timestamp is valid; never hand-write future timestamps (Rails raises `InvalidMigrationTimestampError`).
+- `strong_migrations` blocks unsafe migrations at runtime in development and production. If it blocks one, make the migration safe (or use `safety_assured` only after checking it really is safe on MariaDB 10.5) — never disable the gem.
+- Production runs `bundle exec rails db:migrate` on web container boot (`docker-compose.prod.yml`); never deploy without it. After pulling master on the server, restart the `as` container and check `bin/rails db:migrate:status` shows no `down`.
+- After every migration, `db/schema.rb` must be committed and match `db:migrate` output; the CI `migration-guard` job verifies this by migrating from scratch.
+
 ## Gotchas
 
 - **`app/javascript/` is dead code.** It still holds the old AngularJS app (`bilancio-familiare.js`, `*-directives.js`, `packs/application.js`, ...) and is tracked in git, but nothing loads it — the only layout in use (`vue.html.erb`) renders the Vite/Vue entry point. Don't edit it; the live frontend is entirely under `app/frontend/`.
