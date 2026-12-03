@@ -37,8 +37,10 @@ class ApiToken < ApplicationRecord
     active.find_by(token_digest: digest(token))
   end
 
+  # Revocation must never fail on validations (e.g. outdated stored scopes):
+  # skip callbacks/validations and write the columns directly.
   def revoke!
-    update!(revoked_at: Time.current)
+    update_columns(revoked_at: Time.current, updated_at: Time.current)
   end
 
   def revoked?

@@ -36,6 +36,14 @@ class ApiTokensControllerTest < ActionDispatch::IntegrationTest
     assert_nil ApiToken.authenticate_by_token(token)
   end
 
+  test "destroy revokes even a token whose stored scopes are outdated/invalid" do
+    record, = ApiToken.create_with_token!(@user, name: "old")
+    record.update_column(:scopes, ["expenses:create"]) # scope rinominato dopo il salvataggio
+    delete api_token_path(record), headers: @headers, as: :json
+    assert_response :no_content
+    assert record.reload.revoked?
+  end
+
   test "cannot list or revoke another user's token" do
     other, = ApiToken.create_with_token!(users(:two), name: "other")
     get api_tokens_path, headers: @headers, as: :json
