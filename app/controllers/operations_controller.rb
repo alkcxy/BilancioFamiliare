@@ -1,7 +1,6 @@
 class OperationsController < ApplicationController
   before_action :set_operation, only: [:show, :edit, :update, :destroy]
   before_action :authorize
-  before_action -> { require_scope!('operations:read') }, only: [:index, :calendar_month, :calendar_year]
 
   # GET /operations.json
   def index

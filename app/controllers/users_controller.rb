@@ -1,7 +1,6 @@
 class UsersController < ApplicationController
   before_action :set_user, only: [:show, :edit, :update, :destroy]
   before_action :authorize
-  before_action -> { require_scope!('users:read') }, only: [:index]
 
   # GET /users.json
   def index

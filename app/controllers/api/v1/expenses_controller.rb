@@ -24,13 +24,14 @@ module Api
       end
 
       before_action :authorize
-      before_action -> { require_scope!('expenses:create') }
       before_action :throttle!
 
       # POST /api/v1/expenses
       def create
         amount = parse_amount(params[:amount])
-        return render json: { amount: ["non valido: #{params[:amount].inspect}"] }, status: :unprocessable_content if amount.nil?
+        if amount.nil? || amount <= 0 || amount > 9_999_999_999.99
+          return render json: { amount: ["non valido: #{params[:amount].inspect}"] }, status: :unprocessable_content
+        end
 
         if params[:type].blank?
           names = Type.where(disabled: [false, nil]).order(:name).pluck(:name)
@@ -55,7 +56,7 @@ module Api
           date: date,
           type: type,
           user: user,
-          withdrawal_ids: Array(params[:withdrawal_ids]).map(&:to_i)
+          withdrawal_ids: params[:withdrawal_ids].is_a?(Array) ? params[:withdrawal_ids].map(&:to_i) : []
         )
         if @operation.save
           render json: operation_json(@operation), status: :created

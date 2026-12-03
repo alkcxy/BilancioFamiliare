@@ -46,4 +46,41 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
     post types_path, params: { type: { name: "JWT Cat" } }, headers: auth_headers(@user), as: :json
     assert_response :created
   end
+
+  test "an API token cannot create or manage API tokens (no scope escalation)" do
+    post api_tokens_path, params: { name: "escalation", scopes: ["expenses:create", "withdrawals:create", "types:create"] }, headers: @r_headers, as: :json
+    assert_response :forbidden
+    assert_equal 3, @user.api_tokens.count # only the setup tokens, no escalation
+
+    get api_tokens_path, headers: @r_headers, as: :json
+    assert_response :forbidden
+  end
+
+  test "an API token cannot mutate users, operations, types or withdrawals" do
+    op = Operation.create!(amount: 10, date: Date.current, sign: '-', type: types(:one), user: @user)
+    w = Withdrawal.create!(amount: 50, date: Date.current, user: @user)
+    t = Type.create!(name: "ToDelete")
+
+    patch user_path(@user), params: { user: { name: "Hacked" } }, headers: @r_headers, as: :json
+    assert_response :forbidden
+    assert_not_equal "Hacked", @user.reload.name
+
+    patch operation_path(op), params: { operation: { amount: 999 } }, headers: @r_headers, as: :json
+    assert_response :forbidden
+
+    delete type_path(t), headers: @r_headers, as: :json
+    assert_response :forbidden
+    assert Type.exists?(t.id)
+
+    delete withdrawal_path(w), headers: @r_headers, as: :json
+    assert_response :forbidden
+    assert Withdrawal.exists?(w.id)
+  end
+
+  test "an API token cannot use bulk/extract/duplicates endpoints on operations" do
+    post bulk_operations_path, params: { operations: [] }, headers: @r_headers, as: :json
+    assert_response :forbidden
+    post check_duplicates_operations_path, params: { rows: [] }, headers: @r_headers, as: :json
+    assert_response :forbidden
+  end
 end

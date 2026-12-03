@@ -127,6 +127,20 @@ class Api::V1::ExpensesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "422 on zero or overflowing amounts instead of saving or 500" do
+    post '/api/v1/expenses', params: { amount: 0, type: @type.name }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+
+    post '/api/v1/expenses', params: { amount: "99999999999999999999", type: @type.name }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+  end
+
+  test "non-array withdrawal_ids does not crash with 500" do
+    post '/api/v1/expenses', params: { amount: 5, type: @type.name, withdrawal_ids: { a: 1 } }, headers: @headers, as: :json
+    assert_response :created
+    assert_empty Operation.order(:id).last.withdrawal_ids
+  end
+
   test "honours withdrawal_ids through the standard validation" do
     w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
     post '/api/v1/expenses', params: { amount: 30, type: @type.name, withdrawal_ids: [w.id] }, headers: @headers, as: :json

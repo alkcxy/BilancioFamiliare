@@ -20,7 +20,7 @@ class ApiToken < ApplicationRecord
   end
 
   def allows?(scope)
-    (scopes || []).include?(scope)
+    scopes.is_a?(Array) && scopes.include?(scope)
   end
 
   def self.digest(token)

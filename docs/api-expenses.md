@@ -25,7 +25,9 @@ Il token in chiaro viene mostrato **una sola volta**. Scope disponibili:
 | `operations:read` | `GET /operations.json`, calendario mese/anno |
 | `withdrawals:read` | `GET /withdrawals.json`, `/all`, `/archive`, show |
 
-Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. **Default: solo lettura** (`types:read`, `users:read`, `operations:read`, `withdrawals:read`); per scrivere spese aggiungi `"expenses:create"`. Elenco e revoca:
+Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. **Default: solo lettura** (`types:read`, `users:read`, `operations:read`, `withdrawals:read`); per scrivere spese aggiungi `"expenses:create"`.
+
+Gli API token sono **default-deny**: solo le azioni elencate nella tabella sopra sono permesse; tutto il resto (update/destroy, bulk, gestione token) risponde 403. La creazione e revoca dei token (`/api_tokens.json`) è réservée al JWT di sessione: un API token non può creare altri token. Elenco e revoca:
 
 ```bash
 curl https://bilancio.example.com/api_tokens.json -H "Authorization: Bearer <JWT>"
