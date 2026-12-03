@@ -13,9 +13,12 @@ futuro (`20261204000000` → `InvalidMigrationTimestampError`).
 
 ## Interventi
 
-1. `docker-compose.prod.yml`: il servizio `as` esegue `bundle exec rails
-   db:migrate` prima di `rails s`, a ogni avvio. Rails usa advisory lock su
-   MySQL, quindi è safe anche con più repliche.
+1. Uniformato prod image vs compose: il GHA builda l'immagine prod da
+   `Dockerfile.prod`, il cui entrypoint (`entrypoint.prod.sh`) esegue
+   `bundle exec rails db:migrate` prima di `rails s`. Si rimuove l'override
+   `command:` del servizio `as` in `docker-compose.prod.yml` così il container
+   parte con l'entrypoint dell'immagine e le migrazioni girano a ogni avvio.
+   Rails usa advisory lock su MySQL, quindi è safe anche con più repliche.
 2. `strong_migrations` nel Gemfile + initializer: blocca a runtime le
    migrazioni non sicure (add_column con default, remove_column, add_index
    non concurrent, ecc.) in dev e prod; in test resta permissivo.
