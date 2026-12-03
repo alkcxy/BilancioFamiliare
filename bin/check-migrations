@@ -12,14 +12,14 @@ if ! git rev-parse --verify --quiet "$base" >/dev/null; then
   exit 1
 fi
 
-changed=$(git diff --name-status "$base...HEAD" -- db/migrate/ | awk '$1 ~ /^[MD]/ {print $1, $2}')
+changed=$(git diff --name-status "$base...HEAD" -- db/migrate/ | awk '$1 ~ /^[MDRC]/ {print $1, $2, $3}')
 if [ -n "$changed" ]; then
   echo "check-migrations: modifying or deleting migrations already in $base is not allowed:" >&2
   echo "$changed" >&2
   exit 1
 fi
 
-now_plus_1d=$(date -d "+1 day" +%Y%m%d%H%M%S)
+now_plus_1d=$(date -d "+1 day" +%Y%m%d%H%M%S 2>/dev/null || date -v+1d +%Y%m%d%H%M%S)
 dupes=$(ls db/migrate/*.rb | sed -E 's|.*/([0-9]{14})_.*|\1|' | sort | uniq -d)
 if [ -n "$dupes" ]; then
   echo "check-migrations: duplicated migration timestamps: $dupes" >&2

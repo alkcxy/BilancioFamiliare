@@ -130,13 +130,13 @@ networks:
 
 ```bash
 # Reload nginx config (zero downtime)
-docker-compose -f docker-compose.prod.yml exec web nginx -s reload
+docker compose -f docker-compose.prod.yml exec web nginx -s reload
 
 # If docker-compose.prod.yml was changed (network), restart the web service
-docker-compose -f docker-compose.prod.yml up -d web
+docker compose -f docker-compose.prod.yml up -d web
 
 # Restart the Rails container to pick up the new AUTHELIA_ENABLED var
-docker-compose -f docker-compose.prod.yml up -d as
+docker compose -f docker-compose.prod.yml up -d as
 ```
 
 ---
