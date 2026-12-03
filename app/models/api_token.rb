@@ -1,16 +1,26 @@
 class ApiToken < ApplicationRecord
+  SCOPES = %w[expenses:create operations:read types:read users:read withdrawals:read].freeze
+  DEFAULT_SCOPES = ["expenses:create"].freeze
+
   belongs_to :user
+
+  serialize :scopes, coder: JSON, type: Array
 
   validates :name, presence: true
   validates :token_digest, presence: true, uniqueness: true
+  validate :scopes_must_be_known
 
   scope :active, -> { where(revoked_at: nil) }
 
   # Returns [record, plain_token]; the plain token is shown only once.
-  def self.create_with_token!(user, name:)
+  def self.create_with_token!(user, name:, scopes: DEFAULT_SCOPES)
     token = SecureRandom.urlsafe_base64(32)
-    record = create!(user: user, name: name, token_digest: digest(token))
+    record = create!(user: user, name: name, token_digest: digest(token), scopes: scopes.presence || DEFAULT_SCOPES)
     [record, token]
+  end
+
+  def allows?(scope)
+    (scopes || []).include?(scope)
   end
 
   def self.digest(token)
@@ -33,5 +43,12 @@ class ApiToken < ApplicationRecord
   def touch_last_used!
     return if last_used_at && last_used_at > 1.minute.ago
     update_column(:last_used_at, Time.current)
+  end
+
+  private
+
+  def scopes_must_be_known
+    unknown = (scopes || []) - SCOPES
+    errors.add(:scopes, "sconosciuti: #{unknown.join(', ')}") if unknown.any?
   end
 end

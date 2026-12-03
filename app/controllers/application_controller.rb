@@ -32,8 +32,17 @@ class ApplicationController < ActionController::Base
     return false unless api_token
     return false if api_token.user.blocked?
     api_token.touch_last_used!
+    @api_token = api_token
     @current_user_record = api_token.user
     true
+  end
+
+  # Session JWTs have full access; API tokens must carry the scope for the action.
+  def require_scope!(scope)
+    return true unless @api_token
+    return true if @api_token.allows?(scope)
+    render json: { error: "Il token non ha il permesso '#{scope}'" }, status: :forbidden
+    false
   end
 
   def years

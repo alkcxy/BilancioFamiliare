@@ -11,11 +11,21 @@ Loggati nell'app (JWT di sessione) e crea un token personale:
 curl -X POST https://bilancio.example.com/api_tokens.json \
   -H "Authorization: Bearer <JWT_DI_SESSIONE>" \
   -H "Content-Type: application/json" \
-  -d '{"name": "Mistral"}' 
-# → 201 {"id": 1, "name": "Mistral", "token": "<API_TOKEN>", ...}
+  -d '{"name": "Mistral", "scopes": ["expenses:create", "types:read", "operations:read"]}'
+# → 201 {"id": 1, "name": "Mistral", "scopes": [...], "token": "<API_TOKEN>", ...}
 ```
 
-Il token in chiaro viene mostrato **una sola volta**. Elenco e revoca:
+Il token in chiaro viene mostrato **una sola volta**. Scope disponibili:
+
+| scope | permette |
+|---|---|
+| `expenses:create` | `POST /api/v1/expenses` (default se non specificato) |
+| `types:read` | `GET /types.json` |
+| `users:read` | `GET /users.json` |
+| `operations:read` | `GET /operations.json`, calendario mese/anno |
+| `withdrawals:read` | `GET /withdrawals.json`, `/all`, `/archive`, show |
+
+Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. Elenco e revoca:
 
 ```bash
 curl https://bilancio.example.com/api_tokens.json -H "Authorization: Bearer <JWT>"

@@ -2,6 +2,7 @@ class TypesController < ApplicationController
   before_action :set_type, only: [:show, :edit, :update, :destroy]
   before_action :types_list, only: [:index, :new, :create, :edit, :update]
   before_action :authorize
+  before_action -> { require_scope!('types:read') }, only: [:index]
 
   # GET /types.json
   def index

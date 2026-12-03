@@ -34,4 +34,24 @@ class ApiTokenTest < ActiveSupport::TestCase
       ApiToken.create!(user: @user, name: "b", token_digest: ApiToken.first.token_digest)
     end
   end
+
+  test "default scope is expenses:create only" do
+    record, = ApiToken.create_with_token!(@user, name: "t")
+    assert_equal ["expenses:create"], record.scopes
+    assert record.allows?("expenses:create")
+    assert_not record.allows?("operations:read")
+  end
+
+  test "custom scopes are stored and checked" do
+    record, = ApiToken.create_with_token!(@user, name: "t", scopes: ["expenses:create", "types:read"])
+    assert_equal ["expenses:create", "types:read"], record.scopes
+    assert record.allows?("types:read")
+    assert_not record.allows?("operations:read")
+  end
+
+  test "unknown scopes are rejected" do
+    assert_raises(ActiveRecord::RecordInvalid) do
+      ApiToken.create_with_token!(@user, name: "t", scopes: ["admin:all"])
+    end
+  end
 end

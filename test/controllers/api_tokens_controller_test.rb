@@ -50,4 +50,24 @@ class ApiTokensControllerTest < ActionDispatch::IntegrationTest
     post api_tokens_path, params: { name: "x" }, as: :json
     assert_response :unauthorized
   end
+
+  test "create accepts scopes and defaults to expenses:create" do
+    post api_tokens_path, params: { name: "lettura", scopes: ["types:read", "operations:read"] }, headers: @headers, as: :json
+    assert_response :created
+    assert_equal ["types:read", "operations:read"], JSON.parse(response.body)['scopes']
+
+    post api_tokens_path, params: { name: "default" }, headers: @headers, as: :json
+    assert_equal ["expenses:create"], JSON.parse(response.body)['scopes']
+  end
+
+  test "create rejects unknown scopes with 422" do
+    post api_tokens_path, params: { name: "x", scopes: ["admin:all"] }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+  end
+
+  test "index includes scopes" do
+    ApiToken.create_with_token!(@user, name: "old", scopes: ["types:read"])
+    get api_tokens_path, headers: @headers, as: :json
+    assert_equal ["types:read"], JSON.parse(response.body)[0]['scopes']
+  end
 end

@@ -24,6 +24,7 @@ module Api
       end
 
       before_action :authorize
+      before_action -> { require_scope!('expenses:create') }
       before_action :throttle!
 
       # POST /api/v1/expenses

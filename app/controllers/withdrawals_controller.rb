@@ -1,6 +1,7 @@
 class WithdrawalsController < ApplicationController
   before_action :set_withdrawal, only: [:show, :edit, :update, :destroy]
   before_action :authorize
+  before_action -> { require_scope!('withdrawals:read') }, only: [:index, :all, :archive, :show]
 
   # GET /withdrawals.json — open withdrawals, optionally filtered by user_id
   def index

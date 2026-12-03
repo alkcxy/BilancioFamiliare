@@ -5,14 +5,16 @@ class ApiTokensController < ApplicationController
   # GET /api_tokens.json
   def index
     render json: current_user.api_tokens.order(created_at: :desc).map { |t|
-      { id: t.id, name: t.name, last_used_at: t.last_used_at, revoked_at: t.revoked_at, created_at: t.created_at }
+      { id: t.id, name: t.name, scopes: t.scopes, last_used_at: t.last_used_at, revoked_at: t.revoked_at, created_at: t.created_at }
     }
   end
 
   # POST /api_tokens.json — the plain token is returned only here, once
   def create
-    record, token = ApiToken.create_with_token!(current_user, name: params[:name].presence || "token")
-    render json: { id: record.id, name: record.name, token: token, created_at: record.created_at }, status: :created
+    record, token = ApiToken.create_with_token!(current_user, name: params[:name].presence || "token", scopes: params[:scopes])
+    render json: { id: record.id, name: record.name, scopes: record.scopes, token: token, created_at: record.created_at }, status: :created
+  rescue ActiveRecord::RecordInvalid => e
+    render json: e.record.errors, status: :unprocessable_content
   end
 
   # DELETE /api_tokens/1.json — soft revoke

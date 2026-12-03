@@ -100,6 +100,33 @@ class Api::V1::ExpensesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "403 when the token lacks the expenses:create scope" do
+    record, token = ApiToken.create_with_token!(@user, name: "reader", scopes: ["types:read"])
+    post '/api/v1/expenses', params: { amount: 5, type: @type.name }, headers: { authorization: "Bearer #{token}" }, as: :json
+    assert_response :forbidden
+  end
+
+  test "read endpoints work with the matching scope and are 403 without it" do
+    _r, read_token = ApiToken.create_with_token!(@user, name: "reader", scopes: ["types:read", "operations:read"])
+    h = { authorization: "Bearer #{read_token}" }
+
+    get types_path, headers: h, as: :json
+    assert_response :success
+
+    get operations_path, headers: h, as: :json
+    assert_response :success
+
+    get withdrawals_path, headers: h, as: :json
+    assert_response :forbidden
+
+    post '/api/v1/expenses', params: { amount: 5, type: @type.name }, headers: h, as: :json
+    assert_response :forbidden
+
+    # session JWT keeps full access
+    get types_path, headers: auth_headers(@user), as: :json
+    assert_response :success
+  end
+
   test "honours withdrawal_ids through the standard validation" do
     w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
     post '/api/v1/expenses', params: { amount: 30, type: @type.name, withdrawal_ids: [w.id] }, headers: @headers, as: :json
