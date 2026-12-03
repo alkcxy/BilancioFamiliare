@@ -61,6 +61,26 @@ describe('ApiTokensView', () => {
     expect(wrapper.text()).not.toContain('token_digest')
   })
 
+  it('copies the plain token to the clipboard with the copy button', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(window.navigator, 'clipboard', { value: { writeText }, configurable: true })
+
+    mocks.post.mockResolvedValue({ id: 3, name: 'AI nuova', scopes: ['types:read'], token: 'PLAIN-TOKEN-123' })
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    await wrapper.find('#token-name').setValue('AI nuova')
+    await wrapper.find('#token-create').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('#copy-token').exists()).toBe(true)
+
+    await wrapper.find('#copy-token').trigger('click')
+    await flushPromises()
+
+    expect(writeText).toHaveBeenCalledWith('PLAIN-TOKEN-123')
+    expect(wrapper.text()).toContain('Copiato')
+  })
+
   it('revokes a token and removes it from the active list', async () => {
     const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
     await flushPromises()

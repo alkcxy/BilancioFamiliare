@@ -10,7 +10,24 @@ const tokens = ref<ApiToken[]>([])
 const name = ref('')
 const selectedScopes = ref<string[]>([...READ_SCOPES])
 const createdToken = ref<string | null>(null)
+const copied = ref(false)
 const error = ref('')
+
+async function copyToken() {
+  if (!createdToken.value) return
+  try {
+    await navigator.clipboard.writeText(createdToken.value)
+  } catch {
+    const ta = document.createElement('textarea')
+    ta.value = createdToken.value
+    document.body.appendChild(ta)
+    ta.select()
+    document.execCommand('copy')
+    ta.remove()
+  }
+  copied.value = true
+  setTimeout(() => { copied.value = false }, 2000)
+}
 
 onMounted(async () => { tokens.value = await apiTokenService.getList() })
 
@@ -61,6 +78,9 @@ async function revoke(id: number) {
         <div v-if="createdToken" class="alert alert-warning mt-2 mb-0">
           <strong>Copia subito il token, non verrà mostrato di nuovo:</strong>
           <code class="d-block mt-1 user-select-all">{{ createdToken }}</code>
+          <button id="copy-token" class="btn btn-sm btn-outline-secondary mt-1" @click="copyToken">
+            {{ copied ? 'Copiato!' : 'Copia negli appunti' }}
+          </button>
         </div>
       </div>
     </div>
