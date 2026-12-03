@@ -28,7 +28,7 @@ describe('ApiTokensView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.stubGlobal('confirm', vi.fn(() => true))
-    mocks.getList.mockResolvedValue(TOKENS)
+    mocks.getList.mockResolvedValue(TOKENS.map((t) => ({ ...t })))
     mocks.del.mockResolvedValue(undefined)
   })
 
@@ -86,7 +86,7 @@ describe('ApiTokensView', () => {
     expect(wrapper.find('#copy-token').text()).toBe('✓')
   })
 
-  it('revokes a token and removes it from the active list', async () => {
+  it('revokes a token and marks it revocato, keeping the row for audit', async () => {
     const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
     await flushPromises()
 
@@ -95,6 +95,43 @@ describe('ApiTokensView', () => {
     await flushPromises()
 
     expect(mocks.del).toHaveBeenCalledWith(1)
-    expect(wrapper.text()).not.toContain('Mistral')
+    expect(wrapper.text()).toContain('Mistral')
+    const revokedBadges = wrapper.findAll('.badge.bg-danger').map((b) => b.text())
+    expect(revokedBadges).toEqual(['revocato', 'revocato'])
+  })
+
+  it('shows an error and keeps the row when revocation fails', async () => {
+    mocks.del.mockRejectedValue(new Error('server down'))
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    const revokeButton = wrapper.findAll('button').find((b) => b.text() === 'Revoca')!
+    await revokeButton.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('server down')
+    expect(wrapper.findAll('.badge.bg-danger').length).toBe(1) // solo il vecchio revocato
+  })
+
+  it('shows an error when the initial list load fails', async () => {
+    mocks.getList.mockRejectedValue(new Error('rete giu'))
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('rete giu')
+  })
+
+  it('create does not re-fetch the list (uses the POST response)', async () => {
+    mocks.post.mockResolvedValue({ id: 3, name: 'AI nuova', scopes: ['types:read'], token: 'T', created_at: '2026-12-03' })
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+    expect(mocks.getList).toHaveBeenCalledTimes(1)
+
+    await wrapper.find('#token-name').setValue('AI nuova')
+    await wrapper.find('#token-create').trigger('click')
+    await flushPromises()
+
+    expect(mocks.getList).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('AI nuova')
   })
 })

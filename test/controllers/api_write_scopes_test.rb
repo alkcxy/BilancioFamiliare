@@ -5,7 +5,7 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
     @user = users(:one)
     _r, @w_token = ApiToken.create_with_token!(@user, name: "w", scopes: ["withdrawals:create"])
     _r, @t_token = ApiToken.create_with_token!(@user, name: "t", scopes: ["types:create"])
-    _r, @r_token = ApiToken.create_with_token!(@user, name: "r", scopes: ["types:read"])
+    _r, @r_token = ApiToken.create_with_token!(@user, name: "r", scopes: ["types:read", "users:read"])
     @w_headers = { authorization: "Bearer #{@w_token}" }
     @t_headers = { authorization: "Bearer #{@t_token}" }
     @r_headers = { authorization: "Bearer #{@r_token}" }
@@ -113,5 +113,27 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
     # without the update scope: 403
     patch operation_path(op), params: { operation: { amount: 13 } }, headers: @r_headers, as: :json
     assert_response :forbidden
+  end
+
+  test "users index never exposes password_digest, even to API tokens" do
+    get users_path, headers: @r_headers, as: :json
+    assert_response :success
+    JSON.parse(response.body).each do |u|
+      assert_not u.key?('password_digest'), "password_digest leaked for user #{u['id']}"
+    end
+  end
+
+  test "API tokens cannot reassign user_id on withdrawals or operations" do
+    _r, t = ApiToken.create_with_token!(@user, name: "w2", scopes: ["withdrawals:create", "operations:update"])
+    h = { authorization: "Bearer #{t}" }
+
+    post withdrawals_path, params: { withdrawal: { amount: 100, date: Date.current, user_id: users(:two).id } }, headers: h, as: :json
+    assert_response :created
+    assert_equal @user.id, Withdrawal.order(:id).last.user_id
+
+    op = Operation.create!(amount: 10, date: Date.current, sign: '-', type: types(:one), user: @user)
+    patch operation_path(op), params: { operation: { amount: 12, user_id: users(:two).id } }, headers: h, as: :json
+    assert_response :success
+    assert_equal @user.id, op.reload.user_id
   end
 end

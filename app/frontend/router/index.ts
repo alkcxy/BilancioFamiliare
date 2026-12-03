@@ -87,4 +87,8 @@ router.beforeEach(async (to) => {
   if (to.path !== '/login' && !(await auth.checkAnonymous())) {
     return '/login'
   }
+  // token management requires a logged-in user, not anonymous mode
+  if (to.path === '/api-tokens' && !auth.currentUser) {
+    return '/'
+  }
 })

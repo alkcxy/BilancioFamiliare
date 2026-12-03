@@ -25,7 +25,14 @@ class ApiToken < ApplicationRecord
   end
 
   def allows?(scope)
-    scopes.is_a?(Array) && scopes.include?(scope)
+    scopes.include?(scope)
+  end
+
+  # Corrupt or non-array JSON in the column must fail closed, not crash auth
+  def scopes
+    super
+  rescue ActiveRecord::SerializationTypeMismatch, JSON::ParserError
+    []
   end
 
   def self.digest(token)

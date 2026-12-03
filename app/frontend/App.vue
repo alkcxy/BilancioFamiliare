@@ -144,7 +144,7 @@ watch(
             <a class="nav-link dropdown-toggle" href="#" @click.prevent="toggle('profile')">{{ auth.currentUser?.name }}</a>
             <div class="dropdown-menu dropdown-menu-end" :class="{ show: openMenu === 'profile' }">
               <router-link v-if="auth.currentUser" :to="`/users/${auth.currentUser.id}/edit`" class="dropdown-item" @click="close">Le mie info</router-link>
-              <router-link to="/api-tokens" class="dropdown-item" @click="close">Token API</router-link>
+              <router-link v-if="auth.currentUser" to="/api-tokens" class="dropdown-item" @click="close">Token API</router-link>
               <div class="dropdown-divider"></div>
               <router-link to="/logout" class="dropdown-item text-danger" @click="close">Esci</router-link>
             </div>

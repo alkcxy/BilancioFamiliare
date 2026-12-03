@@ -73,6 +73,14 @@ class ApiTokensControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
   end
 
+  test "create with non-array or empty scopes returns 422, not 500" do
+    post api_tokens_path, params: { name: "x", scopes: "operations:create" }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+
+    post api_tokens_path, params: { name: "x", scopes: [] }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+  end
+
   test "index includes scopes" do
     ApiToken.create_with_token!(@user, name: "old", scopes: ["types:read"])
     get api_tokens_path, headers: @headers, as: :json

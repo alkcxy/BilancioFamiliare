@@ -18,23 +18,13 @@ const createdToken = ref<string | null>(null)
 const copied = ref(false)
 const error = ref('')
 
-async function copyToken() {
-  if (!createdToken.value) return
+onMounted(async () => {
   try {
-    await navigator.clipboard.writeText(createdToken.value)
-  } catch {
-    const ta = document.createElement('textarea')
-    ta.value = createdToken.value
-    document.body.appendChild(ta)
-    ta.select()
-    document.execCommand('copy')
-    ta.remove()
+    tokens.value = await apiTokenService.getList()
+  } catch (e) {
+    error.value = (e as Error).message
   }
-  copied.value = true
-  setTimeout(() => { copied.value = false }, 2000)
-}
-
-onMounted(async () => { tokens.value = await apiTokenService.getList() })
+})
 
 async function create() {
   error.value = ''
@@ -42,7 +32,10 @@ async function create() {
   try {
     const res = await apiTokenService.post(name.value.trim() || 'token', [...selectedScopes.value])
     createdToken.value = res.token
-    tokens.value = [await apiTokenService.getList().then((l) => l.find((t) => t.id === res.id) ?? null), ...tokens.value].filter((t): t is ApiToken => !!t)
+    tokens.value = [
+      { id: res.id, name: res.name, scopes: res.scopes, last_used_at: null, revoked_at: null, created_at: res.created_at },
+      ...tokens.value,
+    ]
     name.value = ''
   } catch (e) {
     error.value = (e as Error).message
@@ -51,8 +44,33 @@ async function create() {
 
 async function revoke(id: number) {
   if (!confirm('Revocare questo token? Le AI che lo usano smetteranno subito di funzionare.')) return
-  await apiTokenService.delete(id)
-  tokens.value = tokens.value.filter((t) => t.id !== id)
+  try {
+    await apiTokenService.delete(id)
+    const t = tokens.value.find((t) => t.id === id)
+    if (t) t.revoked_at = new Date().toISOString()
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+}
+
+async function copyToken() {
+  if (!createdToken.value) return
+  let ok = false
+  try {
+    await navigator.clipboard.writeText(createdToken.value)
+    ok = true
+  } catch {
+    const ta = document.createElement('textarea')
+    ta.value = createdToken.value
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    ok = document.execCommand('copy')
+    ta.remove()
+  }
+  copied.value = ok
+  if (ok) setTimeout(() => { copied.value = false }, 2000)
 }
 </script>
 
@@ -60,10 +78,12 @@ async function revoke(id: number) {
   <div>
     <h1>API Token</h1>
     <p class="text-muted">
-      Token personali per far registrare spese a un assistente AI
+      Token personali per far registrare operazioni a un assistente AI
       (endpoint <code>POST /api/v1/operations</code>, vedi <code>docs/api-operations.md</code>).
       Il token in chiaro viene mostrato una sola volta alla creazione.
     </p>
+
+    <div v-if="error" class="alert alert-danger">{{ error }}</div>
 
     <div class="card mb-3">
       <div class="card-body">
@@ -79,7 +99,6 @@ async function revoke(id: number) {
           </div>
         </div>
         <button id="token-create" class="btn btn-primary" @click="create">Crea token</button>
-        <div v-if="error" class="alert alert-danger mt-2 mb-0">{{ error }}</div>
         <div v-if="createdToken" class="alert alert-warning mt-2 mb-0">
           <strong>Copia subito il token, non verrà mostrato di nuovo:</strong>
           <div class="d-flex align-items-center gap-2 mt-1">
@@ -87,6 +106,7 @@ async function revoke(id: number) {
             <button id="copy-token" class="btn btn-sm btn-outline-secondary" title="Copia negli appunti" @click="copyToken">
               {{ copied ? '✓' : '📋' }}
             </button>
+            <button id="close-token" class="btn btn-sm btn-outline-danger" title="Chiudi" @click="createdToken = null">✕</button>
           </div>
         </div>
       </div>
