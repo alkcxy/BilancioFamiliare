@@ -69,7 +69,7 @@ module Api
 
       def throttle!
         if self.class.throttled?(current_user.id)
-          render json: { error: 'Troppe richieste: massimo 60 al minuto, riprova tra poco' }, status: 429
+          render json: { error: 'Too many requests: max 60 per minute per user' }, status: 429
         end
       end
 

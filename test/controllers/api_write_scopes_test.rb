@@ -115,6 +115,17 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  test "unauthenticated requests get 401 before any 404 id oracle" do
+    get operation_path(999_999), as: :json
+    assert_response :unauthorized
+    get type_path(999_999), as: :json
+    assert_response :unauthorized
+    get withdrawal_path(999_999), as: :json
+    assert_response :unauthorized
+    get user_path(999_999), as: :json
+    assert_response :unauthorized
+  end
+
   test "users index never exposes password_digest, even to API tokens" do
     get users_path, headers: @r_headers, as: :json
     assert_response :success

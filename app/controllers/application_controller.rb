@@ -61,7 +61,7 @@ class ApplicationController < ActionController::Base
   def require_scope!(scope)
     return true unless @api_token
     return true if @api_token.allows?(scope)
-    render json: { error: "Il token non ha il permesso '#{scope}'" }, status: :forbidden
+    render json: { error: "Token missing required scope '#{scope}'" }, status: :forbidden
     false
   end
 

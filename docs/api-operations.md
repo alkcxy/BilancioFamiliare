@@ -61,9 +61,10 @@ Payload (tutti i campi tranne `amount` e `type` sono opzionali):
 Risposte:
 
 - `201` → JSON dell'operazione creata (`id`, `date`, `sign`, `amount`, `type`, `user`, ...)
-- `401` → token mancante, sconosciuto, revocato o utente bloccato
-- `422` → `{"campo": ["messaggio"]}` con il motivo (es. tipo disattivato, importo non valido, prelievi che non coprono l'importo)
-- `429` → più di 60 richieste al minuto per utente
+- `401` → `{"error": "Not Authorized"}` — token mancante, sconosciuto, revocato o utente bloccato
+- `403` → `{"error": "Not allowed for API tokens"}` (azione non prevista per i token) oppure `{"error": "Token missing required scope '<scope>'"}`
+- `422` → `{"campo": ["messaggio"]}` con il motivo (es. tipo sconosciuta, importo non valido, prelievi che non coprono l'importo)
+- `429` → `{"error": "Too many requests: max 60 per minute per user"}` — limite **per processo** (in deployment multi-worker il limite effettivo è 60 × worker)
 
 ## 3. Esempio prompt per l'AI
 
