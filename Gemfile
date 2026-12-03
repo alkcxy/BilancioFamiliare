@@ -19,6 +19,8 @@ gem 'bcrypt', '~> 3.1'
 gem 'solid_cache'
 gem 'solid_cable'
 
+gem 'strong_migrations'
+
 gem 'listen'
 
 gem 'prometheus-client', '~> 2.1'
