@@ -1,0 +1,37 @@
+require "test_helper"
+
+class ApiTokenTest < ActiveSupport::TestCase
+  setup do
+    @user = users(:one)
+  end
+
+  test "create_with_token! returns the plain token once and stores only the digest" do
+    record, token = ApiToken.create_with_token!(@user, name: "Claude Code")
+    assert token.present?
+    assert_not_equal token, record.token_digest
+    assert_equal Digest::SHA256.hexdigest(token), record.token_digest
+    assert_equal "Claude Code", record.name
+    assert_equal @user.id, record.user_id
+  end
+
+  test "authenticate_by_token finds the active token and rejects unknown ones" do
+    record, token = ApiToken.create_with_token!(@user, name: "t")
+    assert_equal record, ApiToken.authenticate_by_token(token)
+    assert_nil ApiToken.authenticate_by_token("wrong-token")
+  end
+
+  test "revoked tokens no longer authenticate and leave the active scope" do
+    record, token = ApiToken.create_with_token!(@user, name: "t")
+    record.revoke!
+    assert record.revoked?
+    assert_nil ApiToken.authenticate_by_token(token)
+    assert_not_includes ApiToken.active, record
+  end
+
+  test "digests are unique" do
+    ApiToken.create_with_token!(@user, name: "a")
+    assert_raises(ActiveRecord::RecordInvalid) do
+      ApiToken.create!(user: @user, name: "b", token_digest: ApiToken.first.token_digest)
+    end
+  end
+end

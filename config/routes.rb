@@ -3,6 +3,13 @@ Rails.application.routes.draw do
   post '/login' => 'sessions#create'
   get '/auth/sso' => 'sso#show'
 
+  namespace :api do
+    namespace :v1 do
+      post '/expenses' => 'expenses#create'
+    end
+  end
+  resources :api_tokens, only: [:index, :create, :destroy]
+
   root :to => 'vue#index'
 
   # SPA catch-all: browser navigations (Accept: text/html) to non-API paths get the

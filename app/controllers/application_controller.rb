@@ -8,16 +8,32 @@ class ApplicationController < ActionController::Base
 
   def authorize
     return if User.count == 0
-    if request.headers["Authorization"].present?
-      token = request.headers["Authorization"].split(' ').last
-      begin
-        @current_user ||= JWT.decode token, hmac_secret, true, { exp_leeway: 30, algorithm: 'HS512' }
-        User.where(blocked: false).find @current_user[0]["user"]["id"]
-        return
-      rescue JWT::DecodeError, ActiveRecord::RecordNotFound
-      end
-    end
+    token = request.headers["Authorization"].to_s.split(' ').last
+    return if authenticate_with_jwt(token) || authenticate_with_api_token(token)
     render json: { error: 'Not Authorized' }, status: 401
+  end
+
+  def current_user
+    @current_user_record
+  end
+  helper_method :current_user
+
+  def authenticate_with_jwt(token)
+    payload = JWT.decode token, hmac_secret, true, { exp_leeway: 30, algorithm: 'HS512' }
+    @current_user_record = User.where(blocked: false).find(payload[0]["user"]["id"])
+    true
+  rescue JWT::DecodeError, ActiveRecord::RecordNotFound
+    false
+  end
+
+  def authenticate_with_api_token(token)
+    return false if token.blank?
+    api_token = ApiToken.authenticate_by_token(token)
+    return false unless api_token
+    return false if api_token.user.blocked?
+    api_token.touch_last_used!
+    @current_user_record = api_token.user
+    true
   end
 
   def years

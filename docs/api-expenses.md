@@ -1,0 +1,58 @@
+# API per registrare spese da una AI (token personale)
+
+Endpoint pensato per essere chiamato da qualsiasi assistente AI (Mistral, Claude,
+ ecc.) con una semplice richiesta HTTP e un token personale. Non serve MCP.
+
+## 1. Ottieni un token
+
+Loggati nell'app (JWT di sessione) e crea un token personale:
+
+```bash
+curl -X POST https://bilancio.example.com/api_tokens.json \
+  -H "Authorization: Bearer <JWT_DI_SESSIONE>" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Mistral"}' 
+# → 201 {"id": 1, "name": "Mistral", "token": "<API_TOKEN>", ...}
+```
+
+Il token in chiaro viene mostrato **una sola volta**. Elenco e revoca:
+
+```bash
+curl https://bilancio.example.com/api_tokens.json -H "Authorization: Bearer <JWT>"
+curl -X DELETE https://bilancio.example.com/api_tokens/1.json -H "Authorization: Bearer <JWT>"
+```
+
+## 2. Registra la spesa
+
+```bash
+curl -X POST https://bilancio.example.com/api/v1/expenses \
+  -H "Authorization: Bearer <API_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"amount": "12,50", "note": "Caffè al bar", "type": "Alimentari"}'
+```
+
+Payload (tutti i campi tranne `amount` e `type` sono opzionali):
+
+| campo | tipo | default | note |
+|---|---|---|---|
+| `amount` | numero o stringa | — | accetta `12.5`, `"12,50"`, `"€ 12,50"` |
+| `type` | id o nome categoria | — | case-insensitive; se manca, 422 con l'elenco dei nomi validi |
+| `note` | stringa | — | descrizione libera |
+| `date` | `YYYY-MM-DD` | oggi | — |
+| `sign` | `"-"` o `"+"` | `"-"` (spesa) | `"+"` per un'entrata |
+| `user` | id, nome o email | utente del token | membro della famiglia |
+| `withdrawal_ids` | array di id | `[]` | prelievi che finanziano la spesa |
+
+Risposte:
+
+- `201` → JSON dell'operazione creata (`id`, `date`, `sign`, `amount`, `type`, `user`, ...)
+- `401` → token mancante, sconosciuto, revocato o utente bloccato
+- `422` → `{"campo": ["messaggio"]}` con il motivo (es. tipo disattivato, importo non valido, prelievi che non coprono l'importo)
+- `429` → più di 60 richieste al minuto per utente
+
+## 3. Esempio prompt per l'AI
+
+> Quando l'utente ti dice una spesa, chiama `POST /api/v1/expenses` con
+> `Authorization: Bearer <API_TOKEN>`, `amount` come numero, `type` scegliendo
+> il nome più vicino tra quelli restituiti da `GET /types.json`, `note` con la
+> descrizione. Se la risposta è 422, leggi il messaggio e riprova correggendo.
