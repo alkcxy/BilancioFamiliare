@@ -118,6 +118,15 @@ export interface WithdrawalOperation {
   note: string | null
 }
 
+export interface ApiToken {
+  id: number
+  name: string
+  scopes: string[]
+  last_used_at: string | null
+  revoked_at: string | null
+  created_at: string
+}
+
 export interface Withdrawal {
   id: number
   amount: number

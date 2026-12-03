@@ -1,0 +1,83 @@
+<script setup lang="ts">
+import { ref, onMounted } from 'vue'
+import { apiTokenService } from '../services/apiTokenService'
+import type { ApiToken } from '../types'
+
+const ALL_SCOPES = ['expenses:create', 'withdrawals:create', 'types:create', 'operations:read', 'types:read', 'users:read', 'withdrawals:read']
+const READ_SCOPES = ['operations:read', 'types:read', 'users:read', 'withdrawals:read']
+
+const tokens = ref<ApiToken[]>([])
+const name = ref('')
+const selectedScopes = ref<string[]>([...READ_SCOPES])
+const createdToken = ref<string | null>(null)
+const error = ref('')
+
+onMounted(async () => { tokens.value = await apiTokenService.getList() })
+
+async function create() {
+  error.value = ''
+  createdToken.value = null
+  try {
+    const res = await apiTokenService.post(name.value.trim() || 'token', [...selectedScopes.value])
+    createdToken.value = res.token
+    tokens.value = [await apiTokenService.getList().then((l) => l.find((t) => t.id === res.id) ?? null), ...tokens.value].filter((t): t is ApiToken => !!t)
+    name.value = ''
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+}
+
+async function revoke(id: number) {
+  if (!confirm('Revocare questo token? Le AI che lo usano smetteranno subito di funzionare.')) return
+  await apiTokenService.delete(id)
+  tokens.value = tokens.value.filter((t) => t.id !== id)
+}
+</script>
+
+<template>
+  <div>
+    <h1>API Token</h1>
+    <p class="text-muted">
+      Token personali per far registrare spese a un assistente AI
+      (endpoint <code>POST /api/v1/expenses</code>, vedi <code>docs/api-expenses.md</code>).
+      Il token in chiaro viene mostrato una sola volta alla creazione.
+    </p>
+
+    <div class="card mb-3">
+      <div class="card-body">
+        <div class="row mb-2">
+          <div class="col-sm-4">
+            <input id="token-name" v-model="name" class="form-control" placeholder="Nome (es. Mistral)" />
+          </div>
+          <div class="col-sm-8">
+            <div v-for="s in ALL_SCOPES" :key="s" class="form-check form-check-inline">
+              <input :id="`scope-${s}`" v-model="selectedScopes" :value="s" type="checkbox" class="form-check-input" />
+              <label :for="`scope-${s}`" class="form-check-label"><code>{{ s }}</code></label>
+            </div>
+          </div>
+        </div>
+        <button id="token-create" class="btn btn-primary" @click="create">Crea token</button>
+        <div v-if="error" class="alert alert-danger mt-2 mb-0">{{ error }}</div>
+        <div v-if="createdToken" class="alert alert-warning mt-2 mb-0">
+          <strong>Copia subito il token, non verrà mostrato di nuovo:</strong>
+          <code class="d-block mt-1 user-select-all">{{ createdToken }}</code>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-striped table-hover">
+        <thead><tr><th>Nome</th><th>Permessi</th><th>Ultimo uso</th><th>Stato</th><th></th></tr></thead>
+        <tbody>
+          <tr v-for="t in tokens" :key="t.id">
+            <td>{{ t.name }}</td>
+            <td><span v-for="s in t.scopes" :key="s" class="badge bg-secondary me-1">{{ s }}</span></td>
+            <td>{{ t.last_used_at ?? '—' }}</td>
+            <td><span v-if="t.revoked_at" class="badge bg-danger">revocato</span><span v-else class="badge bg-success">attivo</span></td>
+            <td><button v-if="!t.revoked_at" class="btn btn-sm btn-danger" @click="revoke(t.id)">Revoca</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</template>

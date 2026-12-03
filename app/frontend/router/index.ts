@@ -13,6 +13,7 @@ import WithdrawalForm from '../views/withdrawals/WithdrawalForm.vue'
 import UsersList from '../views/users/UsersList.vue'
 import UserShow from '../views/users/UserShow.vue'
 import UserForm from '../views/users/UserForm.vue'
+import ApiTokensView from '../views/ApiTokensView.vue'
 import OperationsList from '../views/operations/OperationsList.vue'
 import OperationShow from '../views/operations/OperationShow.vue'
 import OperationForm from '../views/operations/OperationForm.vue'
@@ -69,6 +70,8 @@ export const router = createRouter({
     { path: '/users/new', component: UserForm },
     { path: '/users/:id/edit', component: UserForm },
     { path: '/users/:id', component: UserShow },
+
+    { path: '/api-tokens', component: ApiTokensView },
 
     { path: '/withdrawals', component: WithdrawalsList },
     { path: '/withdrawals/all', component: WithdrawalsAll },

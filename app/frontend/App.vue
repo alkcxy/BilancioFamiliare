@@ -97,6 +97,14 @@ watch(
             </div>
           </div>
 
+          <!-- API -->
+          <div class="nav-item dropdown" :class="{ show: openMenu === 'api' }">
+            <a class="nav-link dropdown-toggle" href="#" @click.prevent="toggle('api')">API</a>
+            <div class="dropdown-menu" :class="{ show: openMenu === 'api' }">
+              <router-link to="/api-tokens" class="dropdown-item" @click="close">I miei token</router-link>
+            </div>
+          </div>
+
           <!-- Prelievi -->
           <div class="nav-item dropdown" :class="{ show: openMenu === 'withdrawals' }">
             <a class="nav-link dropdown-toggle" href="#" @click.prevent="toggle('withdrawals')">Prelievi</a>
