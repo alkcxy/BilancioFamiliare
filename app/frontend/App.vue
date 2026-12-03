@@ -97,14 +97,6 @@ watch(
             </div>
           </div>
 
-          <!-- API -->
-          <div class="nav-item dropdown" :class="{ show: openMenu === 'api' }">
-            <a class="nav-link dropdown-toggle" href="#" @click.prevent="toggle('api')">API</a>
-            <div class="dropdown-menu" :class="{ show: openMenu === 'api' }">
-              <router-link to="/api-tokens" class="dropdown-item" @click="close">I miei token</router-link>
-            </div>
-          </div>
-
           <!-- Prelievi -->
           <div class="nav-item dropdown" :class="{ show: openMenu === 'withdrawals' }">
             <a class="nav-link dropdown-toggle" href="#" @click.prevent="toggle('withdrawals')">Prelievi</a>
@@ -148,8 +140,15 @@ watch(
         </div>
 
         <div class="navbar-nav">
-          <span class="nav-link text-muted">{{ auth.currentUser?.name }}</span>
-          <router-link to="/logout" class="nav-link text-danger" @click="close">Esci</router-link>
+          <div class="nav-item dropdown" :class="{ show: openMenu === 'profile' }">
+            <a class="nav-link dropdown-toggle" href="#" @click.prevent="toggle('profile')">{{ auth.currentUser?.name }}</a>
+            <div class="dropdown-menu dropdown-menu-end" :class="{ show: openMenu === 'profile' }">
+              <router-link v-if="auth.currentUser" :to="`/users/${auth.currentUser.id}/edit`" class="dropdown-item" @click="close">Le mie info</router-link>
+              <router-link to="/api-tokens" class="dropdown-item" @click="close">Token API</router-link>
+              <div class="dropdown-divider"></div>
+              <router-link to="/logout" class="dropdown-item text-danger" @click="close">Esci</router-link>
+            </div>
+          </div>
         </div>
       </div>
     </div>

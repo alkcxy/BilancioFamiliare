@@ -14,7 +14,7 @@ vi.mock('vue-router', () => ({
 }))
 
 vi.mock('../stores/auth', () => ({
-  useAuthStore: () => ({ isAuthenticated: true, currentUser: { name: 'Test' } }),
+  useAuthStore: () => ({ isAuthenticated: true, currentUser: { id: 7, name: 'Test', email: 'test@example.com' } }),
 }))
 
 vi.mock('../stores/operations', () => ({
@@ -119,5 +119,20 @@ describe('App navbar sticky behaviour', () => {
     expect(nav.exists()).toBe(true)
     expect(nav.element.parentElement?.classList.contains('container')).toBe(false)
     expect(nav.find(':scope > .container').exists()).toBe(true)
+  })
+})
+
+describe('App navbar profile menu', () => {
+  it('has the user-name dropdown on the right with Le mie info (own user edit) and Token API', () => {
+    const wrapper = mountApp()
+    const toggles = dropdownToggles(wrapper)
+    expect(toggles).toContain('Test') // user name as dropdown toggle
+    expect(toggles).not.toContain('Profilo')
+    expect(toggles).not.toContain('API')
+
+    const links = wrapper.findAllComponents(RouterLinkStub).map((c) => c.props('to'))
+    expect(links).toContain('/users/7/edit')
+    expect(links).toContain('/api-tokens')
+    expect(links).toContain('/logout')
   })
 })
