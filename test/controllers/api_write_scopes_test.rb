@@ -48,7 +48,7 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   end
 
   test "an API token cannot create or manage API tokens (no scope escalation)" do
-    post api_tokens_path, params: { name: "escalation", scopes: ["expenses:create", "withdrawals:create", "types:create"] }, headers: @r_headers, as: :json
+    post api_tokens_path, params: { name: "escalation", scopes: ["operations:create", "withdrawals:create", "types:create"] }, headers: @r_headers, as: :json
     assert_response :forbidden
     assert_equal 3, @user.api_tokens.count # only the setup tokens, no escalation
 
@@ -81,6 +81,37 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
     post bulk_operations_path, params: { operations: [] }, headers: @r_headers, as: :json
     assert_response :forbidden
     post check_duplicates_operations_path, params: { rows: [] }, headers: @r_headers, as: :json
+    assert_response :forbidden
+  end
+
+  test "operations:update allows PATCH but never DELETE; types:update and withdrawals:update likewise" do
+    _r, upd_token = ApiToken.create_with_token!(@user, name: "upd", scopes: ["operations:update", "types:update", "withdrawals:update"])
+    h = { authorization: "Bearer #{upd_token}" }
+    op = Operation.create!(amount: 10, date: Date.current, sign: '-', type: types(:one), user: @user)
+    w = Withdrawal.create!(amount: 50, date: Date.current, user: @user)
+    t = Type.create!(name: "UpdCat")
+
+    patch operation_path(op), params: { operation: { amount: 12 } }, headers: h, as: :json
+    assert_response :success
+    assert_equal 12, op.reload.amount.to_f
+
+    patch type_path(t), params: { type: { description: "x" } }, headers: h, as: :json
+    assert_response :success
+
+    patch withdrawal_path(w), params: { withdrawal: { note: "nota" } }, headers: h, as: :json
+    assert_response :success
+
+    # destroy stays forbidden even with update scopes
+    delete operation_path(op), headers: h, as: :json
+    assert_response :forbidden
+    delete type_path(t), headers: h, as: :json
+    assert_response :forbidden
+    delete withdrawal_path(w), headers: h, as: :json
+    assert_response :forbidden
+    assert Operation.exists?(op.id)
+
+    # without the update scope: 403
+    patch operation_path(op), params: { operation: { amount: 13 } }, headers: @r_headers, as: :json
     assert_response :forbidden
   end
 end

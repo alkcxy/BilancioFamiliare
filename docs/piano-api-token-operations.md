@@ -1,6 +1,6 @@
 # Piano — issue #89: inserire spese via AI con un token (senza MCP)
 
-Branch: `feature/api-token-expenses` da master (`921d028`).
+Branch: `feature/api-token-operations` da master (`921d028`).
 
 ## Cosa dice l'issue e cosa cambia
 
@@ -21,7 +21,7 @@ pacchetto `mcp/`, invece API REST pubblica + token dedicated.
 3. **Auth**: `ApplicationController#authorize` prova prima il JWT (come oggi), poi
    `Authorization: Bearer <api_token>` via digest: non revocato, user non `blocked`.
    Aggiorna `last_used_at` al massimo una volta al minuto.
-4. **Endpoint per le AI**: `POST /api/v1/expenses` (accetta JWT o api token):
+4. **Endpoint per le AI**: `POST /api/v1/operations` (accetta JWT o api token):
    - `amount`: numero o stringa ("12,50", "12.50", "€ 12,50")
    - `note`: opzionale
    - `date`: opzionale, default oggi
@@ -32,7 +32,7 @@ pacchetto `mcp/`, invece API REST pubblica + token dedicated.
    Risposte: 201 + JSON operazione; 422 con `errors` leggibile (già supportato dal
    wrapper frontend); 401 token mancante/invalido/revocato; 429 al superamento del rate limit.
 5. **Rate limit**: 60 richieste/minuto per utente via `Rails.cache` (niente nuove gemme).
-6. **Docs**: `docs/api-expenses.md` con esempi curl e formato errori, pensato per essere
+6. **Docs**: `docs/api-operations.md` con esempi curl e formato errori, pensato per essere
    incollato in un prompt di una AI qualsiasi.
 
 ## Ambiente
@@ -45,6 +45,6 @@ Stack Docker up. Test: `docker compose exec web bin/rails test`. Niente cambio f
 - `authorize`: JWT ok, api token ok, revocato → 401, user blocked → 401, ignoto → 401.
 - `ApiTokensController`: create mostra il token una volta, list non lo mostra, destroy
   revoca, cross-user → 404.
-- `Api::V1::ExpensesController`: happy path minimo, amount come stringa, default
+- `Api::V1::OperationsController`: happy path minimo, amount come stringa, default
   date/sign/user, type per nome e per id, user per name, 422 type mancante (con elenco),
   422 type disabilitato, 422 amount invalido, 401, 429 throttle.

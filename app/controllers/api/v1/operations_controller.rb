@@ -2,7 +2,7 @@ module Api
   module V1
     # Simple, AI-friendly endpoint to log an expense with a Bearer token
     # (session JWT or personal API token). See docs/api-expenses.md.
-    class ExpensesController < ApplicationController
+    class OperationsController < ApplicationController
       RATE_LIMIT = 60
       WINDOW = 60
 
@@ -26,7 +26,7 @@ module Api
       before_action :authorize
       before_action :throttle!
 
-      # POST /api/v1/expenses
+      # POST /api/v1/operations
       def create
         amount = parse_amount(params[:amount])
         if amount.nil? || amount <= 0 || amount > 9_999_999_999.99

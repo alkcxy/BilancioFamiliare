@@ -52,9 +52,9 @@ class ApiTokensControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create accepts scopes and defaults to read-only" do
-    post api_tokens_path, params: { name: "scrittura", scopes: ["expenses:create"] }, headers: @headers, as: :json
+    post api_tokens_path, params: { name: "scrittura", scopes: ["operations:create"] }, headers: @headers, as: :json
     assert_response :created
-    assert_equal ["expenses:create"], JSON.parse(response.body)['scopes']
+    assert_equal ["operations:create"], JSON.parse(response.body)['scopes']
 
     post api_tokens_path, params: { name: "default" }, headers: @headers, as: :json
     assert_equal %w[types:read users:read operations:read withdrawals:read], JSON.parse(response.body)['scopes']

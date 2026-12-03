@@ -5,7 +5,7 @@ Rails.application.routes.draw do
 
   namespace :api do
     namespace :v1 do
-      post '/expenses' => 'expenses#create'
+      post '/operations' => 'operations#create'
     end
   end
   resources :api_tokens, only: [:index, :create, :destroy]

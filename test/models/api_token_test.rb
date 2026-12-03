@@ -39,12 +39,12 @@ class ApiTokenTest < ActiveSupport::TestCase
     record, = ApiToken.create_with_token!(@user, name: "t")
     assert_equal %w[types:read users:read operations:read withdrawals:read], record.scopes
     assert record.allows?("operations:read")
-    assert_not record.allows?("expenses:create")
+    assert_not record.allows?("operations:create")
   end
 
   test "custom scopes are stored and checked" do
-    record, = ApiToken.create_with_token!(@user, name: "t", scopes: ["expenses:create", "types:read"])
-    assert_equal ["expenses:create", "types:read"], record.scopes
+    record, = ApiToken.create_with_token!(@user, name: "t", scopes: ["operations:create", "types:read"])
+    assert_equal ["operations:create", "types:read"], record.scopes
     assert record.allows?("types:read")
     assert_not record.allows?("operations:read")
   end

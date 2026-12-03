@@ -20,7 +20,7 @@ const GLOBAL_STUBS = {
 }
 
 const TOKENS: ApiToken[] = [
-  { id: 1, name: 'Mistral', scopes: ['expenses:create', 'types:read'], last_used_at: '2026-12-03 10:00', revoked_at: null, created_at: '2026-12-01' },
+  { id: 1, name: 'Mistral', scopes: ['operations:create', 'types:read'], last_used_at: '2026-12-03 10:00', revoked_at: null, created_at: '2026-12-01' },
   { id: 2, name: 'vecchio', scopes: ['types:read'], last_used_at: null, revoked_at: '2026-12-02', created_at: '2026-11-01' },
 ]
 
@@ -37,7 +37,7 @@ describe('ApiTokensView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Mistral')
-    expect(wrapper.text()).toContain('expenses:create')
+    expect(wrapper.text()).toContain('operations:create')
     expect(wrapper.text()).toContain('revocato')
     expect(wrapper.text()).not.toContain('token_digest')
     // revoke button only on active tokens
@@ -55,7 +55,7 @@ describe('ApiTokensView', () => {
     await flushPromises()
 
     expect(mocks.post).toHaveBeenCalledWith('AI nuova', expect.arrayContaining(['types:read']))
-    expect(mocks.post.mock.calls[0][1]).not.toContain('expenses:create')
+    expect(mocks.post.mock.calls[0][1]).not.toContain('operations:create')
     expect(wrapper.text()).toContain('PLAIN-TOKEN-123')
     // the plain token is not persisted in the list
     expect(wrapper.text()).not.toContain('token_digest')
@@ -74,11 +74,16 @@ describe('ApiTokensView', () => {
     await flushPromises()
     expect(wrapper.find('#copy-token').exists()).toBe(true)
 
-    await wrapper.find('#copy-token').trigger('click')
+    const copyButton = wrapper.find('#copy-token')
+    expect(copyButton.exists()).toBe(true)
+    expect(copyButton.attributes('title')).toBe('Copia negli appunti')
+    expect(copyButton.text()).not.toContain('Copia')
+
+    await copyButton.trigger('click')
     await flushPromises()
 
     expect(writeText).toHaveBeenCalledWith('PLAIN-TOKEN-123')
-    expect(wrapper.text()).toContain('Copiato')
+    expect(wrapper.find('#copy-token').text()).toBe('✓')
   })
 
   it('revokes a token and removes it from the active list', async () => {

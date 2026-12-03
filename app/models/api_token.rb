@@ -1,5 +1,10 @@
 class ApiToken < ApplicationRecord
-  SCOPES = %w[expenses:create withdrawals:create types:create operations:read types:read users:read withdrawals:read].freeze
+  SCOPES = %w[
+    operations:create operations:update operations:read
+    types:create types:update types:read
+    withdrawals:create withdrawals:update withdrawals:read
+    users:read
+  ].freeze
   DEFAULT_SCOPES = %w[types:read users:read operations:read withdrawals:read].freeze
 
   belongs_to :user

@@ -11,7 +11,7 @@ Loggati nell'app (JWT di sessione) e crea un token personale:
 curl -X POST https://bilancio.example.com/api_tokens.json \
   -H "Authorization: Bearer <JWT_DI_SESSIONE>" \
   -H "Content-Type: application/json" \
-  -d '{"name": "Mistral", "scopes": ["expenses:create", "types:read", "operations:read"]}'
+  -d '{"name": "Mistral", "scopes": ["operations:create", "types:read", "operations:read"]}'
 # → 201 {"id": 1, "name": "Mistral", "scopes": [...], "token": "<API_TOKEN>", ...}
 ```
 
@@ -19,15 +19,18 @@ Il token in chiaro viene mostrato **una sola volta**. Scope disponibili:
 
 | scope | permette |
 |---|---|
-| `expenses:create` | `POST /api/v1/expenses` (in scrittura, va richiesto esplicitamente) |
-| `types:read` | `GET /types.json` |
-| `users:read` | `GET /users.json` |
+| `operations:create` | `POST /api/v1/operations` (scrittura, va richiesta esplicitamente) |
+| `operations:update` | `PATCH /operations/:id.json` |
 | `operations:read` | `GET /operations.json`, calendario mese/anno |
+| `types:create` / `types:update` | `POST /types.json`, `PATCH /types/:id.json` |
+| `types:read` | `GET /types.json` |
+| `withdrawals:create` / `withdrawals:update` | `POST /withdrawals.json`, `PATCH /withdrawals/:id.json` |
 | `withdrawals:read` | `GET /withdrawals.json`, `/all`, `/archive`, show |
+| `users:read` | `GET /users.json` |
 
-Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. **Default: solo lettura** (`types:read`, `users:read`, `operations:read`, `withdrawals:read`); per scrivere spese aggiungi `"expenses:create"`.
+Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. **Default: solo lettura** (`types:read`, `users:read`, `operations:read`, `withdrawals:read`); la scrittura va aggiunta esplicitamente. **Niente scope di cancellazione**: `DELETE` risponde sempre 403 per gli API token.
 
-Gli API token sono **default-deny**: solo le azioni elencate nella tabella sopra sono permesse; tutto il resto (update/destroy, bulk, gestione token) risponde 403. La creazione e revoca dei token (`/api_tokens.json`) è réservée al JWT di sessione: un API token non può creare altri token. Elenco e revoca:
+Gli API token sono **default-deny**: solo le azioni elencate nella tabella sopra sono permesse; tutto il resto (destroy, bulk, gestione token) risponde 403. La creazione e revoca dei token (`/api_tokens.json`) è réservée al JWT di sessione: un API token non può creare altri token. Elenco e revoca:
 
 ```bash
 curl https://bilancio.example.com/api_tokens.json -H "Authorization: Bearer <JWT>"
@@ -37,7 +40,7 @@ curl -X DELETE https://bilancio.example.com/api_tokens/1.json -H "Authorization:
 ## 2. Registra la spesa
 
 ```bash
-curl -X POST https://bilancio.example.com/api/v1/expenses \
+curl -X POST https://bilancio.example.com/api/v1/operations \
   -H "Authorization: Bearer <API_TOKEN>" \
   -H "Content-Type: application/json" \
   -d '{"amount": "12,50", "note": "Caffè al bar", "type": "Alimentari"}'
@@ -64,7 +67,7 @@ Risposte:
 
 ## 3. Esempio prompt per l'AI
 
-> Quando l'utente ti dice una spesa, chiama `POST /api/v1/expenses` con
+> Quando l'utente ti dice una spesa, chiama `POST /api/v1/operations` con
 > `Authorization: Bearer <API_TOKEN>`, `amount` come numero, `type` scegliendo
 > il nome più vicino tra quelli restituiti da `GET /types.json`, `note` con la
 > descrizione. Se la risposta è 422, leggi il messaggio e riprova correggendo.

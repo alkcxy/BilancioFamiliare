@@ -9,11 +9,11 @@ class ApplicationController < ActionController::Base
   # Actions reachable with an API token, mapped to the required scope.
   # Anything not listed is forbidden for API tokens; session JWT is unaffected.
   API_TOKEN_ACTION_SCOPES = {
-    "Api::V1::ExpensesController" => { "create" => "expenses:create" },
-    "TypesController" => { "index" => "types:read", "create" => "types:create" },
+    "Api::V1::OperationsController" => { "create" => "operations:create" },
+    "TypesController" => { "index" => "types:read", "create" => "types:create", "update" => "types:update" },
     "UsersController" => { "index" => "users:read" },
-    "OperationsController" => { "index" => "operations:read", "calendar_month" => "operations:read", "calendar_year" => "operations:read" },
-    "WithdrawalsController" => { "index" => "withdrawals:read", "all" => "withdrawals:read", "archive" => "withdrawals:read", "show" => "withdrawals:read", "create" => "withdrawals:create" }
+    "OperationsController" => { "index" => "operations:read", "calendar_month" => "operations:read", "calendar_year" => "operations:read", "update" => "operations:update" },
+    "WithdrawalsController" => { "index" => "withdrawals:read", "all" => "withdrawals:read", "archive" => "withdrawals:read", "show" => "withdrawals:read", "create" => "withdrawals:create", "update" => "withdrawals:update" }
   }.freeze
 
   def authorize

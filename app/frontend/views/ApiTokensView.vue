@@ -3,7 +3,12 @@ import { ref, onMounted } from 'vue'
 import { apiTokenService } from '../services/apiTokenService'
 import type { ApiToken } from '../types'
 
-const ALL_SCOPES = ['expenses:create', 'withdrawals:create', 'types:create', 'operations:read', 'types:read', 'users:read', 'withdrawals:read']
+const ALL_SCOPES = [
+  'operations:create', 'operations:update', 'operations:read',
+  'types:create', 'types:update', 'types:read',
+  'withdrawals:create', 'withdrawals:update', 'withdrawals:read',
+  'users:read',
+]
 const READ_SCOPES = ['operations:read', 'types:read', 'users:read', 'withdrawals:read']
 
 const tokens = ref<ApiToken[]>([])
@@ -56,7 +61,7 @@ async function revoke(id: number) {
     <h1>API Token</h1>
     <p class="text-muted">
       Token personali per far registrare spese a un assistente AI
-      (endpoint <code>POST /api/v1/expenses</code>, vedi <code>docs/api-expenses.md</code>).
+      (endpoint <code>POST /api/v1/operations</code>, vedi <code>docs/api-operations.md</code>).
       Il token in chiaro viene mostrato una sola volta alla creazione.
     </p>
 
@@ -77,10 +82,12 @@ async function revoke(id: number) {
         <div v-if="error" class="alert alert-danger mt-2 mb-0">{{ error }}</div>
         <div v-if="createdToken" class="alert alert-warning mt-2 mb-0">
           <strong>Copia subito il token, non verrà mostrato di nuovo:</strong>
-          <code class="d-block mt-1 user-select-all">{{ createdToken }}</code>
-          <button id="copy-token" class="btn btn-sm btn-outline-secondary mt-1" @click="copyToken">
-            {{ copied ? 'Copiato!' : 'Copia negli appunti' }}
-          </button>
+          <div class="d-flex align-items-center gap-2 mt-1">
+            <code class="user-select-all">{{ createdToken }}</code>
+            <button id="copy-token" class="btn btn-sm btn-outline-secondary" title="Copia negli appunti" @click="copyToken">
+              {{ copied ? '✓' : '📋' }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
