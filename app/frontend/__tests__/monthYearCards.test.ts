@@ -137,7 +137,7 @@ describe('YearView cards', () => {
     expect(wrapper.text()).toContain('Limiti di spesa 2027 vs stipendio medio (12 mesi)')
     // trailing 12 months (gen..dic 2026) contain the March salary: 1200/12 = 100
     expect(wrapper.text()).toContain('100,00')
-    // limits come from the types (roof 100 + 500), not from the empty 2027 ops
+    // active types count toward the limits even without spending in 2027 (roof 100 + 500)
     expect(wrapper.text()).toContain('600,00')
     wrapper.unmount()
   })

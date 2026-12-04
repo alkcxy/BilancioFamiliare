@@ -740,6 +740,32 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "spending_vs_income limits exclude only disabled types; active types count even without spending" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      u = users(:one)
+      t_off = Type.create!(name: "Off", spending_roof: 100)
+      t_off.update_column(:disabled, true)
+      t_on = Type.create!(name: "On", spending_roof: 500)
+      t_nosp = Type.create!(name: "NoSpend", spending_roof: 300)
+      type_in = Type.create!(name: "Entrate")
+      Operation.create!(sign: '+', amount: 2400, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      # historical spending on a now-disabled type: bypass validations (it predates the disabling)
+      off_spend = Operation.create!(sign: '-', amount: 50, type_id: t_on.id, user_id: u.id, date: Date.new(2026, 6, 2))
+      off_spend.update_column(:type_id, t_off.id)
+      Operation.create!(sign: '-', amount: 200, type_id: t_on.id, user_id: u.id, date: Date.new(2026, 6, 3))
+
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      assert_response :success
+      limits = JSON.parse(response.body)['limits']
+      ids = limits['by_type'].map { |b| b['type_id'] }
+      assert_includes ids, t_on.id
+      assert_includes ids, t_nosp.id
+      refute_includes ids, t_off.id
+      assert_equal 800.0, limits['total_limit'].to_f
+    end
+  end
+
   test "spending_vs_income returns 401 without auth token" do
     get spending_vs_income_operations_path, as: :json
     assert_response :unauthorized
@@ -952,8 +978,10 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       t = types(:one)
       Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
 
-      Type.create!(name: "Scalar limit", spending_roof: 100).update_column(:spending_limit, "garbage string")
-      Type.create!(name: "Bad entries", spending_roof: 200).update_column(:spending_limit, [
+      scalar = Type.create!(name: "Scalar limit", spending_roof: 100)
+      scalar.update_column(:spending_limit, "garbage string")
+      bad = Type.create!(name: "Bad entries", spending_roof: 200)
+      bad.update_column(:spending_limit, [
         { "year" => "x", "month" => 1, "amount" => "abc" },
         "garbage",
         nil,
