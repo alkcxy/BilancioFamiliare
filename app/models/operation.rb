@@ -115,8 +115,16 @@ class Operation < ApplicationRecord
     # Inactive types still count historically — they are only blocked for new operations.
     spending_type_ids = Type.joins(:operations).where(operations: { sign: '-' }).distinct.pluck(:id)
 
+    # Trailing 12 months: the window ends in the current month when it already
+    # has income booked, otherwise in the previous month (a partial month
+    # without income would lower the average). Same rule as the frontend cards.
+    cy, cm = today.year, today.month
+    has_income_this_month = where(sign: '+').where.not(type_id: spending_type_ids)
+                                             .where(year: cy, month: cm).exists?
+    end_year, end_month = has_income_this_month ? [cy, cm] : (cm == 1 ? [cy - 1, 12] : [cy, cm - 1])
+    end_idx = end_year * 12 + end_month
     income_12m = where(sign: '+').where.not(type_id: spending_type_ids)
-                         .where('date > ? AND date <= ?', today - 12.months, today).sum(:amount)
+                         .where('year * 12 + month BETWEEN ? AND ?', end_idx - 11, end_idx).sum(:amount)
     avg_monthly_income = (income_12m / 12.0).round(2)
 
     current_month = by_month(today.year, today.month)
