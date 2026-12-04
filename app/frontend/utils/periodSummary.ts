@@ -70,14 +70,23 @@ export function isConsolidatedYear(year: number, today = new Date()): boolean {
   return year < today.getFullYear()
 }
 
+// end of the trailing 12 COMPLETE months: last month, not the current
+// (partial) one, so an in-progress month does not lower the average
+function trailing12mEnd(today: Date): { year: number; month: number } {
+  const prevMonth = today.getMonth() // 0-based index of the previous month
+  if (prevMonth === 0) return { year: today.getFullYear() - 1, month: 12 }
+  return { year: today.getFullYear(), month: prevMonth }
+}
+
 // Income reference for a yearly context: consolidated years use the average
 // over the 12 months of that year; the current and future years use the
-// trailing 12 months ending in the current month.
+// trailing 12 complete months.
 export function yearIncomeRef(yearOps: Operation[], windowOps: Operation[], year: number, today = new Date()): number {
   if (isConsolidatedYear(year, today)) {
     return round2(sumIncome(yearOps, spendingTypeIds(yearOps)) / 12)
   }
-  return avgMonthlyIncome12m(windowOps, today.getFullYear(), today.getMonth() + 1)
+  const end = trailing12mEnd(today)
+  return avgMonthlyIncome12m(windowOps, end.year, end.month)
 }
 
 export function monthVsAvgIncome(
