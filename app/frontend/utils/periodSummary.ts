@@ -65,15 +65,46 @@ export function avgMonthlyIncome12m(ops: Operation[], year: number, month: numbe
   return round2(sum / 12)
 }
 
+// a year is consolidated when it is fully in the past
+export function isConsolidatedYear(year: number, today = new Date()): boolean {
+  return year < today.getFullYear()
+}
+
+// end of the trailing 12-month window: the current month when it already
+// has income booked, otherwise last month (a partial month without income
+// would lower the average)
+function trailing12mEnd(ops: Operation[], today: Date): { year: number; month: number } {
+  const cy = today.getFullYear()
+  const cm = today.getMonth() + 1
+  const spendingIds = spendingTypeIds(ops)
+  const currentHasIncome = ops.some((o) => o.year === cy && o.month === cm && isIncomeOp(o, spendingIds))
+  if (currentHasIncome) return { year: cy, month: cm }
+  if (cm === 1) return { year: cy - 1, month: 12 }
+  return { year: cy, month: cm - 1 }
+}
+
+// Income reference for a yearly context: consolidated years use the average
+// over the 12 months of that year; the current and future years use the
+// trailing 12 months (see trailing12mEnd).
+export function yearIncomeRef(yearOps: Operation[], windowOps: Operation[], year: number, today = new Date()): number {
+  if (isConsolidatedYear(year, today)) {
+    return round2(sumIncome(yearOps, spendingTypeIds(yearOps)) / 12)
+  }
+  const end = trailing12mEnd(windowOps, today)
+  return avgMonthlyIncome12m(windowOps, end.year, end.month)
+}
+
 export function monthVsAvgIncome(
   monthOps: Operation[],
   windowOps: Operation[],
   year: number,
   month: number,
+  today = new Date(),
 ): PeriodVsIncome {
   const spendingIds = spendingTypeIds([...monthOps, ...windowOps])
   const totalSpending = netSpending(monthOps, spendingIds)
-  const incomeRef = avgMonthlyIncome12m(windowOps, year, month)
+  const yearOps = windowOps.filter((o) => o.year === year)
+  const incomeRef = yearIncomeRef(yearOps, windowOps, year, today)
   return {
     incomeRef,
     totalSpending,
@@ -109,12 +140,18 @@ export function monthlyLimitAvgForYear(
   return round2(total / 12)
 }
 
-export function limitsVsIncome(yearOps: Operation[], year: number): LimitsVsIncome {
+export function limitsVsIncome(
+  yearOps: Operation[],
+  year: number,
+  windowOps: Operation[] = yearOps,
+  today = new Date(),
+  types?: Operation['type'][],
+): LimitsVsIncome {
   const spendingIds = spendingTypeIds(yearOps)
-  const incomeRef = round2(sumIncome(yearOps, spendingIds) / 12)
-  const types = new Map<number, Operation['type']>()
-  for (const o of yearOps) types.set(o.type_id, o.type)
-  const byType = [...types.values()]
+  const incomeRef = yearIncomeRef(yearOps, windowOps, year, today)
+  const source =
+    types ?? [...new Map(yearOps.map((o) => [o.type_id, o.type] as const)).values()]
+  const byType = source
     .map((t) => ({ type_id: t.id, name: t.name, amount: monthlyLimitAvgForYear(t, year) }))
     .filter((s) => s.amount > 0)
     .sort((a, b) => b.amount - a.amount)

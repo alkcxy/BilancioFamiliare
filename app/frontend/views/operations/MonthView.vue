@@ -5,7 +5,7 @@ import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
 import { filterByOr } from '../../utils/operationsGrouping'
 import { buildChartData } from '../../utils/chartData'
-import { monthVsAvgIncome } from '../../utils/periodSummary'
+import { monthVsAvgIncome, isConsolidatedYear } from '../../utils/periodSummary'
 import { MONTHS } from '../../utils/months'
 import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
@@ -26,25 +26,33 @@ const selectedTypes = ref<Type[]>([])
 const failed = ref(false)
 
 const allOps = computed(() => (store.byYear.get(year.value) ?? []).filter((o) => o.month === month.value))
-// previous year too, for the trailing 12-month average income
-const windowOps = computed(() => [
-  ...(store.byYear.get(year.value) ?? []),
-  ...(store.byYear.get(year.value - 1) ?? []),
-])
+// window for the income reference: the viewed year + previous year (for
+// consolidated years) and the current year + previous year (for the
+// trailing 12-month average used by current/future periods)
+const currentYear = new Date().getFullYear()
+const yearsToLoad = computed(() => [...new Set([year.value, year.value - 1, currentYear, currentYear - 1])])
+const windowOps = computed(() => yearsToLoad.value.flatMap((y) => store.byYear.get(y) ?? []))
 
 const filteredOps = computed(() =>
   selectedTypes.value.length ? filterByOr(allOps.value, 'type.id', selectedTypes.value) : allOps.value,
 )
 
 const monthBar = computed(() => monthVsAvgIncome(allOps.value, windowOps.value, year.value, month.value))
-const monthBarTitle = computed(() => `${MONTHS[month.value - 1].name} ${year.value} vs media entrate (12 mesi)`)
+const monthBarTitle = computed(() =>
+  isConsolidatedYear(year.value)
+    ? `${MONTHS[month.value - 1].name} ${year.value} vs media entrate ${year.value}`
+    : `${MONTHS[month.value - 1].name} ${year.value} vs media entrate (12 mesi)`,
+)
 const chartData = computed(() => buildChartData(filteredOps.value))
 
 watch(
   [year, month],
   () => {
     failed.value = false
-    Promise.all([operationService.month(year.value, month.value), operationService.year(year.value - 1)]).catch(() => {
+    Promise.all([
+      operationService.month(year.value, month.value),
+      ...yearsToLoad.value.map((y) => operationService.year(y)),
+    ]).catch(() => {
       failed.value = true
     })
   },

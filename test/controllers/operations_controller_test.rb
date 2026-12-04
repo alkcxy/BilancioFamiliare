@@ -712,6 +712,34 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "spending_vs_income avg income ends last month when the current month has no income yet" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      type_in = Type.create!(name: "Entrate")
+      u = users(:one)
+      # 12 monthly incomes jun 2025 .. may 2026; nothing in jun 2026
+      (0..11).each do |i|
+        Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 15) - (i + 1).months)
+      end
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      assert_equal 1000.0, JSON.parse(response.body)['avg_monthly_income_12m'].to_f
+    end
+  end
+
+  test "spending_vs_income avg income includes the current month when it already has income" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      type_in = Type.create!(name: "Entrate")
+      u = users(:one)
+      # 12 monthly incomes jul 2025 .. jun 2026, june already booked
+      (0..11).each do |i|
+        Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 15) - i.months)
+      end
+      get spending_vs_income_operations_path, headers: @headers, as: :json
+      assert_equal 1000.0, JSON.parse(response.body)['avg_monthly_income_12m'].to_f
+    end
+  end
+
   test "spending_vs_income returns 401 without auth token" do
     get spending_vs_income_operations_path, as: :json
     assert_response :unauthorized

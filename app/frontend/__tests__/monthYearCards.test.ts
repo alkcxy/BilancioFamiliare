@@ -27,7 +27,13 @@ vi.mock('../services/operationService', () => ({
 }))
 
 vi.mock('../services/typeService', () => ({
-  typeService: { getList: () => Promise.resolve([]) },
+  typeService: {
+    getList: () =>
+      Promise.resolve([
+        { id: 1, name: 'Casa', spending_roof: 100 },
+        { id: 2, name: 'Auto', spending_roof: 500 },
+      ] as never),
+  },
 }))
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
@@ -107,13 +113,49 @@ describe('YearView cards', () => {
     expect(wrapper.text()).toContain('Anno 2026 vs entrate 2026')
     // income 1200, spending 500 -> within budget
     expect(wrapper.text()).toContain('Entro il budget')
-    expect(wrapper.text()).toContain('Limiti di spesa 2026 vs stipendio medio 2026')
+    expect(wrapper.text()).toContain('Limiti di spesa 2026 vs stipendio medio (12 mesi)')
     // limits: Casa avg 100 + Auto avg 500 = 600 > income/12 = 100 -> over
     expect(wrapper.text()).toContain('Sforato')
     expect(wrapper.text()).toContain('Entrate/Uscite per Mese — Anno 2026')
     expect(wrapper.text()).toContain('Saldo totale anno 2026')
     // no doughnut per-user cards
     expect(wrapper.find('.card-header.bg-primary').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows the limits card for a future year using the trailing 12-month average income, not zero', async () => {
+    route.params = { year: '2027', month: '3' }
+    const store = useOperationsStore()
+    store.setYear(2027, [])
+    vi.mocked(operationService.year).mockImplementation(async (y: number) =>
+      (y === 2027 ? [] : y === 2026 ? ops2026 : ops2025) as never,
+    )
+    const wrapper = mount(YearView, { global: { stubs } })
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Limiti di spesa 2027 vs stipendio medio (12 mesi)')
+    // trailing 12 months (gen..dic 2026) contain the March salary: 1200/12 = 100
+    expect(wrapper.text()).toContain('100,00')
+    // limits come from the types (roof 100 + 500), not from the empty 2027 ops
+    expect(wrapper.text()).toContain('600,00')
+    wrapper.unmount()
+  })
+
+  it('shows the limits card for a far future year (2028) using the current rolling window, not zero', async () => {
+    route.params = { year: '2028', month: '3' }
+    const store = useOperationsStore()
+    store.setYear(2028, [])
+    store.setYear(2027, [])
+    vi.mocked(operationService.year).mockImplementation(async (y: number) =>
+      (y === 2026 ? ops2026 : y === 2025 ? ops2025 : []) as never,
+    )
+    const wrapper = mount(YearView, { global: { stubs } })
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Limiti di spesa 2028 vs stipendio medio (12 mesi)')
+    expect(wrapper.text()).toContain('100,00')
     wrapper.unmount()
   })
 })

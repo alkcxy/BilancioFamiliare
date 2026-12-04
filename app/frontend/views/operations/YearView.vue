@@ -3,9 +3,10 @@ import { ref, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
+import { typeService } from '../../services/typeService'
 import { filterByOr } from '../../utils/operationsGrouping'
 import { buildChartData } from '../../utils/chartData'
-import { yearVsIncome, limitsVsIncome } from '../../utils/periodSummary'
+import { yearVsIncome, limitsVsIncome, isConsolidatedYear } from '../../utils/periodSummary'
 import { currency } from '../../utils/format'
 import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
@@ -21,10 +22,17 @@ const store = useOperationsStore()
 const year = computed(() => parseInt(route.params.year as string))
 
 const selectedTypes = ref<Type[]>([])
+const allTypes = ref<Type[]>([])
 const failed = ref(false)
 
 const allOps = computed(() => store.byYear.get(year.value) ?? [])
 const allOpsPrev = computed(() => store.byYear.get(year.value - 1) ?? [])
+
+// rolling window for current/future years: current year + previous year,
+// regardless of the year being viewed (a far future year has no ops of its own)
+const currentYear = new Date().getFullYear()
+const yearsToLoad = computed(() => [...new Set([year.value, year.value - 1, currentYear, currentYear - 1])])
+const windowOps = computed(() => yearsToLoad.value.flatMap((y) => store.byYear.get(y) ?? []))
 
 const filteredOps = computed(() =>
   selectedTypes.value.length ? filterByOr(allOps.value, 'type.id', selectedTypes.value) : allOps.value,
@@ -34,7 +42,12 @@ const filteredOpsPrev = computed(() =>
 )
 
 const yearBar = computed(() => yearVsIncome(allOps.value))
-const limitsBar = computed(() => limitsVsIncome(allOps.value, year.value))
+const limitsBar = computed(() => limitsVsIncome(allOps.value, year.value, windowOps.value, new Date(), allTypes.value))
+const limitsBarTitle = computed(() =>
+  isConsolidatedYear(year.value)
+    ? `Limiti di spesa ${year.value} vs stipendio medio ${year.value}`
+    : `Limiti di spesa ${year.value} vs stipendio medio (12 mesi)`,
+)
 const chartData = computed(() => buildChartData(filteredOps.value))
 const saldoAnno = computed(() =>
   filteredOps.value.reduce((acc, o) => acc + (o.sign === '+' ? o.amount : -o.amount), 0),
@@ -45,8 +58,10 @@ watch(
   () => {
     failed.value = false
     Promise.all([
-      operationService.year(year.value),
-      operationService.year(year.value - 1),
+      ...yearsToLoad.value.map((y) => operationService.year(y)),
+      typeService.getList().then((ts) => {
+        allTypes.value = ts
+      }),
     ]).catch(() => {
       failed.value = true
     })
@@ -67,7 +82,7 @@ watch(
       :over="yearBar.over"
     />
     <SpendingVsIncomeBar
-      :title="`Limiti di spesa ${year} vs stipendio medio ${year}`"
+      :title="limitsBarTitle"
       :income-ref="limitsBar.incomeRef"
       :total-spending="limitsBar.totalLimit"
       :by-type="limitsBar.byType"
