@@ -83,6 +83,7 @@ The Rails 5.2 → 8.1 upgrade and the AngularJS → Vue 3/Vite rewrite (PR #84) 
 ## Migrations
 
 - Never modify, rename, or delete a migration file that is already merged into `master`. Add a new migration instead. `bin/check-migrations origin/master` (run in CI on every PR) fails the build otherwise.
+- If `migration-guard` fails on M/D/R/C: restore the original file with `git checkout origin/master -- db/migrate/<file>`, then express the fix as a NEW migration (`bin/rails g migration ...`), run `bin/rails db:migrate` in dev, and commit the new file plus the updated `db/schema.rb`. Never edit the old file, even if it was never deployed to production — the guard cannot know that.
 - Always generate migrations with `bin/rails generate migration` so the timestamp is valid; never hand-write future timestamps (Rails raises `InvalidMigrationTimestampError`).
 - `strong_migrations` blocks unsafe migrations at runtime in development and production. If it blocks one, make the migration safe (or use `safety_assured` only after checking it really is safe on MariaDB 10.5) — never disable the gem.
 - The production image is built by GHA from `Dockerfile.prod`, whose entrypoint (`entrypoint.prod.sh`) runs `bundle exec rails db:migrate` before `rails s`. `docker-compose.prod.yml` must not override the `as` service `command`, or migrations are skipped again. After pulling master on the server, restart the `as` container and check `bin/rails db:migrate:status` shows no `down`.
