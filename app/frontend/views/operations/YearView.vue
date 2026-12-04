@@ -5,7 +5,7 @@ import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
 import { filterByOr } from '../../utils/operationsGrouping'
 import { buildChartData } from '../../utils/chartData'
-import { yearVsIncome, limitsVsIncome } from '../../utils/periodSummary'
+import { yearVsIncome, limitsVsIncome, isConsolidatedYear } from '../../utils/periodSummary'
 import { currency } from '../../utils/format'
 import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
@@ -34,7 +34,13 @@ const filteredOpsPrev = computed(() =>
 )
 
 const yearBar = computed(() => yearVsIncome(allOps.value))
-const limitsBar = computed(() => limitsVsIncome(allOps.value, year.value))
+const windowOps = computed(() => [...allOps.value, ...allOpsPrev.value])
+const limitsBar = computed(() => limitsVsIncome(allOps.value, year.value, windowOps.value))
+const limitsBarTitle = computed(() =>
+  isConsolidatedYear(year.value)
+    ? `Limiti di spesa ${year.value} vs stipendio medio ${year.value}`
+    : `Limiti di spesa ${year.value} vs stipendio medio (12 mesi)`,
+)
 const chartData = computed(() => buildChartData(filteredOps.value))
 const saldoAnno = computed(() =>
   filteredOps.value.reduce((acc, o) => acc + (o.sign === '+' ? o.amount : -o.amount), 0),
@@ -67,7 +73,7 @@ watch(
       :over="yearBar.over"
     />
     <SpendingVsIncomeBar
-      :title="`Limiti di spesa ${year} vs stipendio medio ${year}`"
+      :title="limitsBarTitle"
       :income-ref="limitsBar.incomeRef"
       :total-spending="limitsBar.totalLimit"
       :by-type="limitsBar.byType"

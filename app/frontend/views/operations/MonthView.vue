@@ -5,7 +5,7 @@ import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
 import { filterByOr } from '../../utils/operationsGrouping'
 import { buildChartData } from '../../utils/chartData'
-import { monthVsAvgIncome } from '../../utils/periodSummary'
+import { monthVsAvgIncome, isConsolidatedYear } from '../../utils/periodSummary'
 import { MONTHS } from '../../utils/months'
 import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
@@ -37,7 +37,11 @@ const filteredOps = computed(() =>
 )
 
 const monthBar = computed(() => monthVsAvgIncome(allOps.value, windowOps.value, year.value, month.value))
-const monthBarTitle = computed(() => `${MONTHS[month.value - 1].name} ${year.value} vs media entrate (12 mesi)`)
+const monthBarTitle = computed(() =>
+  isConsolidatedYear(year.value)
+    ? `${MONTHS[month.value - 1].name} ${year.value} vs media entrate ${year.value}`
+    : `${MONTHS[month.value - 1].name} ${year.value} vs media entrate (12 mesi)`,
+)
 const chartData = computed(() => buildChartData(filteredOps.value))
 
 watch(

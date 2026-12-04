@@ -4,6 +4,7 @@ import {
   avgMonthlyIncome12m,
   monthVsAvgIncome,
   yearVsIncome,
+  yearIncomeRef,
   monthlyLimitAvgForYear,
   limitsVsIncome,
 } from '../utils/periodSummary'
@@ -77,7 +78,7 @@ describe('monthVsAvgIncome', () => {
     mk(100 + i, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: i === 0 ? 2025 : 2026, month: i === 0 ? 12 : i }))
 
   it('computes net spending of the month vs the trailing 12-month average income', () => {
-    const res = monthVsAvgIncome(monthOps, windowOps, 2026, 11)
+    const res = monthVsAvgIncome(monthOps, windowOps, 2026, 11, new Date(2026, 10, 15))
     expect(res.totalSpending).toBeCloseTo(450) // 300 + 200 - 50 refund
     expect(res.incomeRef).toBeCloseTo(1200)
     expect(res.over).toBe(false)
@@ -88,7 +89,7 @@ describe('monthVsAvgIncome', () => {
   })
 
   it('flags over when net spending exceeds the average income', () => {
-    const res = monthVsAvgIncome([mk(1, { sign: '-', amount: 1300, typeId: 1, year: 2026, month: 11 })], windowOps, 2026, 11)
+    const res = monthVsAvgIncome([mk(1, { sign: "-", amount: 1300, typeId: 1, year: 2026, month: 11 })], windowOps, 2026, 11, new Date(2026, 10, 15))
     expect(res.totalSpending).toBeCloseTo(1300)
     expect(res.incomeRef).toBeCloseTo(1200)
     expect(res.over).toBe(true)
@@ -141,6 +142,49 @@ describe('monthlyLimitAvgForYear', () => {
 
   it('returns 0 when the type has neither limit nor roof', () => {
     expect(monthlyLimitAvgForYear(type(1, 'Altro'), 2026)).toBe(0)
+  })
+})
+
+describe('yearIncomeRef', () => {
+  const today = new Date(2026, 11, 4) // 2026-12-04
+  const y2025 = [
+    mk(1, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: 2025, month: 6 }),
+    mk(2, { sign: '+', amount: 600, typeId: 9, t: STIPENDIO, year: 2025, month: 8 }),
+  ]
+  const y2026 = [mk(3, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: 2026, month: 3 })]
+  const window = [...y2025, ...y2026]
+
+  it('uses the 12 months of the year for a consolidated past year', () => {
+    expect(yearIncomeRef(y2025, window, 2025, today)).toBeCloseTo((1200 + 600) / 12)
+  })
+
+  it('uses the trailing 12 months for the current year', () => {
+    // window gen..dic 2026 contains only the March salary -> 1200/12
+    expect(yearIncomeRef(y2026, window, 2026, today)).toBeCloseTo(100)
+  })
+
+  it('uses the trailing 12 months for a future year instead of 0', () => {
+    expect(yearIncomeRef([], window, 2027, today)).toBeCloseTo(100)
+  })
+})
+
+describe('monthVsAvgIncome consolidated vs rolling', () => {
+  const today = new Date(2026, 11, 4)
+  const y2025 = [
+    mk(1, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: 2025, month: 6 }),
+    mk(2, { sign: '+', amount: 600, typeId: 9, t: STIPENDIO, year: 2025, month: 8 }),
+  ]
+  const y2026 = [mk(3, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: 2026, month: 3 })]
+  const window = [...y2025, ...y2026]
+
+  it('for a month in a consolidated past year, averages income over all months of that year', () => {
+    const res = monthVsAvgIncome([mk(9, { sign: '-', amount: 100, typeId: 1, year: 2025, month: 3 })], window, 2025, 3, today)
+    expect(res.incomeRef).toBeCloseTo((1200 + 600) / 12)
+  })
+
+  it('for a month in the current year, uses the trailing 12 months', () => {
+    const res = monthVsAvgIncome([mk(9, { sign: '-', amount: 100, typeId: 1, year: 2026, month: 3 })], window, 2026, 3, today)
+    expect(res.incomeRef).toBeCloseTo(100)
   })
 })
 
