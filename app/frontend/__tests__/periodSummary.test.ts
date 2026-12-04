@@ -167,7 +167,7 @@ describe('yearIncomeRef', () => {
     expect(yearIncomeRef([], window, 2027, today)).toBeCloseTo(100)
   })
 
-  it('uses the trailing 12 COMPLETE months (ending last month), so a partial current month does not lower the average', () => {
+  it('uses the trailing 12 COMPLETE months (ending last month) when the current month has no income yet', () => {
     // salary every month dic 2025 .. nov 2026 (12 full months); dic 2026 is still empty (today is 2026-12-04)
     const ops = [
       ...Array.from({ length: 12 }, (_, i) => {
@@ -176,7 +176,15 @@ describe('yearIncomeRef', () => {
         return mk(200 + i, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: y, month: m })
       }),
     ]
-    // window gen..dic 2026 (old behavior) would give 11*1200/12 = 1100
+    // window gen..dic 2026 (current month included) would give 11*1200/12 = 1100
+    expect(yearIncomeRef([], ops, 2026, today)).toBeCloseTo(1200)
+  })
+
+  it('includes the current month in the window when it already has income (salary booked)', () => {
+    // salary every month gen..dic 2026, december already booked; today is 2026-12-04
+    const ops = Array.from({ length: 12 }, (_, i) =>
+      mk(300 + i, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: 2026, month: i + 1 }))
+    // window gen..dic 2026 = 12*1200/12 = 1200; ending last month would give nov 2025..ott 2026 = 10*1200/12 = 1000
     expect(yearIncomeRef([], ops, 2026, today)).toBeCloseTo(1200)
   })
 })
