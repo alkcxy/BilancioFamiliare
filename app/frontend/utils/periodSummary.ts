@@ -151,7 +151,10 @@ export function limitsVsIncome(
   const incomeRef = yearIncomeRef(yearOps, windowOps, year, today)
   const source =
     types ?? [...new Map(yearOps.map((o) => [o.type_id, o.type] as const)).values()]
+  // only active types with real spending (a debit) in the period count toward limits
+  const spentTypeIds = new Set(yearOps.filter((o) => o.sign === '-').map((o) => o.type_id))
   const byType = source
+    .filter((t) => t.disabled !== true && spentTypeIds.has(t.id))
     .map((t) => ({ type_id: t.id, name: t.name, amount: monthlyLimitAvgForYear(t, year) }))
     .filter((s) => s.amount > 0)
     .sort((a, b) => b.amount - a.amount)
