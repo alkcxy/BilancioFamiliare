@@ -85,6 +85,7 @@ L'upgrade Rails 5.2 → 8.1 e la riscrittura AngularJS → Vue 3/Vite (PR #84) s
 ## Migrazioni
 
 - Non modificare, rinominare o cancellare mai un file di migrazione già mergiato in `master`. Aggiungine una nuova. `bin/check-migrations origin/master` (eseguito in CI a ogni PR) fallisce la build altrimenti.
+- Finché la PR è ancora aperta, modificare/comprimere/cancellare le migrazioni aggiunte dalla stessa branch va bene — il guard confronta solo con `master`, quindi quei file risultano come `A` e passano. Il congelamento parte al momento del merge.
 - Se `migration-guard` fallisce su M/D/R/C: ripristina il file originale con `git checkout origin/master -- db/migrate/<file>` ed esprimi la correzione come NUOVA migrazione (`bin/rails g migration ...`), esegui `bin/rails db:migrate` in dev e committa il nuovo file più lo `db/schema.rb` aggiornato. Mai modificare il vecchio file, anche se non è mai stato deployato in produzione — il guard non può saperlo.
 - Genera sempre le migrazioni con `bin/rails generate migration` così il timestamp è valido; non scrivere mai a mano timestamp futuri (Rails alza `InvalidMigrationTimestampError`).
 - `strong_migrations` blocca a runtime le migrazioni non sicure in development e production. Se ne blocca una, rendila sicura (o usa `safety_assured` solo dopo aver verificato che è davvero sicura su MariaDB 10.5) — non disabilitare mai la gemma.
