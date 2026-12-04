@@ -1,14 +1,14 @@
 # BilancioFamiliare
 
-Family budget management application. Rails 8 JSON API backend, Vue 3 + Vite frontend.
+Family budget management application. Rails 8.1 JSON API backend, Vue 3 + Vite frontend.
 
 ---
 
 ## Architecture
 
-- **Backend:** Ruby on Rails 8.0, MySQL/MariaDB, ActionCable (WebSocket), JWT authentication, Solid Cache, Solid Cable
+- **Backend:** Ruby on Rails 8.1, MySQL/MariaDB, ActionCable (WebSocket), JWT authentication, Solid Cache, Solid Cable
 - **Frontend:** Vue 3 (Composition API), Vite 6, Pinia, Vue Router 4, Chart.js 4 via vue-chartjs
-- **Auth:** JWT token stored in Pinia/sessionStorage; sent as `Authorization: Bearer <token>` on every API request
+- **Auth:** JWT token stored in Pinia/sessionStorage; sent as `Authorization: Bearer <token>` on every API request. In production, Authelia SSO fronts the app (see `docs/authelia-production-setup.md`)
 
 ---
 
@@ -33,7 +33,7 @@ GEM_MIRROR=
 ### Start everything
 
 ```bash
-docker-compose up
+docker compose up
 ```
 
 This starts:
@@ -49,8 +49,8 @@ Open `http://localhost:3000` in a browser.
 When `Gemfile` or `package.json` change:
 
 ```bash
-docker-compose build --no-cache
-docker-compose up
+docker compose build --no-cache
+docker compose up
 ```
 
 The `--no-cache` flag ensures a clean image without stale layers.
@@ -63,21 +63,21 @@ The test suite runs entirely in the Docker container. The web service must be ru
 
 ```bash
 # Run all tests (requires running container)
-docker-compose exec web bin/rails test
+docker compose exec web bin/rails test
 
 # Run a specific test file
-docker-compose exec web bin/rails test test/controllers/operations_controller_test.rb
+docker compose exec web bin/rails test test/controllers/operations_controller_test.rb
 
 # Run a specific test by line number
-docker-compose exec web bin/rails test test/controllers/operations_controller_test.rb:42
+docker compose exec web bin/rails test test/controllers/operations_controller_test.rb:42
 ```
 
 If the web container is not already running, start it first:
 
 ```bash
-docker-compose up -d
+docker compose up -d
 # wait ~60s for entrypoint to finish installing dependencies
-docker-compose exec web bin/rails test
+docker compose exec web bin/rails test
 ```
 
 ---
@@ -87,19 +87,49 @@ docker-compose exec web bin/rails test
 ### First-time setup
 
 ```bash
-docker-compose exec web bin/rails db:create db:migrate
+docker compose exec web bin/rails db:create db:migrate
 ```
 
 ### Run pending migrations
 
 ```bash
-docker-compose exec web bin/rails db:migrate
+docker compose exec web bin/rails db:migrate
 ```
 
 ### Reset (destroys all data)
 
 ```bash
-docker-compose exec web bin/rails db:drop db:create db:migrate
+docker compose exec web bin/rails db:drop db:create db:migrate
+```
+
+### Migration safety
+
+- Never modify, rename, or delete a migration already merged into `master`; add a new one instead. Generate it with `bin/rails generate migration` (valid timestamp).
+- `strong_migrations` blocks unsafe migrations at runtime in development and production (MariaDB 10.5 target).
+- CI (`pr-gate.yml`, job `migration-guard`) runs `bin/check-migrations origin/master` and verifies that migrating from scratch reproduces the committed `db/schema.rb`.
+
+---
+
+## Production deployment
+
+The `docker-build.yml` GitHub Actions workflow builds the production image from **`Dockerfile.prod`** and pushes it to Docker Hub (`alkcxy/bilancio:<tag>`) on push to `master`, on `v*` tags, and on PRs labeled `build-docker`.
+
+On the server, production runs with:
+
+```bash
+BILANCIO_VERSION=<tag> docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+```
+
+The `as` (web) container boots with the image entrypoint `entrypoint.prod.sh`, which runs `bundle exec rails db:migrate` before `rails s` — **do not override its `command:` in `docker-compose.prod.yml`**, or pending migrations are skipped. After each deploy, verify `bin/rails db:migrate:status` shows no `down`.
+
+---
+
+## Working with git worktrees
+
+Each story gets its own worktree under `.worktrees/<story-name>/`, so the main checkout stays on its own branch:
+
+```bash
+git worktree add .worktrees/<story-name> feature/<story-name>
 ```
 
 ---
@@ -108,11 +138,11 @@ docker-compose exec web bin/rails db:drop db:create db:migrate
 
 Vite runs in `autoBuild` mode by default (static build served by Rails). To get hot-module replacement during development:
 
-1. Start Rails normally: `docker-compose up`
+1. Start Rails normally: `docker compose up`
 2. In a second terminal, start the Vite dev server inside the container:
 
 ```bash
-docker-compose exec web bin/vite dev
+docker compose exec web bin/vite dev
 ```
 
 Or run Vite locally (outside Docker) if Node.js is installed:
@@ -131,7 +161,7 @@ Then open `http://localhost:3036` (Vite dev server proxies API calls to Rails on
 ```
 app/
   controllers/        # Rails API controllers + VueController (SPA entry)
-  models/             # Operation, Type, Withdrawal, User
+  models/             # Operation, OperationWithdrawal, Type, Withdrawal, User
   channels/           # OperationChannel (ActionCable)
   views/
     layouts/vue.html.erb   # SPA shell (just <div id="app">)
@@ -149,7 +179,7 @@ app/
       api.ts               # fetch wrapper (adds Authorization header)
       cable.ts             # ActionCable consumer
     router/
-      index.ts             # 21 routes
+      index.ts             # 24 routes
     views/                 # Vue page components
     components/            # Reusable Vue components
     utils/
@@ -162,15 +192,21 @@ db/
   migrate/             # ActiveRecord migrations
   schema.rb
 docs/
-  rails-upgrade.md     # Rails 5.2 → 8.0 upgrade notes
+  rails-upgrade.md     # Rails 5.2 → 8.1 upgrade notes
   angularjs-to-vue.md  # Frontend migration notes
   database-upgrade.md  # Production DB migration guide
+.github/workflows/     # pr-gate.yml (PR checks), docker-build.yml (image build)
+bin/check-migrations   # migration guard (CI + local)
+docker-compose.yml     # dev stack
+Dockerfile             # dev image
+docker-compose.prod.yml + Dockerfile.prod + entrypoint.prod.sh  # production
+.worktrees/            # per-story git worktrees (gitignored)
 ```
 
 ---
 
 ## Further reading
 
-- [Rails 5.2 → 8.0 upgrade notes](docs/rails-upgrade.md)
+- [Rails 5.2 → 8.1 upgrade notes](docs/rails-upgrade.md)
 - [AngularJS → Vue 3 migration notes](docs/angularjs-to-vue.md)
 - [Production database upgrade guide](docs/database-upgrade.md)

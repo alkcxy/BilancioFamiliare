@@ -113,3 +113,49 @@ jobs:
             didn't match the configured pattern.
             Please ensure that the subject starts with an uppercase character.
         continue-on-error: true
+
+  migration-guard:
+    name: Migration guard
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mariadb:10.5
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: bilancio_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -uroot -proot --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      RAILS_ENV: test
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      MYSQL_HOST: 127.0.0.1
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Install system dependencies
+        run: sudo apt-get install -y default-libmysqlclient-dev
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+          bundler: 'latest'
+          bundler-cache: true
+
+      - name: Migrations must not modify or delete files already in master
+        run: bin/check-migrations origin/master
+
+      - name: Migrate from scratch and check schema.rb is up to date
+        run: |
+          bin/rails db:drop db:create db:migrate
+          git diff --exit-code db/schema.rb
