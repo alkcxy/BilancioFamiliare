@@ -210,21 +210,40 @@ describe('monthVsAvgIncome consolidated vs rolling', () => {
 })
 
 describe('limitsVsIncome', () => {
-  it('for a future year with no operations, limits come from the given types; a future limit applies from its month onward', () => {
+  it('for a future year with no operations there are no limits (no real spending in the period), income ref still works', () => {
     const today = new Date(2026, 11, 4)
     const types = [
       type(1, 'Casa', { spending_roof: 100, spending_limit: { '1': { year: 2027, month: 6, amount: 200 } } }),
       type(2, 'Sport', { spending_roof: 50 }),
     ]
     const res = limitsVsIncome([], 2027, [], today, types)
-    // Casa: gen..mag roof 100, giu..dic limite 200 -> (5*100 + 7*200)/12 = 158.33; Sport: 50
-    expect(res.byType).toEqual([
-      { type_id: 1, name: 'Casa', amount: 158.33 },
-      { type_id: 2, name: 'Sport', amount: 50 },
-    ])
-    expect(res.totalLimit).toBeCloseTo(208.33)
-    // incomeRef still comes from the trailing 12 months, not 0
-    expect(res.incomeRef).toBe(0) // no ops at all in this fixture
+    expect(res.byType).toEqual([])
+    expect(res.totalLimit).toBe(0)
+  })
+
+  it('a future limit applies from its month onward when the type has real spending in the period', () => {
+    const today = new Date(2026, 11, 4)
+    const t = type(1, 'Casa', { spending_roof: 100, spending_limit: { '1': { year: 2027, month: 6, amount: 200 } } })
+    const yOps = [mk(1, { sign: '-', amount: 50, typeId: 1, t, year: 2027, month: 2 })]
+    const res = limitsVsIncome(yOps, 2027, yOps, today, [t])
+    // gen..mag roof 100, giu..dic limite 200 -> (5*100 + 7*200)/12 = 158.33
+    expect(res.byType).toEqual([{ type_id: 1, name: 'Casa', amount: 158.33 }])
+    expect(res.totalLimit).toBeCloseTo(158.33)
+  })
+
+  it('excludes disabled types and types without real spending in the period from the limits', () => {
+    const today = new Date(2026, 11, 4)
+    const tOff = type(1, 'Casa', { disabled: true, spending_roof: 100 })
+    const tOn = type(2, 'Auto', { spending_roof: 500 })
+    const tNoSpend = type(3, 'Sport', { spending_roof: 300 })
+    const yOps = [
+      mk(1, { sign: '-', amount: 50, typeId: 1, t: tOff, year: 2026, month: 3 }), // disabled but spent
+      mk(2, { sign: '-', amount: 200, typeId: 2, t: tOn, year: 2026, month: 3 }),
+      mk(3, { sign: '+', amount: 2400, typeId: 9, t: STIPENDIO, year: 2026, month: 1 }),
+    ]
+    const res = limitsVsIncome(yOps, 2026, yOps, today, [tOff, tOn, tNoSpend])
+    expect(res.byType).toEqual([{ type_id: 2, name: 'Auto', amount: 500 }])
+    expect(res.totalLimit).toBeCloseTo(500)
   })
 
   it('sums the yearly average limits of the types present in the year vs the average monthly income of the year', () => {
