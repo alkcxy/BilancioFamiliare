@@ -27,7 +27,13 @@ vi.mock('../services/operationService', () => ({
 }))
 
 vi.mock('../services/typeService', () => ({
-  typeService: { getList: () => Promise.resolve([]) },
+  typeService: {
+    getList: () =>
+      Promise.resolve([
+        { id: 1, name: 'Casa', spending_roof: 100 },
+        { id: 2, name: 'Auto', spending_roof: 500 },
+      ] as never),
+  },
 }))
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
@@ -131,6 +137,8 @@ describe('YearView cards', () => {
     expect(wrapper.text()).toContain('Limiti di spesa 2027 vs stipendio medio (12 mesi)')
     // trailing 12 months (gen..dic 2026) contain the March salary: 1200/12 = 100
     expect(wrapper.text()).toContain('100,00')
+    // limits come from the types (roof 100 + 500), not from the empty 2027 ops
+    expect(wrapper.text()).toContain('600,00')
     wrapper.unmount()
   })
 

@@ -131,12 +131,13 @@ export function limitsVsIncome(
   year: number,
   windowOps: Operation[] = yearOps,
   today = new Date(),
+  types?: Operation['type'][],
 ): LimitsVsIncome {
   const spendingIds = spendingTypeIds(yearOps)
   const incomeRef = yearIncomeRef(yearOps, windowOps, year, today)
-  const types = new Map<number, Operation['type']>()
-  for (const o of yearOps) types.set(o.type_id, o.type)
-  const byType = [...types.values()]
+  const source =
+    types ?? [...new Map(yearOps.map((o) => [o.type_id, o.type] as const)).values()]
+  const byType = source
     .map((t) => ({ type_id: t.id, name: t.name, amount: monthlyLimitAvgForYear(t, year) }))
     .filter((s) => s.amount > 0)
     .sort((a, b) => b.amount - a.amount)

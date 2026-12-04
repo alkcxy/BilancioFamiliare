@@ -3,6 +3,7 @@ import { ref, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
+import { typeService } from '../../services/typeService'
 import { filterByOr } from '../../utils/operationsGrouping'
 import { buildChartData } from '../../utils/chartData'
 import { yearVsIncome, limitsVsIncome, isConsolidatedYear } from '../../utils/periodSummary'
@@ -21,6 +22,7 @@ const store = useOperationsStore()
 const year = computed(() => parseInt(route.params.year as string))
 
 const selectedTypes = ref<Type[]>([])
+const allTypes = ref<Type[]>([])
 const failed = ref(false)
 
 const allOps = computed(() => store.byYear.get(year.value) ?? [])
@@ -40,7 +42,7 @@ const filteredOpsPrev = computed(() =>
 )
 
 const yearBar = computed(() => yearVsIncome(allOps.value))
-const limitsBar = computed(() => limitsVsIncome(allOps.value, year.value, windowOps.value))
+const limitsBar = computed(() => limitsVsIncome(allOps.value, year.value, windowOps.value, new Date(), allTypes.value))
 const limitsBarTitle = computed(() =>
   isConsolidatedYear(year.value)
     ? `Limiti di spesa ${year.value} vs stipendio medio ${year.value}`
@@ -55,7 +57,12 @@ watch(
   year,
   () => {
     failed.value = false
-    Promise.all(yearsToLoad.value.map((y) => operationService.year(y))).catch(() => {
+    Promise.all([
+      ...yearsToLoad.value.map((y) => operationService.year(y)),
+      typeService.getList().then((ts) => {
+        allTypes.value = ts
+      }),
+    ]).catch(() => {
       failed.value = true
     })
   },
