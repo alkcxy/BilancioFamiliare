@@ -26,6 +26,12 @@ const failed = ref(false)
 const allOps = computed(() => store.byYear.get(year.value) ?? [])
 const allOpsPrev = computed(() => store.byYear.get(year.value - 1) ?? [])
 
+// rolling window for current/future years: current year + previous year,
+// regardless of the year being viewed (a far future year has no ops of its own)
+const currentYear = new Date().getFullYear()
+const yearsToLoad = computed(() => [...new Set([year.value, year.value - 1, currentYear, currentYear - 1])])
+const windowOps = computed(() => yearsToLoad.value.flatMap((y) => store.byYear.get(y) ?? []))
+
 const filteredOps = computed(() =>
   selectedTypes.value.length ? filterByOr(allOps.value, 'type.id', selectedTypes.value) : allOps.value,
 )
@@ -34,7 +40,6 @@ const filteredOpsPrev = computed(() =>
 )
 
 const yearBar = computed(() => yearVsIncome(allOps.value))
-const windowOps = computed(() => [...allOps.value, ...allOpsPrev.value])
 const limitsBar = computed(() => limitsVsIncome(allOps.value, year.value, windowOps.value))
 const limitsBarTitle = computed(() =>
   isConsolidatedYear(year.value)
@@ -50,10 +55,7 @@ watch(
   year,
   () => {
     failed.value = false
-    Promise.all([
-      operationService.year(year.value),
-      operationService.year(year.value - 1),
-    ]).catch(() => {
+    Promise.all(yearsToLoad.value.map((y) => operationService.year(y))).catch(() => {
       failed.value = true
     })
   },

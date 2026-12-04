@@ -133,6 +133,23 @@ describe('YearView cards', () => {
     expect(wrapper.text()).toContain('100,00')
     wrapper.unmount()
   })
+
+  it('shows the limits card for a far future year (2028) using the current rolling window, not zero', async () => {
+    route.params = { year: '2028', month: '3' }
+    const store = useOperationsStore()
+    store.setYear(2028, [])
+    store.setYear(2027, [])
+    vi.mocked(operationService.year).mockImplementation(async (y: number) =>
+      (y === 2026 ? ops2026 : y === 2025 ? ops2025 : []) as never,
+    )
+    const wrapper = mount(YearView, { global: { stubs } })
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Limiti di spesa 2028 vs stipendio medio (12 mesi)')
+    expect(wrapper.text()).toContain('100,00')
+    wrapper.unmount()
+  })
 })
 
 describe('MonthSpendingTop with year/month props', () => {
