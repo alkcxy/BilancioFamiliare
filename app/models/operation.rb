@@ -170,9 +170,9 @@ class Operation < ApplicationRecord
   end
 
   def self.limits_vs_income(today, avg_monthly_income)
-    # only active types with real spending (a debit) in the year count toward limits
-    spent_type_ids = where(sign: '-', year: today.year).distinct.pluck(:type_id)
-    by_type = Type.where('master_type_id = types.id').where(disabled: false).where(id: spent_type_ids).filter_map do |t|
+    # disabled types never count toward limits; all active types do,
+    # even without spending in the year (e.g. planning a future year)
+    by_type = Type.where('master_type_id = types.id').where(disabled: false).filter_map do |t|
       avg = monthly_limit_avg_for_year(t, today.year)
       avg > 0 ? { type_id: t.id, name: t.name, amount: avg.to_f } : nil
     end.sort_by { |row| -row[:amount] }

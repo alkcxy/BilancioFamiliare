@@ -740,7 +740,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "spending_vs_income limits exclude disabled types and types without spending in the year" do
+  test "spending_vs_income limits exclude only disabled types; active types count even without spending" do
     travel_to Date.new(2026, 6, 15) do
       Operation.delete_all
       u = users(:one)
@@ -760,9 +760,9 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       limits = JSON.parse(response.body)['limits']
       ids = limits['by_type'].map { |b| b['type_id'] }
       assert_includes ids, t_on.id
+      assert_includes ids, t_nosp.id
       refute_includes ids, t_off.id
-      refute_includes ids, t_nosp.id
-      assert_equal 500.0, limits['total_limit'].to_f
+      assert_equal 800.0, limits['total_limit'].to_f
     end
   end
 
@@ -866,8 +866,6 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       limited.update_column(:spending_limit, { "1" => { year: 2026, month: 6, amount: 800 } })
       array_limited = Type.create!(name: "Tetto array", spending_roof: 100)
       array_limited.update_column(:spending_limit, [{ year: 2026, month: 3, amount: 300 }])
-      Operation.create!(sign: '-', amount: 10, type_id: limited.id, user_id: u.id, date: Date.new(2026, 6, 5))
-      Operation.create!(sign: '-', amount: 10, type_id: array_limited.id, user_id: u.id, date: Date.new(2026, 6, 5))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_response :success
@@ -991,8 +989,6 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
         { "year" => 2026, "month" => 3, "amount" => { "x" => 1 } },
         { "year" => 2026, "month" => 4, "amount" => 400 },
       ])
-      Operation.create!(sign: '-', amount: 10, type_id: scalar.id, user_id: u.id, date: Date.new(2026, 6, 5))
-      Operation.create!(sign: '-', amount: 10, type_id: bad.id, user_id: u.id, date: Date.new(2026, 6, 5))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_response :success
@@ -1012,8 +1008,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       u = users(:one)
       t = types(:one)
       Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
-      alto = Type.create!(name: "Tetto alto", spending_roof: 500)
-      Operation.create!(sign: '-', amount: 10, type_id: alto.id, user_id: u.id, date: Date.new(2026, 6, 5))
+      Type.create!(name: "Tetto alto", spending_roof: 500)
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       json = JSON.parse(response.body)
