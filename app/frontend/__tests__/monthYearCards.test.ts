@@ -115,7 +115,8 @@ describe('MonthView cards', () => {
     expect(wrapper.text()).toContain('Sforato')
     expect(wrapper.text()).toContain('Spese di Marzo 2026 — top per categoria')
     expect(wrapper.text()).toContain('Top 5 per importo (mese)')
-    expect(wrapper.text()).toContain('medie giornaliere per tipologia')
+    // no per-day bar charts on the month page
+    expect(wrapper.text()).not.toContain('medie giornaliere per tipologia')
     // the year cards of the home variant must not appear here
     expect(wrapper.text()).not.toContain('Top 5 per importo (anno)')
     // no doughnut per-user cards

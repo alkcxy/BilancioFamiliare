@@ -5,14 +5,12 @@ import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
 import { typeService } from '../../services/typeService'
 import { filterByOr } from '../../utils/operationsGrouping'
-import { buildChartData } from '../../utils/chartData'
 import { savingsVsLimits } from '../../utils/savingsVsLimits'
 import { MONTHS } from '../../utils/months'
 import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
 import SavingsVsLimitsCard from '../../components/SavingsVsLimitsCard.vue'
 import MonthSpendingTop from '../../components/MonthSpendingTop.vue'
-import BarChart from '../../components/charts/BarChart.vue'
 import NavigationMonth from './NavigationMonth.vue'
 import TitleMonth from './TitleMonth.vue'
 import TableMonth from './TableMonth.vue'
@@ -48,7 +46,6 @@ const monthBarTitle = computed(() =>
 // renders only once getList has resolved
 const savingsCard = computed(() => savingsVsLimits(allOps.value, allTypes.value, year.value, month.value))
 const savingsCardTitle = computed(() => `Risparmi sui limiti di spesa — ${MONTHS[month.value - 1].name} ${year.value}`)
-const chartData = computed(() => buildChartData(filteredOps.value))
 
 watch(
   [year, month],
@@ -91,16 +88,6 @@ async function destroy(id: number) {
     />
     <MonthSpendingTop :year="year" :month="month" />
     <SavingsVsLimitsCard v-if="allTypes.length" :title="savingsCardTitle" :summary="savingsCard" />
-    <template v-for="(item, i) in chartData.perDayBySign" :key="i">
-      <div v-if="item.data.labels.length" class="card mb-3">
-        <div class="card-header">
-          <h3 class="card-title mb-0 fs-6">{{ item.cat }} medie giornaliere per tipologia</h3>
-        </div>
-        <div class="card-body">
-          <BarChart :data="item.data" />
-        </div>
-      </div>
-    </template>
     <FilterTypes @changed="selectedTypes = $event" />
     <div v-if="failed" class="alert alert-danger">
       Impossibile caricare le operazioni. Ricarica la pagina.
