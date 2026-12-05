@@ -114,6 +114,7 @@ describe('MonthView cards', () => {
     // month spending 500 > income ref 200 -> over
     expect(wrapper.text()).toContain('Sforato')
     expect(wrapper.text()).toContain('Spese di Marzo 2026 — top per categoria')
+    expect(wrapper.text()).toContain('Top 5 per importo (mese)')
     expect(wrapper.text()).toContain('medie giornaliere per tipologia')
     // the year cards of the home variant must not appear here
     expect(wrapper.text()).not.toContain('Top 5 per importo (anno)')
@@ -204,6 +205,18 @@ describe('YearView cards', () => {
     await wrapper.vm.$nextTick()
 
     expect(wrapper.text()).toContain('Limiti di spesa 2025 vs stipendio medio 2025')
+    wrapper.unmount()
+  })
+
+  it('shows the year spending top card and not the month one', async () => {
+    route.params = { year: '2026', month: '3' }
+    const wrapper = mount(YearView, { global: { stubs } })
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Anno 2026 — top per categoria')
+    expect(wrapper.text()).toContain('Top 5 per importo (anno)')
+    expect(wrapper.text()).not.toContain('Top 5 per importo (mese)')
     wrapper.unmount()
   })
 })

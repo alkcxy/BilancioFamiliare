@@ -10,6 +10,7 @@ import { savingsVsLimits } from '../../utils/savingsVsLimits'
 import { currency } from '../../utils/format'
 import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
+import MonthSpendingTop from '../../components/MonthSpendingTop.vue'
 import SavingsVsLimitsCard from '../../components/SavingsVsLimitsCard.vue'
 import LineChart from '../../components/charts/LineChart.vue'
 import NavigationYear from './NavigationYear.vue'
@@ -95,6 +96,7 @@ watch(
         :over="summary.limits.over"
       />
     </template>
+    <MonthSpendingTop :year="year" />
     <SavingsVsLimitsCard v-if="allTypes.length" :title="`Risparmi sui limiti di spesa ${year}`" :summary="savingsCard" />
     <div v-if="allOps.length" class="card mb-3">
       <div class="card-header">

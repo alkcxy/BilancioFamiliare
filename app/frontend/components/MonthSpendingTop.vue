@@ -14,7 +14,7 @@ import { MONTHS } from '../utils/months'
 import { currency, formatDate, formatYearMonth } from '../utils/format'
 
 // without props the component shows the current month/year (home page);
-// with year+month it renders only the card of that period
+// with year+month it renders only the month card, with year only the year cards
 const props = withDefaults(defineProps<{ year?: number; month?: number }>(), {})
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
@@ -30,6 +30,9 @@ const refDate = computed(() => {
   return `${year.value}-${pad2(month.value)}-${pad2(now.getDate())}`
 })
 const singleMonth = computed(() => props.year !== undefined && props.month !== undefined)
+const singleYear = computed(() => props.year !== undefined && props.month === undefined)
+const showMonthCard = computed(() => !singleYear.value)
+const showYearCards = computed(() => !singleMonth.value)
 
 const loading = ref(true)
 const failed = ref(false)
@@ -91,7 +94,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="card mb-3">
+  <div v-if="showMonthCard" class="card mb-3">
     <div class="card-header">
       <h3 class="card-title mb-0 fs-6">Spese di {{ monthLabel }} — top per categoria</h3>
     </div>
@@ -155,7 +158,7 @@ onMounted(async () => {
     </div>
   </div>
 
-  <div v-if="!singleMonth && yearTop" class="card mb-3">
+  <div v-if="showYearCards && yearTop" class="card mb-3">
     <div class="card-header">
       <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top per categoria</h3>
     </div>
@@ -212,7 +215,7 @@ onMounted(async () => {
     </div>
   </div>
 
-  <div v-if="!singleMonth && yearTop" class="card mb-3">
+  <div v-if="showYearCards && yearTop" class="card mb-3">
     <div class="card-header">
       <h3 class="card-title mb-0 fs-6">Anno {{ year }} — top 5 categorie</h3>
     </div>

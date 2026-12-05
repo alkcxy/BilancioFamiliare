@@ -3,13 +3,6 @@ import { ref, onMounted } from 'vue'
 import { accountService } from '../../services/accountService'
 import type { Account } from '../../types'
 
-const KIND_LABELS: Record<Account['kind'], string> = {
-  bank: 'Banca',
-  card: 'Carta',
-  cash: 'Contanti',
-  other: 'Altro',
-}
-
 const accounts = ref<Account[]>([])
 
 onMounted(async () => {
@@ -34,14 +27,14 @@ async function destroy(id: number) {
       <thead>
         <tr>
           <th>Nome</th>
-          <th>Tipo</th>
+          <th>IBAN</th>
           <th colspan="2"></th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="account in accounts" :key="account.id">
           <td>{{ account.name }}</td>
-          <td>{{ KIND_LABELS[account.kind] ?? account.kind }}</td>
+          <td>{{ account.iban ?? '' }}</td>
           <td><router-link :to="`/accounts/${account.id}/edit`" class="btn btn-sm btn-warning">✏</router-link></td>
           <td><button type="button" class="btn btn-sm btn-danger" @click="destroy(account.id)">🗑</button></td>
         </tr>

@@ -47,14 +47,16 @@ describe('YearView vs. out-of-order fetch resolution during rapid navigation', (
   })
 
   it('keeps the table scoped to the currently selected year even when an older request resolves last', async () => {
-    const calls: ((ops: Operation[]) => void)[] = []
+    const calls = new Map<number, ((ops: Operation[]) => void)[]>()
     opYear.mockImplementation(
       (year: number) =>
         new Promise<Operation[]>((resolve) => {
-          calls.push((ops) => {
+          const list = calls.get(year) ?? []
+          list.push((ops) => {
             useOperationsStore().setYear(year, ops)
             resolve(ops)
           })
+          calls.set(year, list)
         }),
     )
 
@@ -62,17 +64,14 @@ describe('YearView vs. out-of-order fetch resolution during rapid navigation', (
     const wrapper = mount(YearView, { global: GLOBAL_STUBS })
     await flushPromises()
 
-    calls[1]([op({ id: 2, year: 2025, date: '2025-11-02' })])
-    await flushPromises()
-
+    // switch to 2025 before the 2026 requests resolve
     route.params.year = '2025'
     await flushPromises()
 
-    calls[2]([op({ id: 2, year: 2025, date: '2025-11-02' })])
-    calls[3]([])
+    // the 2025 requests resolve first, the stale 2026 ones last
+    for (const c of calls.get(2025) ?? []) c([op({ id: 2, year: 2025, date: '2025-11-02' })])
     await flushPromises()
-
-    calls[0]([op({ id: 1, year: 2026, date: '2026-03-01' })])
+    for (const c of calls.get(2026) ?? []) c([op({ id: 1, year: 2026, date: '2026-03-01' })])
     await flushPromises()
 
     const ops = wrapper.findComponent(TableYear).props('operations')

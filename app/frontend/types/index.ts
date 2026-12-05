@@ -22,7 +22,7 @@ export interface OperationWithdrawal {
 export interface OperationAccount {
   id: number
   name: string
-  kind: string
+  iban: string | null
 }
 
 export interface Operation {
@@ -89,7 +89,7 @@ export interface SpendingVsIncome {
 export interface Account {
   id: number
   name: string
-  kind: 'bank' | 'card' | 'cash' | 'other'
+  iban: string | null
   created_at: string
   updated_at: string
   url: string

@@ -48,6 +48,6 @@ class AccountsController < ApplicationController
     end
 
     def account_params
-      params.require(:account).permit(:name, :kind)
+      params.require(:account).permit(:name, :iban)
     end
 end

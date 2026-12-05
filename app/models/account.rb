@@ -1,21 +1,18 @@
-# == Schema Information
-#
-# Table name: accounts
-#
-#  id         :integer          not null, primary key
-#  name       :string           not null
-#  kind       :string           not null
-#  created_at :datetime         not null
-#  updated_at :datetime         not null
-#
-
-# A bank account, card or cash wallet used as the source of a payment
-# (expense) or the destination of received money (income).
+# A bank account or card used as the source of a payment (expense)
+# or the destination of received money (income). Identified by IBAN.
 class Account < ApplicationRecord
-  KINDS = %w[bank card cash other].freeze
+  IBAN_FORMAT = /\A[A-Z]{2}\d{2}[A-Z0-9]{1,30}\z/
 
   has_many :operations, dependent: :nullify
 
+  before_validation :normalize_iban
+
   validates :name, presence: true, length: { maximum: 70 }, uniqueness: { case_sensitive: false }
-  validates :kind, inclusion: { in: KINDS }
+  validates :iban, format: { with: IBAN_FORMAT }, uniqueness: { case_sensitive: false }, allow_nil: true
+
+  private
+
+  def normalize_iban
+    self.iban = iban.to_s.delete(' ').upcase if iban.present?
+  end
 end

@@ -126,7 +126,7 @@ module Api
       def operation_json(op)
         op.as_json(
           only: [:id, :date, :note, :sign, :amount, :year, :month, :day],
-          include: { type: { only: [:id, :name] }, user: { only: [:id, :name] }, account: { only: [:id, :name, :kind] } }
+          include: { type: { only: [:id, :name] }, user: { only: [:id, :name] }, account: { only: [:id, :name, :iban] } }
         )
       end
     end

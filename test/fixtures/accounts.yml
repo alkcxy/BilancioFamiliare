@@ -1,18 +1,9 @@
-# == Schema Information
-#
-# Table name: accounts
-#
-#  id         :integer          not null, primary key
-#  name       :string           not null
-#  kind       :string           not null
-#  created_at :datetime         not null
-#  updated_at :datetime         not null
-#
+# Table name: accounts (id, name, iban, created_at, updated_at)
 
 one:
   name: Conto UniCredit
-  kind: bank
+  iban: IT60X0542811101000000123456
 
 two:
   name: Carta Revolut
-  kind: card
+  iban: IT60X0542811101000000654321

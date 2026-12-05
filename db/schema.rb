@@ -10,12 +10,13 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_05_214600) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_05_231722) do
   create_table "accounts", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.string "name", null: false
-    t.string "kind", default: "other", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "iban"
+    t.index ["iban"], name: "index_accounts_on_iban", unique: true
     t.index ["name"], name: "index_accounts_on_name", unique: true
   end
 

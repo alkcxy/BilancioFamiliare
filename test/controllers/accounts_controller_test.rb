@@ -12,56 +12,63 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     json = JSON.parse(response.body)
     assert json.any? { |a| a['id'] == @account.id }
-    assert json.all? { |a| a.key?('name') && a.key?('kind') }
+    assert json.all? { |a| a.key?('name') && a.key?('iban') }
   end
 
-  test "should create account" do
+  test "should create account with iban" do
     assert_difference('Account.count') do
-      post accounts_path, params: { account: { name: "Carta Amex", kind: "card" } }, headers: @headers, as: :json
+      post accounts_path, params: { account: { name: "Carta Amex", iban: "IT02L0542811101000000000010" } }, headers: @headers, as: :json
     end
     assert_response :created
     json = JSON.parse(response.body)
     assert_equal "Carta Amex", json['name']
-    assert_equal "card", json['kind']
+    assert_equal "IT02L0542811101000000000010", json['iban']
   end
 
-  test "create defaults kind to other" do
+  test "create without iban is allowed" do
     post accounts_path, params: { account: { name: "Contanti" } }, headers: @headers, as: :json
     assert_response :created
-    assert_equal "other", JSON.parse(response.body)['kind']
+    assert_nil JSON.parse(response.body)['iban']
   end
 
   test "create with duplicate name returns 422" do
     assert_no_difference('Account.count') do
-      post accounts_path, params: { account: { name: @account.name.upcase, kind: "bank" } }, headers: @headers, as: :json
+      post accounts_path, params: { account: { name: @account.name.upcase } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+  end
+
+  test "create with duplicate iban returns 422" do
+    assert_no_difference('Account.count') do
+      post accounts_path, params: { account: { name: "Altro conto", iban: @account.iban } }, headers: @headers, as: :json
     end
     assert_response :unprocessable_content
   end
 
   test "create without name returns 422" do
     assert_no_difference('Account.count') do
-      post accounts_path, params: { account: { kind: "bank" } }, headers: @headers, as: :json
+      post accounts_path, params: { account: { iban: "IT02L0542811101000000000010" } }, headers: @headers, as: :json
     end
     assert_response :unprocessable_content
   end
 
-  test "create with unknown kind returns 422" do
-    post accounts_path, params: { account: { name: "X", kind: "alien" } }, headers: @headers, as: :json
+  test "create with malformed iban returns 422" do
+    post accounts_path, params: { account: { name: "X", iban: "123" } }, headers: @headers, as: :json
     assert_response :unprocessable_content
   end
 
   test "should show account" do
     get account_path(@account), headers: @headers, as: :json
     assert_response :success
-    assert_equal @account.name, JSON.parse(response.body)['name']
+    assert_equal @account.iban, JSON.parse(response.body)['iban']
   end
 
   test "should update account" do
-    patch account_path(@account), params: { account: { name: "Nuovo nome", kind: "cash" } }, headers: @headers, as: :json
+    patch account_path(@account), params: { account: { name: "Nuovo nome", iban: "IT02L0542811101000000000011" } }, headers: @headers, as: :json
     assert_response :success
     @account.reload
     assert_equal "Nuovo nome", @account.name
-    assert_equal "cash", @account.kind
+    assert_equal "IT02L0542811101000000000011", @account.iban
   end
 
   test "should destroy account and nullify linked operations" do

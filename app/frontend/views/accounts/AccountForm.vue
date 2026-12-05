@@ -8,16 +8,9 @@ const route = useRoute()
 const router = useRouter()
 
 const isEdit = computed(() => !!route.params.id)
-const account = ref<Partial<Account>>({ name: '', kind: 'other' })
+const account = ref<Partial<Account>>({ name: '', iban: '' })
 const submitted = ref(false)
 const errors = ref<string[]>([])
-
-const KINDS: { value: Account['kind']; label: string }[] = [
-  { value: 'bank', label: 'Banca' },
-  { value: 'card', label: 'Carta' },
-  { value: 'cash', label: 'Contanti' },
-  { value: 'other', label: 'Altro' },
-]
 
 onMounted(async () => {
   if (isEdit.value) {
@@ -34,12 +27,14 @@ async function submit() {
     return
   }
 
-  const payload = { name: account.value.name, kind: account.value.kind }
+  const payload = { name: account.value.name, iban: account.value.iban?.trim() || null }
 
   try {
-    const saved = isEdit.value
-      ? await accountService.put(route.params.id as string, payload)
-      : await accountService.post(payload)
+    if (isEdit.value) {
+      await accountService.put(route.params.id as string, payload)
+    } else {
+      await accountService.post(payload)
+    }
     router.push('/accounts')
   } catch (e) {
     errors.value.push(e instanceof Error ? e.message : 'Errore di salvataggio.')
@@ -65,11 +60,10 @@ async function submit() {
       </div>
 
       <div class="row mb-3">
-        <label for="account-kind" class="col-sm-2 col-form-label">Tipo</label>
+        <label for="account-iban" class="col-sm-2 col-form-label">IBAN</label>
         <div class="col-sm-10">
-          <select id="account-kind" v-model="account.kind" class="form-control">
-            <option v-for="k in KINDS" :key="k.value" :value="k.value">{{ k.label }}</option>
-          </select>
+          <input id="account-iban" v-model="account.iban" type="text" class="form-control"
+                 placeholder="IT60X0542811101000000123456" maxlength="34" />
         </div>
       </div>
 

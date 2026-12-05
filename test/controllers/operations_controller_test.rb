@@ -221,7 +221,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert json.key?("account_id")
     assert json["account"].key?("id")
     assert json["account"].key?("name")
-    assert json["account"].key?("kind")
+    assert json["account"].key?("iban")
   end
 
   test "create with account_id stores the account and returns it in JSON" do
