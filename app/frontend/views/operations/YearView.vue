@@ -7,9 +7,11 @@ import { typeService } from '../../services/typeService'
 import { filterByOr } from '../../utils/operationsGrouping'
 import { buildChartData } from '../../utils/chartData'
 import { yearVsIncome, limitsVsIncome, isConsolidatedYear } from '../../utils/periodSummary'
+import { savingsVsLimits } from '../../utils/savingsVsLimits'
 import { currency } from '../../utils/format'
 import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
+import SavingsVsLimitsCard from '../../components/SavingsVsLimitsCard.vue'
 import LineChart from '../../components/charts/LineChart.vue'
 import NavigationYear from './NavigationYear.vue'
 import TitleYear from './TitleYear.vue'
@@ -48,6 +50,9 @@ const limitsBarTitle = computed(() =>
     ? `Limiti di spesa ${year.value} vs stipendio medio ${year.value}`
     : `Limiti di spesa ${year.value} vs stipendio medio (12 mesi)`,
 )
+// the savings card needs the full types list (master_type_id, disabled), so it
+// renders only once getList has resolved
+const savingsCard = computed(() => savingsVsLimits(allOps.value, allTypes.value, year.value))
 const chartData = computed(() => buildChartData(filteredOps.value))
 const saldoAnno = computed(() =>
   filteredOps.value.reduce((acc, o) => acc + (o.sign === '+' ? o.amount : -o.amount), 0),
@@ -88,6 +93,7 @@ watch(
       :by-type="limitsBar.byType"
       :over="limitsBar.over"
     />
+    <SavingsVsLimitsCard v-if="allTypes.length" :title="`Risparmi sui limiti di spesa ${year}`" :summary="savingsCard" />
     <div v-if="allOps.length" class="card mb-3">
       <div class="card-header">
         <h3 class="card-title mb-0 fs-6">Entrate/Uscite per Mese — Anno {{ year }}</h3>
