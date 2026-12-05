@@ -53,7 +53,7 @@ const sorted = computed(() =>
     <table class="table table-striped table-hover">
       <thead>
         <tr>
-          <th>Data</th><th>Tipo</th><th>Utente</th><th>Importo</th><th>Note</th><th colspan="3"></th>
+          <th>Data</th><th>Tipo</th><th>Utente</th><th>Conto</th><th>Importo</th><th>Note</th><th colspan="3"></th>
         </tr>
       </thead>
       <tbody>
@@ -61,6 +61,7 @@ const sorted = computed(() =>
           <td>{{ op.date }}</td>
           <td>{{ op.type.name }}</td>
           <td>{{ op.user.name }}</td>
+          <td>{{ op.account?.name ?? '' }}</td>
           <td>{{ op.sign === '-' ? -op.amount : op.amount }} €</td>
           <td>{{ op.note }}</td>
           <td><router-link :to="`/operations/${op.id}`" class="btn btn-sm btn-primary">&#9432;</router-link></td>

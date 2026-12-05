@@ -29,6 +29,7 @@ async function destroy() {
       <li><strong>Data:</strong> {{ op.date }}</li>
       <li><strong>Tipo:</strong> {{ op.type.name }}</li>
       <li><strong>Utente:</strong> {{ op.user.name }}</li>
+      <li v-if="op.account"><strong>Conto:</strong> {{ op.account.name }}</li>
       <li><strong>Importo:</strong> {{ op.sign }} {{ op.amount }}</li>
       <li v-if="op.withdrawals && op.withdrawals.length">
         <strong>Prelievi:</strong>

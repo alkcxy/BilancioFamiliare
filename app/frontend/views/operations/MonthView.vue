@@ -6,7 +6,6 @@ import { operationService } from '../../services/operationService'
 import { typeService } from '../../services/typeService'
 import { filterByOr } from '../../utils/operationsGrouping'
 import { buildChartData } from '../../utils/chartData'
-import { monthVsAvgIncome, isConsolidatedYear } from '../../utils/periodSummary'
 import { savingsVsLimits } from '../../utils/savingsVsLimits'
 import { MONTHS } from '../../utils/months'
 import FilterTypes from '../FilterTypes.vue'
@@ -17,7 +16,7 @@ import BarChart from '../../components/charts/BarChart.vue'
 import NavigationMonth from './NavigationMonth.vue'
 import TitleMonth from './TitleMonth.vue'
 import TableMonth from './TableMonth.vue'
-import type { Type } from '../../types'
+import type { PeriodSummary, Type } from '../../types'
 
 const route = useRoute()
 const store = useOperationsStore()
@@ -28,22 +27,20 @@ const month = computed(() => parseInt(route.params.month as string))
 const selectedTypes = ref<Type[]>([])
 const allTypes = ref<Type[]>([])
 const failed = ref(false)
+const summary = ref<PeriodSummary | null>(null)
 
 const allOps = computed(() => (store.byYear.get(year.value) ?? []).filter((o) => o.month === month.value))
-// window for the income reference: the viewed year + previous year (for
-// consolidated years) and the current year + previous year (for the
-// trailing 12-month average used by current/future periods)
+// window for the charts and the savings card: the viewed year + previous year
+// and the current year + previous year
 const currentYear = new Date().getFullYear()
 const yearsToLoad = computed(() => [...new Set([year.value, year.value - 1, currentYear, currentYear - 1])])
-const windowOps = computed(() => yearsToLoad.value.flatMap((y) => store.byYear.get(y) ?? []))
 
 const filteredOps = computed(() =>
   selectedTypes.value.length ? filterByOr(allOps.value, 'type.id', selectedTypes.value) : allOps.value,
 )
 
-const monthBar = computed(() => monthVsAvgIncome(allOps.value, windowOps.value, year.value, month.value))
 const monthBarTitle = computed(() =>
-  isConsolidatedYear(year.value)
+  summary.value?.consolidated
     ? `${MONTHS[month.value - 1].name} ${year.value} vs media entrate ${year.value}`
     : `${MONTHS[month.value - 1].name} ${year.value} vs media entrate (12 mesi)`,
 )
@@ -57,9 +54,13 @@ watch(
   [year, month],
   () => {
     failed.value = false
+    summary.value = null
     Promise.all([
       operationService.month(year.value, month.value),
       ...yearsToLoad.value.map((y) => operationService.year(y)),
+      operationService.periodSummary(year.value, month.value).then((s) => {
+        summary.value = s
+      }),
       typeService.getList().then((ts) => {
         allTypes.value = ts
       }),
@@ -81,11 +82,12 @@ async function destroy(id: number) {
     <TitleMonth :year="year" :month="month" />
     <NavigationMonth :year="year" :month="month" />
     <SpendingVsIncomeBar
+      v-if="summary"
       :title="monthBarTitle"
-      :income-ref="monthBar.incomeRef"
-      :total-spending="monthBar.totalSpending"
-      :by-type="monthBar.byType"
-      :over="monthBar.over"
+      :income-ref="summary.spending.income_ref"
+      :total-spending="summary.spending.total_spending"
+      :by-type="summary.spending.by_type"
+      :over="summary.spending.over"
     />
     <MonthSpendingTop :year="year" :month="month" />
     <SavingsVsLimitsCard v-if="allTypes.length" :title="savingsCardTitle" :summary="savingsCard" />

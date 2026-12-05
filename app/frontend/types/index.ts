@@ -19,6 +19,12 @@ export interface OperationWithdrawal {
   remaining?: number
 }
 
+export interface OperationAccount {
+  id: number
+  name: string
+  kind: string
+}
+
 export interface Operation {
   id: number
   note: string
@@ -26,6 +32,8 @@ export interface Operation {
   amount: number
   type_id: number
   user_id: number
+  account_id: number | null
+  account?: OperationAccount | null
   withdrawal_ids: number[]
   withdrawals?: OperationWithdrawal[]
   date: string
@@ -76,6 +84,34 @@ export interface SpendingVsIncome {
     by_type: SpendingSegment[]
   }
   current_year_by_user: { user_id: number; name: string; amount: number }[]
+}
+
+export interface Account {
+  id: number
+  name: string
+  kind: 'bank' | 'card' | 'cash' | 'other'
+  created_at: string
+  updated_at: string
+  url: string
+}
+
+export interface PeriodSummary {
+  year: number
+  month: number | null
+  consolidated: boolean
+  spending: {
+    income_ref: number
+    total_spending: number
+    over: boolean
+    by_type: SpendingSegment[]
+  }
+  limits: {
+    year: number
+    income_ref: number
+    total_limit: number
+    over: boolean
+    by_type: SpendingSegment[]
+  }
 }
 
 export interface CablePayload {

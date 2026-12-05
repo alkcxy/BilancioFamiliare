@@ -24,7 +24,7 @@ const TOP_N = 5
 
 // effective monthly limit for a (year, month): latest spending_limit entry
 // valid from its (year, month) onward, spending_roof as fallback. Same entry
-// selection as monthlyLimitAvgForYear in periodSummary.ts.
+// selection as the backend monthly limit average.
 export function monthlyLimit(
   type: Pick<OperationType, 'spending_roof' | 'spending_limit'>,
   year: number,

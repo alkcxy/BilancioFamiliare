@@ -22,6 +22,7 @@ class Operation < ApplicationRecord
   set_start_date :date
   belongs_to :type, touch: true
   belongs_to :user, touch: true
+  belongs_to :account, optional: true
   has_many :operation_withdrawals, dependent: :destroy
   has_many :withdrawals, through: :operation_withdrawals
 
@@ -109,15 +110,17 @@ class Operation < ApplicationRecord
     end
   end
 
-  def self.spending_vs_income(today = Date.current)
-    # A type with at least one debit is a spending category: its credits are
-    # reimbursements/refunds, not income. Only pure-credit types count as income.
-    # Inactive types still count historically — they are only blocked for new operations.
-    spending_type_ids = Type.joins(:operations).where(operations: { sign: '-' }).distinct.pluck(:id)
+  # A type with at least one debit is a spending category: its credits are
+  # reimbursements/refunds, not income. Only pure-credit types count as income.
+  # Inactive types still count historically — they are only blocked for new operations.
+  def self.spending_type_ids
+    Type.joins(:operations).where(operations: { sign: '-' }).distinct.pluck(:id)
+  end
 
-    # Trailing 12 months: the window ends in the current month when it already
-    # has income booked, otherwise in the previous month (a partial month
-    # without income would lower the average). Same rule as the frontend cards.
+  # Trailing 12 months: the window ends in the current month when it already
+  # has income booked, otherwise in the previous month (a partial month
+  # without income would lower the average).
+  def self.avg_monthly_income_12m(today, spending_type_ids)
     cy, cm = today.year, today.month
     has_income_this_month = where(sign: '+').where.not(type_id: spending_type_ids)
                                              .where(year: cy, month: cm).exists?
@@ -125,7 +128,70 @@ class Operation < ApplicationRecord
     end_idx = end_year * 12 + end_month
     income_12m = where(sign: '+').where.not(type_id: spending_type_ids)
                          .where('year * 12 + month BETWEEN ? AND ?', end_idx - 11, end_idx).sum(:amount)
-    avg_monthly_income = (income_12m / 12.0).round(2)
+    (income_12m / 12.0).round(2)
+  end
+
+  # Consolidated years use the average over the 12 months of that year;
+  # current and future years use the trailing 12 months.
+  def self.year_income_ref(year, today, spending_type_ids)
+    if year < today.year
+      income = where(year: year, sign: '+').where.not(type_id: spending_type_ids).sum(:amount)
+      (income / 12.0).round(2)
+    else
+      avg_monthly_income_12m(today, spending_type_ids)
+    end
+  end
+
+  # Ready-to-render card data for the year/month pages. A month summary
+  # compares the month against the income reference of its year; a year
+  # summary compares the year against the total income of that year.
+  def self.period_summary(year:, month: nil, today: Date.current)
+    year = year.to_i
+    month = month.to_i if month
+    ids = spending_type_ids
+    ref = year_income_ref(year, today, ids)
+    if month
+      relation = by_month(year, month)
+      income_ref = ref
+    else
+      relation = where(year: year)
+      income_ref = where(year: year, sign: '+').where.not(type_id: ids).sum(:amount)
+    end
+    total = net_spending(relation, ids)
+    {
+      year: year,
+      month: month,
+      consolidated: year < today.year,
+      spending: {
+        income_ref: income_ref.to_f,
+        total_spending: total.to_f,
+        over: total.round(2) > income_ref.round(2),
+        by_type: spending_by_type_detail(relation, ids),
+      },
+      limits: period_limits(year, ref),
+    }
+  end
+
+  # Limits over all active types (disabled never count), even without
+  # spending in the period (e.g. planning a future year).
+  def self.period_limits(year, income_ref)
+    by_type = Type.where(disabled: false).filter_map do |t|
+      avg = monthly_limit_avg_for_year(t, year)
+      avg > 0 ? { type_id: t.id, name: t.name, amount: avg.to_f } : nil
+    end.sort_by { |row| -row[:amount] }
+    total = by_type.sum(0.0) { |row| row[:amount] }.round(2)
+    {
+      year: year,
+      income_ref: income_ref.to_f,
+      total_limit: total,
+      over: total > income_ref,
+      by_type: by_type,
+    }
+  end
+
+  def self.spending_vs_income(today = Date.current)
+    spending_type_ids = self.spending_type_ids
+    avg_monthly_income = avg_monthly_income_12m(today, spending_type_ids)
 
     current_month = by_month(today.year, today.month)
     current_month_total = net_spending(current_month, spending_type_ids)
@@ -204,6 +270,17 @@ class Operation < ApplicationRecord
       (e ? e[:amount] : type.spending_roof).to_f
     end
     (total / 12).round(2)
+  end
+
+  # Same net spending as spending_by_type, but grouped per leaf type
+  # (the year/month pages list single categories, not master types).
+  def self.spending_by_type_detail(relation, spending_type_ids)
+    sums = relation.where(type_id: spending_type_ids).joins(:type)
+                   .group('operations.type_id')
+                   .sum("CASE WHEN operations.sign = '-' THEN operations.amount ELSE -operations.amount END")
+    names = Type.where(id: sums.keys).index_by(&:id)
+    sums.map { |type_id, amount| { type_id: type_id, name: names[type_id]&.name || 'Altro', amount: amount.to_f } }
+        .sort_by { |row| -row[:amount] }
   end
 
   def self.spending_by_type(relation, spending_type_ids)

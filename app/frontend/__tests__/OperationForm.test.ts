@@ -71,6 +71,15 @@ vi.mock('../services/withdrawalService', () => ({
   withdrawalService: { getList: mocks.wdGetList },
 }))
 
+const ACCOUNTS = [
+  { id: 7, name: 'Conto UniCredit', kind: 'bank', created_at: '', updated_at: '', url: '' },
+  { id: 8, name: 'Carta Revolut', kind: 'card', created_at: '', updated_at: '', url: '' },
+]
+
+vi.mock('../services/accountService', () => ({
+  accountService: { getList: () => Promise.resolve(ACCOUNTS) },
+}))
+
 vi.mock('../lib/api', () => ({
   api: { post: mocks.apiPost },
 }))
@@ -245,6 +254,38 @@ describe('OperationForm', () => {
       await flushPromises()
 
       expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ type_id: 2 }))
+    })
+
+    it('offers the accounts in a select and sends the selected account_id on submit', async () => {
+      const wrapper = await mountForm()
+
+      const select = wrapper.find('#op-account')
+      expect(select.exists()).toBe(true)
+      const options = select.findAll('option')
+      expect(options.map((o) => o.text())).toEqual(['Nessuno', 'Conto UniCredit', 'Carta Revolut'])
+
+      await wrapper.find('#op-type').setValue('Alimentari')
+      await nextTick()
+      await wrapper.find('#op-sign').setValue('-')
+      await wrapper.find('#op-amount').setValue(20)
+      await wrapper.find('#op-account').setValue('7')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ type_id: 1, account_id: 7 }))
+    })
+
+    it('sends account_id null when no account is selected', async () => {
+      const wrapper = await mountForm()
+
+      await wrapper.find('#op-type').setValue('Alimentari')
+      await nextTick()
+      await wrapper.find('#op-sign').setValue('-')
+      await wrapper.find('#op-amount').setValue(20)
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ account_id: null }))
     })
   })
 

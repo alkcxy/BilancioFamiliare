@@ -26,6 +26,11 @@ vi.mock('../services/operationService', () => ({
     getMax: vi.fn(),
     destroy: vi.fn(),
     spendingVsIncome: vi.fn(),
+    periodSummary: vi.fn().mockResolvedValue({
+      year: 2026, month: null, consolidated: false,
+      spending: { income_ref: 0, total_spending: 0, over: false, by_type: [] },
+      limits: { year: 2026, income_ref: 0, total_limit: 0, over: false, by_type: [] },
+    }),
     spending_limit_cap: vi.fn(() => null),
     spending_limit_amount: vi.fn(() => undefined),
   },

@@ -49,6 +49,9 @@ module Api
         date = params[:date].blank? ? Date.current : parse_date(params[:date])
         return render json: { date: ["non valida: #{params[:date]}"] }, status: :unprocessable_content if date.nil?
 
+        account = resolve_account
+        return render json: { account: ["non trovato: #{params[:account]}"] }, status: :unprocessable_content if account == :missing
+
         @operation = Operation.new(
           sign: sign,
           amount: amount,
@@ -56,6 +59,7 @@ module Api
           date: date,
           type: type,
           user: user,
+          account: account,
           withdrawal_ids: params[:withdrawal_ids].is_a?(Array) ? params[:withdrawal_ids].map(&:to_i) : []
         )
         if @operation.save
@@ -80,6 +84,18 @@ module Api
           scope.find_by(id: raw)
         else
           scope.where('LOWER(name) = ?', raw.downcase).first
+        end
+      end
+
+      # optional: blank means no account, :missing means the name/id matched nothing
+      def resolve_account
+        raw = params[:account]
+        return nil if raw.blank?
+        raw = raw.to_s.strip
+        if raw.match?(/\A\d+\z/)
+          Account.find_by(id: raw) || :missing
+        else
+          Account.where('LOWER(name) = ?', raw.downcase).first || :missing
         end
       end
 
@@ -110,7 +126,7 @@ module Api
       def operation_json(op)
         op.as_json(
           only: [:id, :date, :note, :sign, :amount, :year, :month, :day],
-          include: { type: { only: [:id, :name] }, user: { only: [:id, :name] } }
+          include: { type: { only: [:id, :name] }, user: { only: [:id, :name] }, account: { only: [:id, :name, :kind] } }
         )
       end
     end

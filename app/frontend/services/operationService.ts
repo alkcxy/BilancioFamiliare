@@ -1,12 +1,13 @@
 import { api } from '../lib/api'
 import { useOperationsStore } from '../stores/operations'
 import { limitAmount } from '../utils/spendingLimit'
-import type { Operation, MaxEntry, OperationType, SpendingVsIncome } from '../types'
+import type { Operation, MaxEntry, OperationType, PeriodSummary, SpendingVsIncome } from '../types'
 
 export interface OperationPayload {
   date: string
   type_id: number
   user_id: number
+  account_id?: number | null
   sign: '+' | '-'
   amount: number
   note?: string
@@ -30,6 +31,9 @@ export const operationService = {
   },
 
   spendingVsIncome: () => api.get<SpendingVsIncome>('/operations/spending_vs_income.json'),
+
+  periodSummary: (year: number, month?: number) =>
+    api.get<PeriodSummary>(`/operations/period_summary.json?year=${year}${month ? `&month=${month}` : ''}`),
 
   async getList(key?: string): Promise<Operation[]> {
     await this.getMax()

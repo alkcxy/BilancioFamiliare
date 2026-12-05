@@ -53,6 +53,7 @@ function toggleNote(id: number) {
         <th>Subtotale</th>
         <th>Giorno</th>
         <th>Utente</th>
+        <th>Conto</th>
         <th>Importo</th>
         <th>Note</th>
         <th colspan="3"></th>
@@ -61,7 +62,7 @@ function toggleNote(id: number) {
 
     <template v-for="sign in sortedSigns" :key="sign">
       <tbody>
-        <tr><th colspan="9">{{ sign === '-' ? 'Uscite' : 'Entrate' }}</th></tr>
+        <tr><th colspan="10">{{ sign === '-' ? 'Uscite' : 'Entrate' }}</th></tr>
       </tbody>
 
       <tbody
@@ -91,6 +92,7 @@ function toggleNote(id: number) {
           </td>
           <td>{{ op.day }}</td>
           <td>{{ op.user.name }}</td>
+          <td>{{ op.account?.name ?? '' }}</td>
           <td :class="op.sign === '-' ? 'negative' : ''">{{ currency(op.amount) }}</td>
           <td>
             <div v-if="op.note" style="position:relative">
