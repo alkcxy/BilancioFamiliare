@@ -2,13 +2,17 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useOperationsStore } from '../stores/operations'
 import { operationService } from '../services/operationService'
+import { typeService } from '../services/typeService'
 import { filterByOr } from '../utils/operationsGrouping'
 import { buildChartData } from '../utils/chartData'
+import { savingsVsLimits } from '../utils/savingsVsLimits'
+import { MONTHS } from '../utils/months'
 import { currency } from '../utils/format'
 import FilterYears from './FilterYears.vue'
 import FilterTypes from './FilterTypes.vue'
 import MonthSpendingTop from '../components/MonthSpendingTop.vue'
 import SpendingVsIncomeBar from '../components/SpendingVsIncomeBar.vue'
+import SavingsVsLimitsCard from '../components/SavingsVsLimitsCard.vue'
 import BarChart from '../components/charts/BarChart.vue'
 import LineChart from '../components/charts/LineChart.vue'
 import type { Type, SpendingVsIncome } from '../types'
@@ -17,9 +21,23 @@ const store = useOperationsStore()
 
 const selectedYears = ref<number[]>([])
 const selectedTypes = ref<Type[]>([])
+const allTypes = ref<Type[]>([])
 const failed = ref(false)
 const spendingVsIncome = ref<SpendingVsIncome | null>(null)
 const summaryFailed = ref(false)
+
+const now = new Date()
+const currentYear = now.getFullYear()
+const currentMonth = now.getMonth() + 1
+
+const currentYearOps = computed(() => store.byYear.get(currentYear) ?? [])
+const currentMonthOps = computed(() => currentYearOps.value.filter((o) => o.month === currentMonth))
+// the savings cards need the full types list (master_type_id, disabled), so
+// they render only once getList has resolved
+const savingsYearCard = computed(() => savingsVsLimits(currentYearOps.value, allTypes.value, currentYear))
+const savingsMonthCard = computed(() => savingsVsLimits(currentMonthOps.value, allTypes.value, currentYear, currentMonth))
+const savingsYearTitle = `Risparmi sui limiti di spesa ${currentYear}`
+const savingsMonthTitle = computed(() => `Risparmi sui limiti di spesa — ${MONTHS[currentMonth - 1].name} ${currentYear}`)
 
 function loadSummary() {
   summaryFailed.value = false
@@ -29,7 +47,14 @@ function loadSummary() {
     .catch(() => (summaryFailed.value = true))
 }
 
-onMounted(loadSummary)
+onMounted(() => {
+  loadSummary()
+  typeService
+    .getList()
+    .then((ts) => (allTypes.value = ts))
+    .catch(() => (failed.value = true))
+  operationService.year(currentYear).catch(() => (failed.value = true))
+})
 // live updates via ActionCable mutate the store: refresh the summary too
 watch(() => store.maxByYear, loadSummary)
 
@@ -95,6 +120,11 @@ function onYearsChanged(years: number[]) {
         :by-type="spendingVsIncome.limits.by_type"
         :over="spendingVsIncome.limits.over"
       />
+    </template>
+
+    <template v-if="allTypes.length">
+      <SavingsVsLimitsCard :title="savingsYearTitle" :summary="savingsYearCard" />
+      <SavingsVsLimitsCard :title="savingsMonthTitle" :summary="savingsMonthCard" />
     </template>
 
     <MonthSpendingTop />

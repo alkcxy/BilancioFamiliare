@@ -3,12 +3,15 @@ import { ref, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
+import { typeService } from '../../services/typeService'
 import { filterByOr } from '../../utils/operationsGrouping'
 import { buildChartData } from '../../utils/chartData'
 import { monthVsAvgIncome, isConsolidatedYear } from '../../utils/periodSummary'
+import { savingsVsLimits } from '../../utils/savingsVsLimits'
 import { MONTHS } from '../../utils/months'
 import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
+import SavingsVsLimitsCard from '../../components/SavingsVsLimitsCard.vue'
 import MonthSpendingTop from '../../components/MonthSpendingTop.vue'
 import BarChart from '../../components/charts/BarChart.vue'
 import NavigationMonth from './NavigationMonth.vue'
@@ -23,6 +26,7 @@ const year = computed(() => parseInt(route.params.year as string))
 const month = computed(() => parseInt(route.params.month as string))
 
 const selectedTypes = ref<Type[]>([])
+const allTypes = ref<Type[]>([])
 const failed = ref(false)
 
 const allOps = computed(() => (store.byYear.get(year.value) ?? []).filter((o) => o.month === month.value))
@@ -43,6 +47,10 @@ const monthBarTitle = computed(() =>
     ? `${MONTHS[month.value - 1].name} ${year.value} vs media entrate ${year.value}`
     : `${MONTHS[month.value - 1].name} ${year.value} vs media entrate (12 mesi)`,
 )
+// the savings card needs the full types list (master_type_id, disabled), so it
+// renders only once getList has resolved
+const savingsCard = computed(() => savingsVsLimits(allOps.value, allTypes.value, year.value, month.value))
+const savingsCardTitle = computed(() => `Risparmi sui limiti di spesa — ${MONTHS[month.value - 1].name} ${year.value}`)
 const chartData = computed(() => buildChartData(filteredOps.value))
 
 watch(
@@ -52,6 +60,9 @@ watch(
     Promise.all([
       operationService.month(year.value, month.value),
       ...yearsToLoad.value.map((y) => operationService.year(y)),
+      typeService.getList().then((ts) => {
+        allTypes.value = ts
+      }),
     ]).catch(() => {
       failed.value = true
     })
@@ -77,6 +88,7 @@ async function destroy(id: number) {
       :over="monthBar.over"
     />
     <MonthSpendingTop :year="year" :month="month" />
+    <SavingsVsLimitsCard v-if="allTypes.length" :title="savingsCardTitle" :summary="savingsCard" />
     <template v-for="(item, i) in chartData.perDayBySign" :key="i">
       <div v-if="item.data.labels.length" class="card mb-3">
         <div class="card-header">
