@@ -9,9 +9,11 @@ class AccountTest < ActiveSupport::TestCase
     assert Account.new(name: "Contanti").valid?
   end
 
-  test "iban is normalized (spaces stripped, upcased) before validation" do
-    a = Account.create!(name: "Conto", iban: "it03 L0542 8111 0100 0000 0000 02")
-    assert_equal "IT03L0542811101000000000002", a.iban
+  test "iban is free-form: no format or uniqueness validation" do
+    assert Account.new(name: "X", iban: "non un iban").valid?
+    Account.create!(name: "Conto A", iban: "123")
+    assert Account.new(name: "Conto B", iban: "123").valid?
+    assert Account.new(name: "Conto C", iban: "").valid?
   end
 
   test "name is required" do
@@ -19,18 +21,8 @@ class AccountTest < ActiveSupport::TestCase
   end
 
   test "name is unique case-insensitively" do
-    Account.create!(name: "Banca Popolare", iban: "IT02L0542811101000000000001")
-    assert_not Account.new(name: "banca popolare", iban: "IT02L0542811101000000000010").valid?
-  end
-
-  test "iban is unique case-insensitively" do
-    Account.create!(name: "Conto A", iban: "IT02L0542811101000000000001")
-    assert_not Account.new(name: "Conto B", iban: "it60x0542811101000000123456").valid?
-  end
-
-  test "iban must match the IBAN format when present" do
-    assert_not Account.new(name: "X", iban: "123").valid?
-    assert_not Account.new(name: "X", iban: "IT02L0542811101000000000001EXTRAEXTRAEXTRAEXTRAEXTRALONG").valid?
+    Account.create!(name: "Banca Popolare")
+    assert_not Account.new(name: "banca popolare").valid?
   end
 
   test "operation account is optional" do

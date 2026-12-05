@@ -38,22 +38,21 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
   end
 
-  test "create with duplicate iban returns 422" do
-    assert_no_difference('Account.count') do
-      post accounts_path, params: { account: { name: "Altro conto", iban: @account.iban } }, headers: @headers, as: :json
+  test "create with any iban string (even empty or duplicate) is accepted" do
+    assert_difference('Account.count', 3) do
+      post accounts_path, params: { account: { name: "Conto A", iban: "non un iban" } }, headers: @headers, as: :json
+      assert_response :created
+      post accounts_path, params: { account: { name: "Conto B", iban: @account.iban } }, headers: @headers, as: :json
+      assert_response :created
+      post accounts_path, params: { account: { name: "Conto C", iban: "" } }, headers: @headers, as: :json
+      assert_response :created
     end
-    assert_response :unprocessable_content
   end
 
   test "create without name returns 422" do
     assert_no_difference('Account.count') do
       post accounts_path, params: { account: { iban: "IT02L0542811101000000000010" } }, headers: @headers, as: :json
     end
-    assert_response :unprocessable_content
-  end
-
-  test "create with malformed iban returns 422" do
-    post accounts_path, params: { account: { name: "X", iban: "123" } }, headers: @headers, as: :json
     assert_response :unprocessable_content
   end
 
