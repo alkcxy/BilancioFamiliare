@@ -45,7 +45,8 @@ export const operationService = {
     ),
 
   async getList(key?: string): Promise<Operation[]> {
-    await this.getMax()
+    const store = useOperationsStore()
+    if (!store.maxByYear.length) await this.getMax()
     const url = key ? `/operations.json?q=${encodeURIComponent(key)}` : '/operations.json'
     const ops = await api.get<Operation[]>(url)
     if (!key) {
@@ -83,8 +84,8 @@ export const operationService = {
   },
 
   async year(year: number): Promise<Operation[]> {
-    await this.getMax()
     const store = useOperationsStore()
+    if (!store.maxByYear.length) await this.getMax()
     if (!store.isFresh(year)) {
       store.setYear(year, await api.get<Operation[]>(`/operations/year/${year}.json`))
     }
