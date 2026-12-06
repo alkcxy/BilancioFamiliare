@@ -21,4 +21,10 @@ describe('makeCachedList', () => {
     await list.getList()
     expect(vi.mocked(api.get).mock.calls.length).toBe(2)
   })
+
+  it('dedupes concurrent getList calls into one request', async () => {
+    const list = makeCachedList<{ id: number }>('/things.json')
+    await Promise.all([list.getList(), list.getList(), list.getList()])
+    expect(vi.mocked(api.get).mock.calls.length).toBe(1)
+  })
 })

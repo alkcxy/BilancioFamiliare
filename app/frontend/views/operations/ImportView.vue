@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { parseCsv, inferSign } from '../../lib/csvParser'
 import { operationService } from '../../services/operationService'
@@ -302,6 +302,12 @@ function scheduleBatchDuplicatesCheck() {
     checkDuplicates()
   }, 2000)
 }
+
+onUnmounted(() => {
+  if (batchTimer) clearTimeout(batchTimer)
+  _dupTimers.forEach((t) => clearTimeout(t))
+  _dupTimers.clear()
+})
 
 function scheduleWithdrawalDuplicatesCheck(row: WithdrawalRow) {
   const existing = _dupTimers.get(row)
