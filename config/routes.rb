@@ -35,6 +35,8 @@ Rails.application.routes.draw do
       get 'max'
       get 'spending_vs_income'
       get 'period_summary'
+      get 'chart_data'
+      get 'spending_limit_status'
       post 'bulk'
       post 'extract'
       post 'check_duplicates'

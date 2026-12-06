@@ -44,6 +44,36 @@ class OperationsController < ApplicationController
     end
   end
 
+  # GET /operations/chart_data.json?years=2025,2026
+  def chart_data
+    years = params[:years].to_s.split(',').map(&:to_i).uniq.select { |y| y.between?(2000, 2100) }
+    if years.empty?
+      return render json: { error: 'invalid years' }, status: :unprocessable_content
+    end
+    type_ids = params[:type_ids].to_s.split(',').map(&:to_i).uniq
+    respond_to do |format|
+      format.json { render json: Operation.chart_data(years, type_ids: type_ids) }
+    end
+  end
+
+  # GET /operations/spending_limit_status.json?type_id=1&date=2026-06-12&amount=50&sign=-
+  def spending_limit_status
+    type = Type.find_by(id: params[:type_id])
+    date = begin
+      Date.parse(params[:date].to_s)
+    rescue ArgumentError, TypeError
+      nil
+    end
+    amount = params[:amount].present? ? params[:amount].to_f : nil
+    sign = params[:sign].to_s
+    if type.nil? || date.nil? || amount.nil? || !%w[+ -].include?(sign)
+      return render json: { error: 'invalid params' }, status: :unprocessable_content
+    end
+    respond_to do |format|
+      format.json { render json: Operation.spending_limit_status(type: type, date: date, amount: amount, sign: sign, exclude_id: params[:exclude_id].presence&.to_i) }
+    end
+  end
+
   def calendar_month
     respond_to do |format|
       format.json do

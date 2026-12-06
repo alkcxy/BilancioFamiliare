@@ -112,6 +112,67 @@ export interface PeriodSummary {
     over: boolean
     by_type: SpendingSegment[]
   }
+  savings: SavingsSummary
+  spending_top: SpendingTopSection
+}
+
+export interface SavingsRow {
+  type_id: number
+  name: string
+  limit: number
+  spent: number
+  saved: number
+  pct: number
+}
+
+export interface SavingsSummary {
+  rows: SavingsRow[]
+  altro: SavingsRow | null
+  total_limit: number
+  total_spent: number
+  variance: number
+  over: boolean
+}
+
+export interface MonthSpendingEntry {
+  type_id: number
+  type_name: string
+  total: number
+  year_avg: number
+  roof: number | null
+  base: number | null
+  over_amount: number | null
+  over_pct: number | null
+  roof_from: string | null
+  disabled: boolean
+}
+
+export interface SpendingTop {
+  top_absolute: MonthSpendingEntry[]
+  top_over_amount: MonthSpendingEntry[]
+  top_over_pct: MonthSpendingEntry[]
+}
+
+export interface SpendingTopSection {
+  month: SpendingTop | null
+  year: SpendingTop
+  year_with_roof: MonthSpendingEntry[]
+  year_no_roof: MonthSpendingEntry[]
+}
+
+export interface ChartDatasets {
+  per_year: { labels: string[]; datasets: { label: string; data: number[]; background_color: string }[] }
+  per_day_by_sign: { cat: string; data: { labels: string[]; datasets: { label: string; data: number[]; background_color: string[] }[] } }[]
+  per_month_by_sign: { cat: string; by_year: { year: string; data: { labels: string[]; datasets: { label: string; data: number[] }[] } }[] }[]
+  saldo_today: number
+}
+
+export interface SpendingLimitStatus {
+  cap: 1 | 0 | null
+  total_month: number
+  avg_month: number
+  limit: { amount: number; from: string } | null
+  roof: number | null
 }
 
 export interface CablePayload {

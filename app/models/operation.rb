@@ -169,7 +169,205 @@ class Operation < ApplicationRecord
         by_type: spending_by_type_detail(relation, ids),
       },
       limits: period_limits(year, ref),
+      savings: period_savings(year, month),
+      spending_top: period_spending_top(year, month, today),
     }
+  end
+
+  # Savings vs limits card: enabled master categories with a limit, spending
+  # grouped by master type (operations are booked on leaf/synonym types).
+  def self.period_savings(year, month)
+    types = Type.all.index_by(&:id)
+    period_ops = (month ? by_month(year, month) : where(year: year)).includes(:type)
+    limit_of = ->(t) { month ? effective_monthly_limit(t, year, month) : yearly_limit(t, year) }
+    limited = Type.where(disabled: false).select { |t| (t.master_type_id || t.id) == t.id }.filter_map do |t|
+      l = limit_of.call(t)
+      (l && l > 0) ? { id: t.id, name: t.name, limit: l.round(2) } : nil
+    end
+    spent_by_master = Hash.new(0.0)
+    period_ops.each do |o|
+      delta = o.sign == '-' ? o.amount.to_f : -o.amount.to_f
+      spent_by_master[types[o.type_id]&.master_type_id || o.type_id] += delta
+    end
+    rows_all = limited.map do |x|
+      spent = spent_by_master[x[:id]].round(2)
+      saved = (x[:limit] - spent).round(2)
+      { type_id: x[:id], name: x[:name], limit: x[:limit], spent: spent, saved: saved, pct: (saved / x[:limit] * 100).round(2) }
+    end
+    saved_rows = rows_all.select { |r| r[:saved] > 0 }.sort_by { |r| [-r[:saved], r[:name]] }
+    rows = saved_rows.first(5)
+    rest = saved_rows.drop(5)
+    altro = nil
+    if rest.any?
+      altro = {
+        type_id: -1, name: 'Altro',
+        limit: rest.sum { |r| r[:limit] }.round(2),
+        spent: rest.sum { |r| r[:spent] }.round(2),
+        saved: rest.sum { |r| r[:saved] }.round(2),
+        pct: (rest.sum { |r| r[:saved] } / rest.sum { |r| r[:limit] } * 100).round(2),
+      }
+    end
+    total_limit = limited.sum { |x| x[:limit] }.round(2)
+    total_spent = limited.sum { |x| spent_by_master[x[:id]] }.round(2)
+    variance = (total_limit - total_spent).round(2)
+    { rows: rows, altro: altro, total_limit: total_limit, total_spent: total_spent, variance: variance, over: variance < 0 }
+  end
+
+  def self.sum_expenses_by_type(ops)
+    ops.select { |o| o.sign == '-' }.group_by(&:type_id).transform_values { |list| list.sum { |o| o.amount.to_f } }
+  end
+
+  def self.spending_top_entry(type, total, year_avg, ref_date, year, base)
+    roof_val = effective_monthly_limit(type, ref_date.year, ref_date.month)
+    roof_val = nil if roof_val.present? && roof_val < 0
+    entry_at = limit_entries(type).select { |x| x[:year] < ref_date.year || (x[:year] == ref_date.year && x[:month] <= ref_date.month) }
+                                 .max_by { |x| [x[:year], x[:month]] }
+    roof_from = entry_at ? format('%04d-%02d', entry_at[:year], entry_at[:month]) : nil
+    over = !base.nil? && total > base
+    {
+      type_id: type.id,
+      type_name: type.name,
+      total: total.round(2),
+      year_avg: year_avg.round(2),
+      roof: roof_val&.round(2),
+      base: base&.round(2),
+      over_amount: over ? (total - base).round(2) : nil,
+      over_pct: (over && base > 0) ? ((total - base) / base * 100).round(2) : nil,
+      roof_from: roof_from,
+      disabled: type.disabled == true,
+    }
+  end
+
+  def self.top_lists(entries, limit = 5)
+    top_absolute = entries.sort_by { |e| -e[:total] }.first(limit)
+    over = entries.select { |e| e[:over_amount] }
+    near = entries.select { |e| !e[:over_amount] && e[:base] && e[:base] > 0 && e[:total] > 0 }
+                  .sort_by { |e| e[:base] - e[:total] }
+    top_over_amount = (over.sort_by { |e| -e[:over_amount] } + near).first(limit)
+    top_over_pct = (over.sort_by { |e| -(e[:over_pct] || 0) } + near.sort_by { |e| -(e[:total] / e[:base]) }).first(limit)
+    { top_absolute: top_absolute, top_over_amount: top_over_amount, top_over_pct: top_over_pct }
+  end
+
+  # Top spending per category for the month and the year cards
+  def self.period_spending_top(year, month, today)
+    ref_date = month ? Date.new(year, month, -1) : Date.new(year, today.month, today.day)
+    year_ops = where(year: year).includes(:type).to_a
+    year_groups = sum_expenses_by_type(year_ops)
+    types_by_id = Type.all.index_by(&:id)
+
+    year_entries = year_groups.map do |type_id, total|
+      type = types_by_id[type_id]
+      base = yearly_limit(type, year)
+      spending_top_entry(type, total, total, ref_date, year, base)
+    end
+
+    month_entries = nil
+    if month
+      month_ops = year_ops.select { |o| o.month == month }
+      month_groups = sum_expenses_by_type(month_ops)
+      month_entries = month_groups.map do |type_id, total|
+        type = types_by_id[type_id]
+        base = effective_monthly_limit(type, ref_date.year, ref_date.month)
+        base = nil if base.present? && base < 0
+        spending_top_entry(type, total, (year_groups[type_id] || 0) / 12.0, ref_date, year, base)
+      end
+    end
+
+    year_top = top_lists(year_entries)
+    {
+      month: month_entries ? top_lists(month_entries) : nil,
+      year: year_top,
+      year_with_roof: year_top[:top_absolute].select { |e| e[:roof] }.first(5),
+      year_no_roof: year_entries.select { |e| e[:roof].nil? && !e[:disabled] }.sort_by { |e| -e[:total] }.first(5),
+    }
+  end
+
+  MONTH_LABELS = %w[Gen Feb Mar Apr Mag Giu Lug Ago Set Ott Nov Dic].freeze
+  CHART_COLORS = ['#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF', '#FF9F40', '#C9CBCF', '#7BC8A4', '#E7E9ED', '#FDB45C'].freeze
+
+  # Aggregated chart data for the given years (per year, per month, per day averages)
+  def self.chart_data(years, type_ids: [], today: Date.current)
+    scope = where(year: years)
+    scope = scope.where(type_id: type_ids) if type_ids.any?
+    ops = scope.includes(:type).order(:date).to_a
+    by_sign = ops.group_by(&:sign)
+
+    per_year = {
+      labels: ops.map { |o| o.year }.uniq.sort.map(&:to_s),
+      datasets: by_sign.sort.map do |sign, sign_ops|
+        label = sign == '-' ? 'Uscite' : 'Entrate'
+        by_year = sign_ops.group_by(&:year)
+        { label: label, data: ops.map { |o| o.year }.uniq.sort.map { |y| (by_year[y] || []).sum { |o| o.amount.to_f }.round(2) }, background_color: sign == '-' ? '#FF6384' : '#36A2EB' }
+      end,
+    }
+
+    per_day_by_sign = by_sign.sort.map do |sign, sign_ops|
+      cat = sign == '-' ? 'Uscite' : 'Entrate'
+      by_type = sign_ops.group_by { |o| o.type.name }
+      entries = by_type.sort.map do |type_name, type_ops|
+        min_year = type_ops.map(&:year).min
+        max_date = type_ops.map(&:date).max
+        tot_days = (max_date - Date.new(min_year, 1, 1)).to_i + 1
+        total = type_ops.sum { |o| o.amount.to_f }
+        [type_name, (total / tot_days).round(2)]
+      end
+      {
+        cat: cat,
+        data: {
+          labels: entries.map(&:first),
+          datasets: [{ label: cat, data: entries.map(&:last), background_color: CHART_COLORS.first(entries.size) }],
+        },
+      }
+    end
+
+    per_month_by_sign = by_sign.sort.map do |sign, sign_ops|
+      cat = sign == '-' ? 'Uscite' : 'Entrate'
+      by_type = sign_ops.group_by { |o| o.type.name }
+      year_map = Hash.new { |h, k| h[k] = [] }
+      by_type.each do |type_name, type_ops|
+        type_ops.group_by(&:year).each do |year, y_ops|
+          monthly = Array.new(12, 0.0)
+          y_ops.each { |o| monthly[o.month - 1] += o.amount.to_f }
+          year_map[year] << { label: type_name, data: monthly.map { |v| v.round(2) } }
+        end
+      end
+      {
+        cat: cat,
+        by_year: year_map.sort.map { |year, datasets| { year: year.to_s, data: { labels: MONTH_LABELS, datasets: datasets } } },
+      }
+    end
+
+    today_key = today.year * 10000 + today.month * 100 + today.day
+    saldo_today = ops.select { |o| o.year * 10000 + o.month * 100 + o.day < today_key }
+                     .sum { |o| o.sign == '+' ? o.amount.to_f : -o.amount.to_f }.round(2)
+
+    { per_year: per_year, per_day_by_sign: per_day_by_sign, per_month_by_sign: per_month_by_sign, saldo_today: saldo_today }
+  end
+
+  # Form warnings: effective limit and month/year totals for a would-be operation
+  def self.spending_limit_status(type:, date:, amount:, sign:, exclude_id: nil)
+    year, month = date.year, date.month
+    month_ops = by_month(year, month).where(type_id: type.id, sign: '-')
+    year_ops = where(year: year, type_id: type.id, sign: '-')
+    month_ops = month_ops.where.not(id: exclude_id) if exclude_id
+    year_ops = year_ops.where.not(id: exclude_id) if exclude_id
+    total_month = (month_ops.sum(:amount) + amount).to_f.round(2)
+    total_year = (year_ops.sum(:amount) + amount).to_f
+    max_month = [year_ops.maximum(:month) || month, month].max
+    avg_month = (total_year / max_month).round(2)
+    entry_at = limit_entries(type).select { |x| x[:year] < year || (x[:year] == year && x[:month] <= month) }
+                                 .max_by { |x| [x[:year], x[:month]] }
+    limit = entry_at ? { amount: entry_at[:amount].round(2), from: format('%04d-%02d', entry_at[:year], entry_at[:month]) } : nil
+    roof = type.spending_roof&.to_f
+    cap = nil
+    if sign == '-'
+      if limit
+        cap = limit[:amount] < total_month ? 1 : nil
+      elsif roof && roof < total_month
+        cap = 0
+      end
+    end
+    { cap: cap, total_month: total_month, avg_month: avg_month, limit: limit, roof: roof&.round(2) }
   end
 
   # Limits over all active types (disabled never count), even without
@@ -252,10 +450,10 @@ class Operation < ApplicationRecord
     }
   end
 
-  def self.monthly_limit_avg_for_year(type, year)
+  def self.limit_entries(type)
     raw = type.spending_limit
     raw_entries = raw.is_a?(Array) ? raw : (raw.is_a?(Hash) ? raw.values : [])
-    entries = raw_entries.filter_map do |e|
+    raw_entries.filter_map do |e|
       next unless e.is_a?(Hash)
       y = e['year'] || e[:year]
       m = e['month'] || e[:month]
@@ -264,12 +462,25 @@ class Operation < ApplicationRecord
       next unless m.to_i.between?(1, 12) && y.to_i >= 2000
       { year: y.to_i, month: m.to_i, amount: a.to_f }
     end
-    total = (1..12).sum do |m|
-      e = entries.select { |x| x[:year] < year || (x[:year] == year && x[:month] <= m) }
-                 .max_by { |x| [x[:year], x[:month]] }
-      (e ? e[:amount] : type.spending_roof).to_f
-    end
+  end
+
+  # effective monthly limit at (year, month): latest dated entry valid from its
+  # (year, month) onward, spending_roof as fallback
+  def self.effective_monthly_limit(type, year, month)
+    e = limit_entries(type).select { |x| x[:year] < year || (x[:year] == year && x[:month] <= month) }
+                           .max_by { |x| [x[:year], x[:month]] }
+    e ? e[:amount] : type.spending_roof&.to_f
+  end
+
+  def self.monthly_limit_avg_for_year(type, year)
+    total = (1..12).sum { |m| effective_monthly_limit(type, year, m) || 0 }
     (total / 12).round(2)
+  end
+
+  # sum of the 12 effective monthly limits of the year, nil when no month has one
+  def self.yearly_limit(type, year)
+    vals = (1..12).map { |m| effective_monthly_limit(type, year, m) }
+    vals.any? ? vals.compact.sum.round(2) : nil
   end
 
   # Same net spending as spending_by_type, but grouped per leaf type

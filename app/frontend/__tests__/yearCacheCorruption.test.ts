@@ -25,10 +25,12 @@ vi.mock('../services/operationService', () => ({
       year: 2026, month: null, consolidated: false,
       spending: { income_ref: 0, total_spending: 0, over: false, by_type: [] },
       limits: { year: 2026, income_ref: 0, total_limit: 0, over: false, by_type: [] },
+      savings: { rows: [], altro: null, total_limit: 0, total_spent: 0, variance: 0, over: false },
+      spending_top: { month: null, year: { top_absolute: [], top_over_amount: [], top_over_pct: [] }, year_with_roof: [], year_no_roof: [] },
     }),
+    chartData: vi.fn().mockResolvedValue({ per_year: { labels: [], datasets: [] }, per_day_by_sign: [], per_month_by_sign: [], saldo_today: 0 }),
     destroy: vi.fn(),
-    spending_limit_cap: vi.fn().mockReturnValue(null),
-    spending_limit_amount: vi.fn().mockReturnValue(null),
+    spendingLimitStatus: vi.fn(),
   },
 }))
 

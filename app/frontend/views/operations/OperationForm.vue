@@ -10,7 +10,7 @@ import { api } from '../../lib/api'
 import { currency } from '../../utils/format'
 import FormRepeater from './FormRepeater.vue'
 import { useAuthStore } from '../../stores/auth'
-import type { Account, Type, User, Withdrawal } from '../../types'
+import type { Account, SpendingLimitStatus, Type, User, Withdrawal } from '../../types'
 
 type DuplicateMatch = {
   id: number; amount: number; date: string; note: string
@@ -52,9 +52,10 @@ const withdrawals = ref<Withdrawal[]>([])
 const submitted = ref(false)
 const errors = ref<string[]>([])
 
-// spending limit feedback
-const totalAmount = ref<number | null>(null)
-const avgAmount = ref<number | null>(null)
+// spending limit feedback (from the backend spending_limit_status endpoint)
+const limitStatus = ref<SpendingLimitStatus | null>(null)
+const totalAmount = computed(() => limitStatus.value?.total_month ?? null)
+const avgAmount = computed(() => limitStatus.value?.avg_month ?? null)
 
 // type dropdown
 const showTypeSuggestions = ref(false)
@@ -137,45 +138,27 @@ const selectedType = computed<Type | null>(
   () => types.value.find((t) => t.id === typeId.value) ?? null,
 )
 
-const spendingAlert = computed(() => {
-  if (!selectedType.value || sign.value !== '-' || totalAmount.value == null) return null
-  return operationService.spending_limit_cap(
-    { sign: sign.value, date: date.value },
-    selectedType.value,
-    totalAmount.value,
-  )
-})
-
-const applicableLimit = computed(() => {
-  if (!selectedType.value?.spending_limit || !date.value) return null
-  return operationService.spending_limit_amount(selectedType.value.spending_limit, date.value)
-})
+const spendingAlert = computed(() => (sign.value === '-' ? limitStatus.value?.cap ?? null : null))
+const applicableLimit = computed(() => limitStatus.value?.limit ?? null)
 
 async function checkTotalAmount() {
-  if (!typeId.value || !date.value || sign.value !== '-') return
-  const d = new Date(date.value)
-  const year = d.getFullYear()
-  const month = d.getMonth() + 1
-  const currentId = isEdit.value ? Number(route.params.id) : null
-
-  const monthOps = await operationService.month(year, month)
-  const base = amount.value ?? 0
-  totalAmount.value = monthOps.reduce((acc, o) => {
-    if (o.sign === '-' && o.type_id === typeId.value && o.id !== currentId) return acc + o.amount
-    return acc
-  }, base)
-
-  const yearOps = await operationService.year(year)
-  const sameType = yearOps.filter((o) => o.sign === '-' && o.type_id === typeId.value)
-  const maxMonth = sameType.reduce((m, o) => Math.max(m, o.month), month)
-  const base2 = amount.value ?? 0
-  const total = sameType.reduce((acc, o) => acc + o.amount, base2)
-  avgAmount.value = total / maxMonth
+  if (!typeId.value || !date.value) return
+  try {
+    limitStatus.value = await operationService.spendingLimitStatus({
+      type_id: typeId.value,
+      date: date.value,
+      amount: amount.value ?? 0,
+      sign: (sign.value || '-') as '+' | '-',
+      exclude_id: isEdit.value ? Number(route.params.id) : null,
+    })
+  } catch {
+    limitStatus.value = null
+  }
 }
 
 watch([typeId, date, amount, sign], () => {
   if (sign.value === '-') checkTotalAmount()
-  else totalAmount.value = null
+  else limitStatus.value = null
 })
 
 watch(amount, (val) => {

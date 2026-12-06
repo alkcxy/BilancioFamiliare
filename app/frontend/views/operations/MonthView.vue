@@ -3,9 +3,7 @@ import { ref, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
-import { typeService } from '../../services/typeService'
 import { filterByOr } from '../../utils/operationsGrouping'
-import { savingsVsLimits } from '../../utils/savingsVsLimits'
 import { MONTHS } from '../../utils/months'
 import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
@@ -23,7 +21,6 @@ const year = computed(() => parseInt(route.params.year as string))
 const month = computed(() => parseInt(route.params.month as string))
 
 const selectedTypes = ref<Type[]>([])
-const allTypes = ref<Type[]>([])
 const failed = ref(false)
 const summary = ref<PeriodSummary | null>(null)
 
@@ -42,9 +39,6 @@ const monthBarTitle = computed(() =>
     ? `${MONTHS[month.value - 1].name} ${year.value} vs media entrate ${year.value}`
     : `${MONTHS[month.value - 1].name} ${year.value} vs media entrate (12 mesi)`,
 )
-// the savings card needs the full types list (master_type_id, disabled), so it
-// renders only once getList has resolved
-const savingsCard = computed(() => savingsVsLimits(allOps.value, allTypes.value, year.value, month.value))
 const savingsCardTitle = computed(() => `Risparmi sui limiti di spesa — ${MONTHS[month.value - 1].name} ${year.value}`)
 
 watch(
@@ -57,9 +51,6 @@ watch(
       ...yearsToLoad.value.map((y) => operationService.year(y)),
       operationService.periodSummary(year.value, month.value).then((s) => {
         summary.value = s
-      }),
-      typeService.getList().then((ts) => {
-        allTypes.value = ts
       }),
     ]).catch(() => {
       failed.value = true
@@ -86,8 +77,13 @@ async function destroy(id: number) {
       :by-type="summary.spending.by_type"
       :over="summary.spending.over"
     />
-    <MonthSpendingTop :year="year" :month="month" />
-    <SavingsVsLimitsCard v-if="allTypes.length" :title="savingsCardTitle" :summary="savingsCard" />
+    <MonthSpendingTop
+      v-if="summary?.spending_top.month"
+      :month-top="summary.spending_top.month"
+      :year="year"
+      :month="month"
+    />
+    <SavingsVsLimitsCard v-if="summary" :title="savingsCardTitle" :summary="summary.savings" />
     <FilterTypes @changed="selectedTypes = $event" />
     <div v-if="failed" class="alert alert-danger">
       Impossibile caricare le operazioni. Ricarica la pagina.

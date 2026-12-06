@@ -23,8 +23,13 @@ vi.mock('../services/operationService', () => ({
     getMax: vi.fn(),
     destroy: vi.fn(),
     periodSummary: vi.fn(),
-    spending_limit_cap: vi.fn(() => null),
-    spending_limit_amount: vi.fn(() => undefined),
+    chartData: vi.fn().mockResolvedValue({
+      per_year: { labels: [], datasets: [] },
+      per_day_by_sign: [],
+      per_month_by_sign: [],
+      saldo_today: 0,
+    }),
+    spendingLimitStatus: vi.fn(),
   },
 }))
 
@@ -58,6 +63,9 @@ const ops2026 = [
 ]
 const ops2025 = [mk(50, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: 2025, month: 5 })]
 
+const emptyTop = { top_absolute: [], top_over_amount: [], top_over_pct: [] }
+const savingsEmpty = { rows: [], altro: null, total_limit: 0, total_spent: 0, variance: 0, over: false }
+
 const summary2026: PeriodSummary = {
   year: 2026,
   month: 3,
@@ -80,6 +88,25 @@ const summary2026: PeriodSummary = {
       { type_id: 2, name: 'Auto', amount: 500 },
       { type_id: 1, name: 'Casa', amount: 100 },
     ],
+  },
+  savings: savingsEmpty,
+  spending_top: {
+    month: {
+      top_absolute: [
+        { type_id: 1, type_name: 'Casa', total: 300, year_avg: 25, roof: 100, base: 100, over_amount: 200, over_pct: 200, roof_from: null, disabled: false },
+      ],
+      top_over_amount: [],
+      top_over_pct: [],
+    },
+    year: {
+      top_absolute: [
+        { type_id: 1, type_name: 'Casa', total: 300, year_avg: 25, roof: 100, base: 1200, over_amount: null, over_pct: null, roof_from: null, disabled: false },
+      ],
+      top_over_amount: [],
+      top_over_pct: [],
+    },
+    year_with_roof: [],
+    year_no_roof: [],
   },
 }
 
@@ -115,6 +142,7 @@ describe('MonthView cards', () => {
     expect(wrapper.text()).toContain('Sforato')
     expect(wrapper.text()).toContain('Spese di Marzo 2026 — top per categoria')
     expect(wrapper.text()).toContain('Top 5 per importo (mese)')
+    expect(wrapper.text()).toContain('Casa')
     // no per-day bar charts on the month page
     expect(wrapper.text()).not.toContain('medie giornaliere per tipologia')
     // the year cards of the home variant must not appear here
@@ -217,43 +245,66 @@ describe('YearView cards', () => {
 
     expect(wrapper.text()).toContain('Anno 2026 — top per categoria')
     expect(wrapper.text()).toContain('Top 5 per importo (anno)')
+    expect(wrapper.text()).toContain('Casa')
     expect(wrapper.text()).not.toContain('Top 5 per importo (mese)')
     wrapper.unmount()
   })
 })
 
-describe('MonthSpendingTop with year/month props', () => {
-  it('renders only the month card for the given period and loads that year', async () => {
+describe('MonthSpendingTop (presentational)', () => {
+  const monthTop = {
+    top_absolute: [
+      { type_id: 1, type_name: 'Sport', total: 150, year_avg: 12.5, roof: 100, base: 100, over_amount: 50, over_pct: 50, roof_from: null, disabled: false },
+    ],
+    top_over_amount: [
+      { type_id: 1, type_name: 'Sport', total: 150, year_avg: 12.5, roof: 100, base: 100, over_amount: 50, over_pct: 50, roof_from: null, disabled: false },
+    ],
+    top_over_pct: [
+      { type_id: 1, type_name: 'Sport', total: 150, year_avg: 12.5, roof: 100, base: 100, over_amount: 50, over_pct: 50, roof_from: null, disabled: false },
+    ],
+  }
+
+  it('renders only the month card when only monthTop is given', async () => {
     const wrapper = mount(MonthSpendingTop, {
-      props: { year: 2026, month: 3 },
+      props: { year: 2026, month: 3, monthTop },
       global: { stubs: { RouterLink: true } },
     })
     await flush()
     await wrapper.vm.$nextTick()
 
-    expect(vi.mocked(operationService.year)).toHaveBeenCalledWith(2026)
     expect(wrapper.text()).toContain('Spese di Marzo 2026 — top per categoria')
     expect(wrapper.text()).toContain('Top 5 per importo (mese)')
+    expect(wrapper.text()).toContain('+50,00')
+    expect(wrapper.text()).toContain('tetto 100,00')
     expect(wrapper.text()).not.toContain('Top 5 per importo (anno)')
     expect(wrapper.text()).not.toContain('top 5 categorie')
+    wrapper.unmount()
   })
 
-  it('evaluates the effective roof at the end of the given month', async () => {
-    // limit starts in April 2026: in March the plain roof of 100 applies, so 150 is over by 50
-    const t = type(1, 'Sport', {
-      spending_roof: 100,
-      spending_limit: { '1': { year: 2026, month: 4, amount: 10 } },
-    })
-    const ops = [mk(1, { sign: '-', amount: 150, typeId: 1, t, month: 3 })]
+  it('renders the year cards when only yearTop is given and loads year ops for the modal', async () => {
+    const ops = [mk(1, { sign: '-', amount: 150, typeId: 1, t: type(1, 'Sport'), month: 3 })]
     vi.mocked(operationService.year).mockResolvedValue(ops as never)
     const wrapper = mount(MonthSpendingTop, {
-      props: { year: 2026, month: 3 },
+      props: {
+        year: 2026,
+        yearTop: monthTop,
+        yearWithRoof: [monthTop.top_absolute[0]],
+        yearNoRoof: [],
+      },
       global: { stubs: { RouterLink: true } },
     })
     await flush()
     await wrapper.vm.$nextTick()
 
-    expect(wrapper.text()).toContain('+50,00')
-    expect(wrapper.text()).toContain('tetto 100,00')
+    expect(wrapper.text()).toContain('Anno 2026 — top per categoria')
+    expect(wrapper.text()).toContain('Top 5 per importo (anno)')
+    expect(wrapper.text()).not.toContain('Top 5 per importo (mese)')
+
+    // the detail modal loads the raw year operations on demand
+    await wrapper.find('button.btn-link').trigger('click')
+    await flush()
+    expect(vi.mocked(operationService.year)).toHaveBeenCalledWith(2026)
+    expect(wrapper.text()).toContain('operazioni 2026 (1)')
+    wrapper.unmount()
   })
 })

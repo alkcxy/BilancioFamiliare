@@ -2,10 +2,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useOperationsStore } from '../stores/operations'
 import { operationService } from '../services/operationService'
-import { typeService } from '../services/typeService'
 import { filterByOr } from '../utils/operationsGrouping'
-import { buildChartData } from '../utils/chartData'
-import { savingsVsLimits } from '../utils/savingsVsLimits'
 import { MONTHS } from '../utils/months'
 import { currency } from '../utils/format'
 import FilterYears from './FilterYears.vue'
@@ -15,15 +12,17 @@ import SpendingVsIncomeBar from '../components/SpendingVsIncomeBar.vue'
 import SavingsVsLimitsCard from '../components/SavingsVsLimitsCard.vue'
 import BarChart from '../components/charts/BarChart.vue'
 import LineChart from '../components/charts/LineChart.vue'
-import type { Type, SpendingVsIncome } from '../types'
+import type { ChartDatasets, PeriodSummary, Type, SpendingVsIncome } from '../types'
 
 const store = useOperationsStore()
 
 const selectedYears = ref<number[]>([])
 const selectedTypes = ref<Type[]>([])
-const allTypes = ref<Type[]>([])
 const failed = ref(false)
 const spendingVsIncome = ref<SpendingVsIncome | null>(null)
+const yearSummary = ref<PeriodSummary | null>(null)
+const monthSummary = ref<PeriodSummary | null>(null)
+const charts = ref<ChartDatasets | null>(null)
 const summaryFailed = ref(false)
 
 const now = new Date()
@@ -32,12 +31,11 @@ const currentMonth = now.getMonth() + 1
 
 const currentYearOps = computed(() => store.byYear.get(currentYear) ?? [])
 const currentMonthOps = computed(() => currentYearOps.value.filter((o) => o.month === currentMonth))
-// the savings cards need the full types list (master_type_id, disabled), so
-// they render only once getList has resolved
-const savingsYearCard = computed(() => savingsVsLimits(currentYearOps.value, allTypes.value, currentYear))
-const savingsMonthCard = computed(() => savingsVsLimits(currentMonthOps.value, allTypes.value, currentYear, currentMonth))
+const savingsYearCard = computed(() => yearSummary.value?.savings ?? null)
+const savingsMonthCard = computed(() => monthSummary.value?.savings ?? null)
 const savingsYearTitle = `Risparmi sui limiti di spesa ${currentYear}`
 const savingsMonthTitle = computed(() => `Risparmi sui limiti di spesa — ${MONTHS[currentMonth - 1].name} ${currentYear}`)
+const chartData = computed(() => charts.value)
 
 function loadSummary() {
   summaryFailed.value = false
@@ -45,14 +43,25 @@ function loadSummary() {
     .spendingVsIncome()
     .then((d) => (spendingVsIncome.value = d))
     .catch(() => (summaryFailed.value = true))
+  operationService
+    .periodSummary(currentYear)
+    .then((d) => (yearSummary.value = d))
+    .catch(() => (summaryFailed.value = true))
+  operationService
+    .periodSummary(currentYear, currentMonth)
+    .then((d) => (monthSummary.value = d))
+    .catch(() => (summaryFailed.value = true))
+}
+
+async function loadCharts() {
+  const years = selectedYears.value.length ? selectedYears.value : [currentYear]
+  const typeIds = selectedTypes.value.map((t) => t.id)
+  charts.value = await operationService.chartData(years, typeIds.length ? typeIds : undefined)
 }
 
 onMounted(() => {
   loadSummary()
-  typeService
-    .getList()
-    .then((ts) => (allTypes.value = ts))
-    .catch(() => (failed.value = true))
+  loadCharts().catch(() => (failed.value = true))
   operationService.year(currentYear).catch(() => (failed.value = true))
 })
 // live updates via ActionCable mutate the store: refresh the summary too
@@ -64,15 +73,20 @@ const filteredOps = computed(() =>
   selectedTypes.value.length ? filterByOr(allOps.value, 'type.id', selectedTypes.value) : allOps.value,
 )
 
-const chartData = computed(() => buildChartData(filteredOps.value))
 
 function onYearsChanged(years: number[]) {
   selectedYears.value = years
   failed.value = false
-  Promise.all(years.map((y) => operationService.year(y))).catch(() => {
-    failed.value = true
-  })
+  Promise.all(years.map((y) => operationService.year(y)))
+    .then(() => loadCharts())
+    .catch(() => {
+      failed.value = true
+    })
 }
+
+watch(selectedTypes, () => {
+  loadCharts().catch(() => (failed.value = true))
+})
 </script>
 
 <template>
@@ -122,12 +136,20 @@ function onYearsChanged(years: number[]) {
       />
     </template>
 
-    <template v-if="allTypes.length">
+    <template v-if="savingsYearCard && savingsMonthCard">
       <SavingsVsLimitsCard :title="savingsYearTitle" :summary="savingsYearCard" />
       <SavingsVsLimitsCard :title="savingsMonthTitle" :summary="savingsMonthCard" />
     </template>
 
-    <MonthSpendingTop />
+    <MonthSpendingTop
+      v-if="monthSummary"
+      :month-top="monthSummary.spending_top.month"
+      :year-top="monthSummary.spending_top.year"
+      :year-with-roof="monthSummary.spending_top.year_with_roof"
+      :year-no-roof="monthSummary.spending_top.year_no_roof"
+      :year="currentYear"
+      :month="currentMonth"
+    />
 
     <FilterYears @changed="onYearsChanged" />
     <FilterTypes @changed="selectedTypes = $event" />
@@ -146,15 +168,15 @@ function onYearsChanged(years: number[]) {
           <h3 class="card-title mb-0 fs-6">Entrate/Uscite per Anno</h3>
         </div>
         <div class="card-body">
-          <BarChart :data="chartData.perYear" />
+          <BarChart v-if="chartData" :data="chartData.per_year" />
           <strong class="mt-2 d-block">
             Saldo Totale Ad Oggi (esclusi introiti e spese future):
-            {{ currency(chartData.saldoToday) }}
+            {{ currency(chartData?.saldo_today ?? 0) }}
           </strong>
         </div>
       </div>
 
-      <template v-for="(item, i) in chartData.perDayBySign" :key="i">
+      <template v-for="(item, i) in chartData?.per_day_by_sign ?? []" :key="i">
         <div v-if="item.data.labels.length" class="card mb-3">
           <div class="card-header">
             <h3 class="card-title mb-0 fs-6">{{ item.cat }} medie giornaliere per tipologia</h3>
@@ -165,12 +187,12 @@ function onYearsChanged(years: number[]) {
         </div>
       </template>
 
-      <template v-for="(item, i) in chartData.perMonthBySign" :key="i">
-        <div v-if="item.byYear.length" class="card mb-3">
+      <template v-for="(item, i) in chartData?.per_month_by_sign ?? []" :key="i">
+        <div v-if="item.by_year.length" class="card mb-3">
           <div class="card-header">
             <h3 class="card-title mb-0 fs-6">{{ item.cat }} mensili per tipologia</h3>
           </div>
-          <div v-for="yd in item.byYear" :key="yd.year" class="card-body">
+          <div v-for="yd in item.by_year" :key="yd.year" class="card-body">
             <h4>Anno {{ yd.year }}</h4>
             <LineChart :data="yd.data" />
           </div>
