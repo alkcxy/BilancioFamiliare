@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { currency } from '../utils/format'
-import type { SavingsSummary } from '../utils/savingsVsLimits'
+import type { SavingsSummary } from '../types'
 
 const props = defineProps<{ title: string; summary: SavingsSummary }>()
 
@@ -30,7 +30,7 @@ const pct = (n: number) => n.toLocaleString('it-IT', { maximumFractionDigits: 2 
       </ul>
       <p v-else class="text-muted mb-0">Nessuna categoria ha risparmiato sul limite nel periodo.</p>
       <div class="small text-muted mt-2">
-        Somma limiti {{ currency(summary.totalLimit) }} · spesa {{ currency(summary.totalSpent) }} ·
+        Somma limiti {{ currency(summary.total_limit) }} · spesa {{ currency(summary.total_spent) }} ·
         <span :class="summary.over ? 'text-danger fw-bold' : 'text-success fw-bold'">scostamento {{ signedVariance }}</span>
       </div>
     </div>

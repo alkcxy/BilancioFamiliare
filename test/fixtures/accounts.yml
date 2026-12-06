@@ -1,0 +1,9 @@
+# Table name: accounts (id, name, iban, created_at, updated_at)
+
+one:
+  name: Conto UniCredit
+  iban: IT60X0542811101000000123456
+
+two:
+  name: Carta Revolut
+  iban: IT60X0542811101000000654321

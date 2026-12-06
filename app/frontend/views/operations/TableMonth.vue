@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { operationService } from '../../services/operationService'
 import { filterOperationsMonth, sumAmounts } from '../../utils/operationsGrouping'
+import { limitAmount } from '../../utils/spendingLimit'
 import { currency } from '../../utils/format'
 import type { Operation } from '../../types'
 
@@ -16,17 +16,17 @@ function sortedTypes(group: Record<string, Operation[]>) {
 }
 
 function spendingLimitClass(typeOps: Operation[]): string {
-  if (!typeOps.length) return ''
+  if (!typeOps.length || typeOps[0].sign !== '-') return ''
   const op = typeOps[0]
-  const cap = operationService.spending_limit_cap({ sign: op.sign, date: op.date }, op.type, sumAmounts(typeOps))
-  if (cap === 1) return 'table-danger'
-  if (cap === 0) return 'table-warning'
-  return ''
+  const total = sumAmounts(typeOps)
+  const entry = op.type.spending_limit ? limitAmount(op.type.spending_limit, op.date) : undefined
+  if (entry) return entry.amount < total ? 'table-danger' : ''
+  return op.type.spending_roof != null && op.type.spending_roof < total ? 'table-warning' : ''
 }
 
 function spendingLimitEntry(op: Operation) {
   if (!op.type.spending_limit) return null
-  return operationService.spending_limit_amount(op.type.spending_limit, op.date)
+  return limitAmount(op.type.spending_limit, op.date)
 }
 
 function signTotal(sign: string): number {
@@ -53,6 +53,7 @@ function toggleNote(id: number) {
         <th>Subtotale</th>
         <th>Giorno</th>
         <th>Utente</th>
+        <th>Conto</th>
         <th>Importo</th>
         <th>Note</th>
         <th colspan="3"></th>
@@ -61,7 +62,7 @@ function toggleNote(id: number) {
 
     <template v-for="sign in sortedSigns" :key="sign">
       <tbody>
-        <tr><th colspan="9">{{ sign === '-' ? 'Uscite' : 'Entrate' }}</th></tr>
+        <tr><th colspan="10">{{ sign === '-' ? 'Uscite' : 'Entrate' }}</th></tr>
       </tbody>
 
       <tbody
@@ -91,6 +92,7 @@ function toggleNote(id: number) {
           </td>
           <td>{{ op.day }}</td>
           <td>{{ op.user.name }}</td>
+          <td>{{ op.account?.name ?? '' }}</td>
           <td :class="op.sign === '-' ? 'negative' : ''">{{ currency(op.amount) }}</td>
           <td>
             <div v-if="op.note" style="position:relative">

@@ -5,11 +5,12 @@ import { operationService } from '../../services/operationService'
 import { userService } from '../../services/userService'
 import { typeService } from '../../services/typeService'
 import { withdrawalService } from '../../services/withdrawalService'
+import { accountService } from '../../services/accountService'
 import { api } from '../../lib/api'
 import { currency } from '../../utils/format'
 import FormRepeater from './FormRepeater.vue'
 import { useAuthStore } from '../../stores/auth'
-import type { Type, User, Withdrawal } from '../../types'
+import type { Account, SpendingLimitStatus, Type, User, Withdrawal } from '../../types'
 
 type DuplicateMatch = {
   id: number; amount: number; date: string; note: string
@@ -27,6 +28,7 @@ const date = ref(new Date().toISOString().slice(0, 10))
 const typeId = ref<number | null>(null)
 const typeQuery = ref('')
 const userId = ref<number | null>(null)
+const accountId = ref<number | null>(null)
 const sign = ref<'+' | '-' | ''>('')
 const amount = ref<number | null>(null)
 const note = ref('')
@@ -45,13 +47,15 @@ const dayOfMonthRepeat = ref('1')
 // support data
 const types = ref<Type[]>([])
 const users = ref<User[]>([])
+const accounts = ref<Account[]>([])
 const withdrawals = ref<Withdrawal[]>([])
 const submitted = ref(false)
 const errors = ref<string[]>([])
 
-// spending limit feedback
-const totalAmount = ref<number | null>(null)
-const avgAmount = ref<number | null>(null)
+// spending limit feedback (from the backend spending_limit_status endpoint)
+const limitStatus = ref<SpendingLimitStatus | null>(null)
+const totalAmount = computed(() => limitStatus.value?.total_month ?? null)
+const avgAmount = computed(() => limitStatus.value?.avg_month ?? null)
 
 // type dropdown
 const showTypeSuggestions = ref(false)
@@ -134,45 +138,27 @@ const selectedType = computed<Type | null>(
   () => types.value.find((t) => t.id === typeId.value) ?? null,
 )
 
-const spendingAlert = computed(() => {
-  if (!selectedType.value || sign.value !== '-' || totalAmount.value == null) return null
-  return operationService.spending_limit_cap(
-    { sign: sign.value, date: date.value },
-    selectedType.value,
-    totalAmount.value,
-  )
-})
-
-const applicableLimit = computed(() => {
-  if (!selectedType.value?.spending_limit || !date.value) return null
-  return operationService.spending_limit_amount(selectedType.value.spending_limit, date.value)
-})
+const spendingAlert = computed(() => (sign.value === '-' ? limitStatus.value?.cap ?? null : null))
+const applicableLimit = computed(() => limitStatus.value?.limit ?? null)
 
 async function checkTotalAmount() {
-  if (!typeId.value || !date.value || sign.value !== '-') return
-  const d = new Date(date.value)
-  const year = d.getFullYear()
-  const month = d.getMonth() + 1
-  const currentId = isEdit.value ? Number(route.params.id) : null
-
-  const monthOps = await operationService.month(year, month)
-  const base = amount.value ?? 0
-  totalAmount.value = monthOps.reduce((acc, o) => {
-    if (o.sign === '-' && o.type_id === typeId.value && o.id !== currentId) return acc + o.amount
-    return acc
-  }, base)
-
-  const yearOps = await operationService.year(year)
-  const sameType = yearOps.filter((o) => o.sign === '-' && o.type_id === typeId.value)
-  const maxMonth = sameType.reduce((m, o) => Math.max(m, o.month), month)
-  const base2 = amount.value ?? 0
-  const total = sameType.reduce((acc, o) => acc + o.amount, base2)
-  avgAmount.value = total / maxMonth
+  if (!typeId.value || !date.value) return
+  try {
+    limitStatus.value = await operationService.spendingLimitStatus({
+      type_id: typeId.value,
+      date: date.value,
+      amount: amount.value ?? 0,
+      sign: (sign.value || '-') as '+' | '-',
+      exclude_id: isEdit.value ? Number(route.params.id) : null,
+    })
+  } catch {
+    limitStatus.value = null
+  }
 }
 
 watch([typeId, date, amount, sign], () => {
   if (sign.value === '-') checkTotalAmount()
-  else totalAmount.value = null
+  else limitStatus.value = null
 })
 
 watch(amount, (val) => {
@@ -240,15 +226,17 @@ async function loadWithdrawals(userId: number | null) {
 }
 
 onMounted(async () => {
-  const [ts, us] = await Promise.all([typeService.getList(), userService.getList()])
+  const [ts, us, accs] = await Promise.all([typeService.getList(), userService.getList(), accountService.getList()])
   types.value = ts
   users.value = us
+  accounts.value = accs
 
   if (isEdit.value) {
     const op = await operationService.get(route.params.id as string)
     date.value = `${op.year}-${String(op.month).padStart(2, '0')}-${String(op.day).padStart(2, '0')}`
     typeId.value = op.type_id
     userId.value = op.user_id
+    accountId.value = op.account_id ?? null
     sign.value = op.sign
     amount.value = op.amount
     note.value = op.note
@@ -308,6 +296,7 @@ async function submit() {
     date: date.value,
     type_id: typeId.value!,
     user_id: userId.value!,
+    account_id: accountId.value,
     sign: sign.value as '+' | '-',
     amount: amount.value!,
     note: note.value,
@@ -399,6 +388,16 @@ async function submit() {
           <select id="op-user" v-model.number="userId" class="form-control" required>
             <option :value="null" disabled>Seleziona</option>
             <option v-for="u in users" :key="u.id" :value="u.id">{{ u.name }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row mb-3">
+        <label for="op-account" class="col-sm-2 col-form-label">Conto</label>
+        <div class="col-sm-10">
+          <select id="op-account" v-model.number="accountId" class="form-control">
+            <option :value="null">Nessuno</option>
+            <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
           </select>
         </div>
       </div>

@@ -1,0 +1,94 @@
+require 'test_helper'
+
+class AccountsControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    @account = accounts(:one)
+    @user = users(:one)
+    @headers = auth_headers(@user)
+  end
+
+  test "should get index" do
+    get accounts_path, headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert json.any? { |a| a['id'] == @account.id }
+    assert json.all? { |a| a.key?('name') && a.key?('iban') }
+  end
+
+  test "should create account with iban" do
+    assert_difference('Account.count') do
+      post accounts_path, params: { account: { name: "Carta Amex", iban: "IT02L0542811101000000000010" } }, headers: @headers, as: :json
+    end
+    assert_response :created
+    json = JSON.parse(response.body)
+    assert_equal "Carta Amex", json['name']
+    assert_equal "IT02L0542811101000000000010", json['iban']
+  end
+
+  test "create without iban is allowed" do
+    post accounts_path, params: { account: { name: "Contanti" } }, headers: @headers, as: :json
+    assert_response :created
+    assert_nil JSON.parse(response.body)['iban']
+  end
+
+  test "create with duplicate name returns 422" do
+    assert_no_difference('Account.count') do
+      post accounts_path, params: { account: { name: @account.name.upcase } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+  end
+
+  test "create with any iban string (even empty or duplicate) is accepted" do
+    assert_difference('Account.count', 3) do
+      post accounts_path, params: { account: { name: "Conto A", iban: "non un iban" } }, headers: @headers, as: :json
+      assert_response :created
+      post accounts_path, params: { account: { name: "Conto B", iban: @account.iban } }, headers: @headers, as: :json
+      assert_response :created
+      post accounts_path, params: { account: { name: "Conto C", iban: "" } }, headers: @headers, as: :json
+      assert_response :created
+    end
+  end
+
+  test "create without name returns 422" do
+    assert_no_difference('Account.count') do
+      post accounts_path, params: { account: { iban: "IT02L0542811101000000000010" } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+  end
+
+  test "should show account" do
+    get account_path(@account), headers: @headers, as: :json
+    assert_response :success
+    assert_equal @account.iban, JSON.parse(response.body)['iban']
+  end
+
+  test "should update account" do
+    patch account_path(@account), params: { account: { name: "Nuovo nome", iban: "IT02L0542811101000000000011" } }, headers: @headers, as: :json
+    assert_response :success
+    @account.reload
+    assert_equal "Nuovo nome", @account.name
+    assert_equal "IT02L0542811101000000000011", @account.iban
+  end
+
+  test "should destroy account, nullify linked operations and touch them so caches/broadcasts refresh" do
+    op = operations(:one)
+    op.update_column(:account_id, @account.id)
+    old_updated_at = op.updated_at
+    assert_difference('Account.count', -1) do
+      delete account_path(@account), headers: @headers, as: :json
+    end
+    assert_response :no_content
+    assert_nil op.reload.account_id
+    assert op.updated_at > old_updated_at
+  end
+
+  test "index returns 401 without auth token" do
+    get accounts_path, as: :json
+    assert_response :unauthorized
+  end
+
+  test "create returns 401 without auth token" do
+    post accounts_path, params: { account: { name: "X" } }, as: :json
+    assert_response :unauthorized
+  end
+end

@@ -10,7 +10,15 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_04_000002) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_05_233006) do
+  create_table "accounts", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+    t.string "name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "iban"
+    t.index ["name"], name: "index_accounts_on_name", unique: true
+  end
+
   create_table "api_tokens", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.string "name", null: false
@@ -46,6 +54,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_000002) do
     t.datetime "created_at", precision: nil, null: false
     t.datetime "updated_at", precision: nil, null: false
     t.text "raw_note"
+    t.bigint "account_id"
+    t.index ["account_id"], name: "index_operations_on_account_id"
     t.index ["day"], name: "index_operations_on_day"
     t.index ["month"], name: "index_operations_on_month"
     t.index ["sign"], name: "index_operations_on_sign", length: 191
@@ -122,6 +132,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_000002) do
   add_foreign_key "api_tokens", "users", on_delete: :cascade
   add_foreign_key "operation_withdrawals", "operations", on_delete: :cascade
   add_foreign_key "operation_withdrawals", "withdrawals", on_delete: :cascade
+  add_foreign_key "operations", "accounts"
   add_foreign_key "operations", "types"
   add_foreign_key "operations", "users"
 end

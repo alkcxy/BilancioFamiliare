@@ -1,12 +1,12 @@
 import { api } from '../lib/api'
 import { useOperationsStore } from '../stores/operations'
-import { limitAmount } from '../utils/spendingLimit'
-import type { Operation, MaxEntry, OperationType, SpendingVsIncome } from '../types'
+import type { ChartDatasets, Operation, MaxEntry, OperationType, PeriodSummary, SpendingLimitStatus, SpendingVsIncome } from '../types'
 
 export interface OperationPayload {
   date: string
   type_id: number
   user_id: number
+  account_id?: number | null
   sign: '+' | '-'
   amount: number
   note?: string
@@ -30,6 +30,19 @@ export const operationService = {
   },
 
   spendingVsIncome: () => api.get<SpendingVsIncome>('/operations/spending_vs_income.json'),
+
+  periodSummary: (year: number, month?: number) =>
+    api.get<PeriodSummary>(`/operations/period_summary.json?year=${year}${month ? `&month=${month}` : ''}`),
+
+  chartData: (years: number[], typeIds?: number[]) =>
+    api.get<ChartDatasets>(
+      `/operations/chart_data.json?years=${years.join(',')}${typeIds?.length ? `&type_ids=${typeIds.join(',')}` : ''}`,
+    ),
+
+  spendingLimitStatus: (params: { type_id: number; date: string; amount: number; sign: '+' | '-'; exclude_id?: number | null }) =>
+    api.get<SpendingLimitStatus>(
+      `/operations/spending_limit_status.json?type_id=${params.type_id}&date=${params.date}&amount=${params.amount}&sign=${params.sign}${params.exclude_id != null ? `&exclude_id=${params.exclude_id}` : ''}`,
+    ),
 
   async getList(key?: string): Promise<Operation[]> {
     await this.getMax()
@@ -76,31 +89,6 @@ export const operationService = {
       store.setYear(year, await api.get<Operation[]>(`/operations/year/${year}.json`))
     }
     return store.getYear(year) ?? []
-  },
-
-  spending_limit_cap(
-    operation: { sign: string; date: string },
-    type: Pick<OperationType, 'spending_roof' | 'spending_limit'>,
-    totalAmount: number,
-  ): 1 | 0 | null {
-    if (operation.sign !== '-') return null
-    let isl: 1 | -1 | 0 = 0
-    if (type.spending_limit) {
-      const checker = limitAmount(type.spending_limit, operation.date)
-      if (checker) {
-        isl = checker.amount < totalAmount ? 1 : -1
-        if (isl === 1) return 1
-      }
-    }
-    if (isl === 0 && type.spending_roof != null && type.spending_roof < totalAmount) return 0
-    return null
-  },
-
-  spending_limit_amount(
-    spending_limit: Record<string, { year: number; month: number; amount: number }>,
-    opDate: string,
-  ) {
-    return limitAmount(spending_limit, opDate)
   },
 
 }

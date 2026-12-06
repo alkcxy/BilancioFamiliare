@@ -4,7 +4,7 @@ class OperationsController < ApplicationController
 
   # GET /operations.json
   def index
-    @operations = Operation.joins(:type, :user).includes(withdrawals: :operations).order('date DESC')
+    @operations = Operation.joins(:type, :user).includes(:account, withdrawals: :operations).order('date DESC')
     if params[:year]
       @operations.where!(year: params[:year])
     end
@@ -32,10 +32,56 @@ class OperationsController < ApplicationController
     end
   end
 
+  # GET /operations/period_summary.json?year=2026[&month=6]
+  def period_summary
+    year_raw = params[:year].to_s
+    month_raw = params[:month]
+    valid = year_raw.match?(/\A\d{4}\z/) && year_raw.to_i.between?(2000, 2100) &&
+            (month_raw.blank? || (month_raw.to_s.match?(/\A\d{1,2}\z/) && month_raw.to_i.between?(1, 12)))
+    unless valid
+      return render json: { error: 'invalid period' }, status: :unprocessable_content
+    end
+    year = year_raw.to_i
+    month = month_raw.present? ? month_raw.to_i : nil
+    respond_to do |format|
+      format.json { render json: Operation.period_summary(year: year, month: month) }
+    end
+  end
+
+  # GET /operations/chart_data.json?years=2025,2026
+  def chart_data
+    years = params[:years].to_s.split(',').map(&:to_i).uniq.select { |y| y.between?(2000, 2100) }
+    if years.empty?
+      return render json: { error: 'invalid years' }, status: :unprocessable_content
+    end
+    type_ids = params[:type_ids].to_s.split(',').map(&:to_i).uniq
+    respond_to do |format|
+      format.json { render json: Operation.chart_data(years, type_ids: type_ids) }
+    end
+  end
+
+  # GET /operations/spending_limit_status.json?type_id=1&date=2026-06-12&amount=50&sign=-
+  def spending_limit_status
+    type = Type.find_by(id: params[:type_id])
+    date = begin
+      Date.parse(params[:date].to_s)
+    rescue ArgumentError, TypeError
+      nil
+    end
+    amount = params[:amount].present? ? params[:amount].to_f : nil
+    sign = params[:sign].to_s
+    if type.nil? || date.nil? || amount.nil? || !%w[+ -].include?(sign)
+      return render json: { error: 'invalid params' }, status: :unprocessable_content
+    end
+    respond_to do |format|
+      format.json { render json: Operation.spending_limit_status(type: type, date: date, amount: amount, sign: sign, exclude_id: params[:exclude_id].presence&.to_i) }
+    end
+  end
+
   def calendar_month
     respond_to do |format|
       format.json do
-        @operations = Operation.by_month(params[:year], params[:month]).includes(:type, :user, withdrawals: :operations).order(:day)
+        @operations = Operation.by_month(params[:year], params[:month]).includes(:type, :user, :account, withdrawals: :operations).order(:day)
         render :index
       end
     end
@@ -44,7 +90,7 @@ class OperationsController < ApplicationController
   def calendar_year
     respond_to do |format|
       format.json do
-        @operations = Operation.where(year: params[:year]).includes(:type, :user, withdrawals: :operations).order(:month)
+        @operations = Operation.where(year: params[:year]).includes(:type, :user, :account, withdrawals: :operations).order(:month)
         render :index
       end
     end
@@ -164,7 +210,7 @@ class OperationsController < ApplicationController
   # POST /operations/bulk.json
   def bulk
     ops_params = params.require(:operations).map do |op|
-      op.permit(:date, :sign, :amount, :type_id, :user_id, :note, :raw_note)
+      op.permit(:date, :sign, :amount, :type_id, :user_id, :account_id, :note, :raw_note)
     end
 
     created = []
@@ -199,7 +245,7 @@ class OperationsController < ApplicationController
     @operation = Operation.new(operation_params)
     respond_to do |format|
       if @operation.save
-        operation = @operation.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name]} })
+        operation = @operation.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name]}, account: { only: [:id, :name, :iban] } })
         ActionCable.server.broadcast 'operations', { message: operation, method: "create", max: @operation.updated_at.to_i, year: @operation.year }
         format.json { render :show, status: :created, location: @operation }
       else
@@ -209,6 +255,8 @@ class OperationsController < ApplicationController
   rescue ActiveRecord::RecordNotFound
     # has_many :through ids writer raises when a withdrawal id does not exist
     render json: { withdrawal_ids: ['prelievo non trovato'] }, status: :unprocessable_content
+  rescue ActiveRecord::InvalidForeignKey
+    render json: { account_id: ['conto non trovato'] }, status: :unprocessable_content
   end
 
   # PATCH/PUT /operations/1.json
@@ -217,7 +265,7 @@ class OperationsController < ApplicationController
     prm[:user_id] = current_user.id if @api_token
     respond_to do |format|
       if @operation.update(prm)
-        operation = @operation.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name]} })
+        operation = @operation.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name]}, account: { only: [:id, :name, :iban] } })
         ActionCable.server.broadcast 'operations', { message: operation, method: "update", max: @operation.updated_at.to_i, year: @operation.year }
         format.json { render :show, status: :ok, location: @operation }
       else
@@ -226,6 +274,8 @@ class OperationsController < ApplicationController
     end
   rescue ActiveRecord::RecordNotFound
     render json: { withdrawal_ids: ['prelievo non trovato'] }, status: :unprocessable_content
+  rescue ActiveRecord::InvalidForeignKey
+    render json: { account_id: ['conto non trovato'] }, status: :unprocessable_content
   end
 
   # DELETE /operations/1.json
@@ -243,7 +293,7 @@ class OperationsController < ApplicationController
   private
     # Use callbacks to share common setup or constraints between actions.
     def set_operation
-      @operation = Operation.includes(withdrawals: :operations).find(params[:id])
+      @operation = Operation.includes(:account, withdrawals: :operations).find(params[:id])
     end
 
     def extract_prompt(type_names, history = {}, patterns = {})
@@ -309,6 +359,6 @@ class OperationsController < ApplicationController
 
     # Never trust parameters from the scary internet, only allow the white list through.
     def operation_params
-      params.require(:operation).permit(:note, :raw_note, :date, :sign, :amount, :type_id, :user_id, :repeat, :interval_repeat, :type_repeat, :week_repeat, :wday_repeat, :last_date_repeat, :day_of_month_repeat, withdrawal_ids: [])
+      params.require(:operation).permit(:note, :raw_note, :date, :sign, :amount, :type_id, :user_id, :account_id, :repeat, :interval_repeat, :type_repeat, :week_repeat, :wday_repeat, :last_date_repeat, :day_of_month_repeat, withdrawal_ids: [])
     end
 end

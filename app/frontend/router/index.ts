@@ -14,6 +14,8 @@ import UsersList from '../views/users/UsersList.vue'
 import UserShow from '../views/users/UserShow.vue'
 import UserForm from '../views/users/UserForm.vue'
 import ApiTokensView from '../views/ApiTokensView.vue'
+import AccountsList from '../views/accounts/AccountsList.vue'
+import AccountForm from '../views/accounts/AccountForm.vue'
 import OperationsList from '../views/operations/OperationsList.vue'
 import OperationShow from '../views/operations/OperationShow.vue'
 import OperationForm from '../views/operations/OperationForm.vue'
@@ -72,6 +74,10 @@ export const router = createRouter({
     { path: '/users/:id', component: UserShow },
 
     { path: '/api-tokens', component: ApiTokensView },
+
+    { path: '/accounts', component: AccountsList },
+    { path: '/accounts/new', component: AccountForm },
+    { path: '/accounts/:id/edit', component: AccountForm },
 
     { path: '/withdrawals', component: WithdrawalsList },
     { path: '/withdrawals/all', component: WithdrawalsAll },

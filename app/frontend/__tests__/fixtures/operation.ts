@@ -8,6 +8,7 @@ export function op(overrides: Partial<Operation>): Operation {
     amount: 10,
     type_id: 1,
     user_id: 1,
+    account_id: null,
     date: '2026-03-01',
     year: 2026,
     month: 3,

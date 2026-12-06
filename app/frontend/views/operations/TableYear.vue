@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { operationService } from '../../services/operationService'
 import { filterOperationsYear, sumAmounts } from '../../utils/operationsGrouping'
+import { limitAmount } from '../../utils/spendingLimit'
 import { currency } from '../../utils/format'
 import { MONTHS } from '../../utils/months'
 import type { Operation } from '../../types'
@@ -37,12 +37,12 @@ function prevMonthDiff(typeOps: Operation[], monthId: number): number | null {
 
 function spendingLimitClass(typeOps: Operation[], monthId: number): string {
   const monthOps = typeOps.filter((op) => op.month === monthId)
-  if (!monthOps.length) return ''
+  if (!monthOps.length || monthOps[0].sign !== '-') return ''
   const op = monthOps[0]
-  const cap = operationService.spending_limit_cap({ sign: op.sign, date: op.date }, op.type, sumAmounts(monthOps))
-  if (cap === 1) return 'table-danger'
-  if (cap === 0) return 'table-warning'
-  return ''
+  const total = sumAmounts(monthOps)
+  const entry = op.type.spending_limit ? limitAmount(op.type.spending_limit, op.date) : undefined
+  if (entry) return entry.amount < total ? 'table-danger' : ''
+  return op.type.spending_roof != null && op.type.spending_roof < total ? 'table-warning' : ''
 }
 
 function balance(monthId: number, grp = grouped.value): number {

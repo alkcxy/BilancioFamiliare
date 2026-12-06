@@ -218,6 +218,39 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert json["type"].key?("name")
     assert json["user"].key?("id")
     assert json["user"].key?("name")
+    assert json.key?("account_id")
+    assert json["account"].key?("id")
+    assert json["account"].key?("name")
+    assert json["account"].key?("iban")
+  end
+
+  test "create with account_id stores the account and returns it in JSON" do
+    account = accounts(:two)
+    assert_difference('Operation.count') do
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: account.id } }, headers: @headers, as: :json
+    end
+    assert_response :created
+    json = JSON.parse(response.body)
+    assert_equal account.id, json['account_id']
+    assert_equal account.name, json['account']['name']
+  end
+
+  test "update can set and clear account_id" do
+    account = accounts(:two)
+    patch operation_path(id: @operation.id), params: { operation: { account_id: account.id } }, headers: @headers, as: :json
+    assert_response :success
+    assert_equal account.id, JSON.parse(response.body)['account_id']
+
+    patch operation_path(id: @operation.id), params: { operation: { account_id: nil } }, headers: @headers, as: :json
+    assert_response :success
+    assert_nil JSON.parse(response.body)['account_id']
+  end
+
+  test "create with a nonexistent account_id returns 422, not 500" do
+    assert_no_difference('Operation.count') do
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: 999999 } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
   end
 
   test "create broadcasts to operations channel" do

@@ -97,6 +97,15 @@ watch(
             </div>
           </div>
 
+          <!-- Conti -->
+          <div class="nav-item dropdown" :class="{ show: openMenu === 'accounts' }">
+            <a class="nav-link dropdown-toggle" href="#" @click.prevent="toggle('accounts')">Conti</a>
+            <div class="dropdown-menu" :class="{ show: openMenu === 'accounts' }">
+              <router-link to="/accounts" class="dropdown-item" @click="close">Lista</router-link>
+              <router-link to="/accounts/new" class="dropdown-item" @click="close">Nuovo conto</router-link>
+            </div>
+          </div>
+
           <!-- Prelievi -->
           <div class="nav-item dropdown" :class="{ show: openMenu === 'withdrawals' }">
             <a class="nav-link dropdown-toggle" href="#" @click.prevent="toggle('withdrawals')">Prelievi</a>
