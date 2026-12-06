@@ -34,7 +34,8 @@ Rails.application.routes.draw do
       get '/year/:year' => 'operations#calendar_year', :as => :calendar_year, :constraints => { :year => /\d{4}/ }
       get 'max'
       get 'spending_vs_income'
-      get 'period_summary'
+      get 'period_summary/:year' => 'operations#period_summary', :as => :period_summary_year, :constraints => { :year => /\d{4}/ }
+      get 'period_summary/:year/:month' => 'operations#period_summary', :as => :period_summary_month, :constraints => { :year => /\d{4}/, :month => /\d{1,2}/ }
       get 'chart_data'
       get 'spending_limit_status'
       post 'bulk'

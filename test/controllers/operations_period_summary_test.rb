@@ -24,7 +24,7 @@ class OperationsPeriodSummaryTest < ActionDispatch::IntegrationTest
       create_op(sign: '-', amount: 200, type: type_b, date: Date.new(2026, 6, 11))
       create_op(sign: '+', amount: 50, type: type_a, date: Date.new(2026, 6, 12)) # refund
 
-      get period_summary_operations_path(year: 2026, month: 6), headers: @headers, as: :json
+      get period_summary_month_operations_path(year: 2026, month: 6), headers: @headers, as: :json
       assert_response :success
       json = JSON.parse(response.body)
 
@@ -57,7 +57,7 @@ class OperationsPeriodSummaryTest < ActionDispatch::IntegrationTest
       end
       create_op(sign: '-', amount: 1200, type: type_a, date: Date.new(2026, 6, 3))
 
-      get period_summary_operations_path(year: 2026, month: 6), headers: @headers, as: :json
+      get period_summary_month_operations_path(year: 2026, month: 6), headers: @headers, as: :json
       json = JSON.parse(response.body)
       assert_equal 1000.0, json['spending']['income_ref'].to_f
       assert_equal true, json['spending']['over'] # 1200 > 1000
@@ -75,7 +75,7 @@ class OperationsPeriodSummaryTest < ActionDispatch::IntegrationTest
       create_op(sign: '-', amount: 9000, type: type_a, date: Date.new(2025, 3, 10))
       create_op(sign: '+', amount: 2400, type: type_in, date: Date.new(2026, 6, 1))
 
-      get period_summary_operations_path(year: 2025), headers: @headers, as: :json
+      get period_summary_year_operations_path(year: 2025), headers: @headers, as: :json
       assert_response :success
       json = JSON.parse(response.body)
 
@@ -107,7 +107,7 @@ class OperationsPeriodSummaryTest < ActionDispatch::IntegrationTest
         create_op(sign: '+', amount: 1200, type: type_in, date: Date.new(2026, 6, 15) - i.months)
       end
 
-      get period_summary_operations_path(year: 2027), headers: @headers, as: :json
+      get period_summary_year_operations_path(year: 2027), headers: @headers, as: :json
       assert_response :success
       json = JSON.parse(response.body)
 
@@ -136,28 +136,24 @@ class OperationsPeriodSummaryTest < ActionDispatch::IntegrationTest
         create_op(sign: '+', amount: 1200, type: type_in, date: Date.new(2026, 6, 15) - i.months)
       end
 
-      get period_summary_operations_path(year: 2026), headers: @headers, as: :json
+      get period_summary_year_operations_path(year: 2026), headers: @headers, as: :json
       json = JSON.parse(response.body)
       # jan-jun: 100, jul-dec: 400 => (6*100 + 6*400) / 12 = 250
       assert_equal 250.0, json['limits']['total_limit'].to_f
     end
   end
 
-  test "returns 422 for invalid year or month" do
-    get period_summary_operations_path(year: 1999), headers: @headers, as: :json
+  test "returns 422 for out-of-range year or month, no route for malformed path segments" do
+    get period_summary_year_operations_path(year: 1999), headers: @headers, as: :json
     assert_response :unprocessable_content
-    get period_summary_operations_path(year: 2026, month: 13), headers: @headers, as: :json
+    get period_summary_month_operations_path(year: 2026, month: 13), headers: @headers, as: :json
     assert_response :unprocessable_content
-    get period_summary_operations_path(month: 3), headers: @headers, as: :json
-    assert_response :unprocessable_content
-    get period_summary_operations_path(year: '2026abc'), headers: @headers, as: :json
-    assert_response :unprocessable_content
-    get period_summary_operations_path(year: 2026, month: '3x'), headers: @headers, as: :json
-    assert_response :unprocessable_content
+    assert_raises(ActionController::RoutingError) { get '/operations/period_summary/2026abc.json', headers: @headers, as: :json }
+    assert_raises(ActionController::RoutingError) { get '/operations/period_summary/2026/3x.json', headers: @headers, as: :json }
   end
 
   test "returns 401 without auth token" do
-    get period_summary_operations_path(year: 2026), as: :json
+    get period_summary_year_operations_path(year: 2026), as: :json
     assert_response :unauthorized
   end
 end
@@ -181,7 +177,7 @@ class OperationsPeriodSummaryCardsTest < ActionDispatch::IntegrationTest
       create_op(sign: '-', amount: 1000, type: child, date: Date.new(2026, 3, 10))
       create_op(sign: '-', amount: 500, type: child, date: Date.new(2026, 5, 10))
 
-      get period_summary_operations_path(year: 2026), headers: @headers, as: :json
+      get period_summary_year_operations_path(year: 2026), headers: @headers, as: :json
       savings = JSON.parse(response.body)['savings']
       assert_equal 3600.0, savings['total_limit'].to_f # 12 * 300
       assert_equal 1500.0, savings['total_spent'].to_f
@@ -202,7 +198,7 @@ class OperationsPeriodSummaryCardsTest < ActionDispatch::IntegrationTest
       t.update_column(:spending_limit, { '1' => { 'year' => 2026, 'month' => 7, 'amount' => 400 } })
       create_op(sign: '-', amount: 250, type: t, date: Date.new(2026, 6, 10))
 
-      get period_summary_operations_path(year: 2026, month: 6), headers: @headers, as: :json
+      get period_summary_month_operations_path(year: 2026, month: 6), headers: @headers, as: :json
       savings = JSON.parse(response.body)['savings']
       assert_equal 100.0, savings['total_limit'].to_f # june still uses the plain roof
       assert_equal 250.0, savings['total_spent'].to_f
@@ -221,7 +217,7 @@ class OperationsPeriodSummaryCardsTest < ActionDispatch::IntegrationTest
       create_op(sign: '-', amount: 100, type: t_a, date: Date.new(2026, 1, 10))
       create_op(sign: '+', amount: 5000, type: Type.create!(name: "Stipendio"), date: Date.new(2026, 6, 1))
 
-      get period_summary_operations_path(year: 2026, month: 6), headers: @headers, as: :json
+      get period_summary_month_operations_path(year: 2026, month: 6), headers: @headers, as: :json
       top = JSON.parse(response.body)['spending_top']
 
       month = top['month']
@@ -246,7 +242,7 @@ class OperationsPeriodSummaryCardsTest < ActionDispatch::IntegrationTest
 
   test "spending_top is null for the month section of a year-only summary" do
     travel_to Date.new(2026, 6, 15) do
-      get period_summary_operations_path(year: 2026), headers: @headers, as: :json
+      get period_summary_year_operations_path(year: 2026), headers: @headers, as: :json
       top = JSON.parse(response.body)['spending_top']
       assert_nil top['month']
       assert top['year'].key?('top_absolute')

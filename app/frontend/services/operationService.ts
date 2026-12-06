@@ -45,7 +45,7 @@ export const operationService = {
   spendingVsIncome: () => api.get<SpendingVsIncome>('/operations/spending_vs_income.json'),
 
   periodSummary: (year: number, month?: number) =>
-    api.get<PeriodSummary>(`/operations/period_summary.json?year=${year}${month ? `&month=${month}` : ''}`),
+    api.get<PeriodSummary>(month ? `/operations/period_summary/${year}/${month}.json` : `/operations/period_summary/${year}.json`),
 
   chartData: (years: number[], typeIds?: number[]) =>
     api.get<ChartDatasets>(
