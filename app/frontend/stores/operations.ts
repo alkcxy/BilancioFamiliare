@@ -6,6 +6,9 @@ export const useOperationsStore = defineStore('operations', () => {
   const byYear = ref<Map<number, Operation[]>>(new Map())
   const maxByYear = ref<MaxEntry[]>([])
   const freshMax = ref<Map<number, number>>(new Map())
+  // bumped on every cable update and on real max changes: watchers reload
+  // summaries/charts on version, not on maxByYear (an update keeps the same max)
+  const version = ref(0)
 
   function maxOf(year: number): number {
     return maxByYear.value.find((e) => e.year === year)?.max ?? 0
@@ -32,11 +35,13 @@ export const useOperationsStore = defineStore('operations', () => {
     // do not refire (a refire would reload data that calls getMax again: loop)
     if (JSON.stringify(entries) === JSON.stringify(maxByYear.value)) return
     maxByYear.value = entries
+    version.value++
   }
 
   function applyUpdate(data: CablePayload) {
     const year = data.year ?? (Array.isArray(data.message) ? data.message[0]?.year : data.message?.year)
     if (!year) return
+    version.value++
 
     if (data.max) {
       const next = maxByYear.value.map((entry) =>
@@ -76,5 +81,5 @@ export const useOperationsStore = defineStore('operations', () => {
     })
   }
 
-  return { byYear, maxByYear, setYear, getYear, isFresh, setMax, applyUpdate, removeOperation }
+  return { byYear, maxByYear, version, setYear, getYear, isFresh, setMax, applyUpdate, removeOperation }
 })

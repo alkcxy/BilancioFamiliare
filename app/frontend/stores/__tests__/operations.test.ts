@@ -82,3 +82,32 @@ describe('useOperationsStore.setMax', () => {
     expect(fires).toBe(2)
   })
 })
+
+describe('useOperationsStore.version', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('bumps on every cable update, even when max does not change (update keeps the same max)', async () => {
+    const store = useOperationsStore()
+    store.setMax([{ year: 2026, max: 10 }])
+    store.setYear(2026, [op({ id: 1, year: 2026, amount: 10 })])
+    const v = store.version
+
+    const edited = op({ id: 1, year: 2026, amount: 99 })
+    store.applyUpdate({ method: 'update', message: edited, year: 2026, max: 10 })
+    await nextTick()
+    expect(store.version).toBe(v + 1)
+    // store data is updated too, so year() serves fresh data without a refetch
+    expect(store.getYear(2026)).toEqual([edited])
+    expect(store.isFresh(2026)).toBe(true)
+  })
+
+  it('does not bump when setMax receives unchanged entries', () => {
+    const store = useOperationsStore()
+    store.setMax([{ year: 2026, max: 10 }])
+    const v = store.version
+    store.setMax([{ year: 2026, max: 10 }])
+    expect(store.version).toBe(v)
+  })
+})

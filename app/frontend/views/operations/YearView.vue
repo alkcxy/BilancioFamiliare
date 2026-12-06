@@ -75,7 +75,7 @@ watch(year, loadAll, { immediate: true })
 // live updates via ActionCable mutate the store: reload summary and charts
 // ignore the fire caused by the initial getMax populating maxByYear while the
 // immediate watch above is already loading
-watch(() => store.maxByYear, () => {
+watch(() => store.version, () => {
   if (initialLoad) return
   loadAll()
 })

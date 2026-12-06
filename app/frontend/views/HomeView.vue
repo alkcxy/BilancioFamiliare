@@ -74,7 +74,7 @@ onMounted(async () => {
 // live updates via ActionCable mutate the store: refresh the summary and the charts too
 // ignore the fire caused by the initial getMax populating maxByYear while
 // onMounted above is already loading
-watch(() => store.maxByYear, () => {
+watch(() => store.version, () => {
   if (initialLoad) return
   loadSummary()
   loadCharts().catch(() => (failed.value = true))

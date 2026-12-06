@@ -22,7 +22,7 @@ onMounted(async () => {
 })
 
 watch(
-  () => store.maxByYear,
+  () => store.version,
   () => { localOps.value = allFromStore() },
 )
 
