@@ -164,11 +164,12 @@ describe('MonthView cards', () => {
     wrapper.unmount()
   })
 
-  it('loads the previous year too, for the charts and the savings card', async () => {
+  it('loads only the viewed year from the store (cards come from the backend summary)', async () => {
     route.params = { year: '2026', month: '3' }
     const wrapper = mount(MonthView, { global: { stubs } })
     await flush()
-    expect(vi.mocked(operationService.year)).toHaveBeenCalledWith(2025)
+    expect(vi.mocked(operationService.year)).toHaveBeenCalledWith(2026)
+    expect(vi.mocked(operationService.year)).not.toHaveBeenCalledWith(2025)
     expect(vi.mocked(operationService.month)).toHaveBeenCalledWith(2026, 3)
     wrapper.unmount()
   })

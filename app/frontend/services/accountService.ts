@@ -1,10 +1,13 @@
 import { api } from '../lib/api'
+import { makeCachedList } from '../lib/cachedList'
 import type { Account } from '../types'
 
+const listCache = makeCachedList<Account>('/accounts.json')
+
 export const accountService = {
-  getList: () => api.get<Account[]>('/accounts.json'),
+  getList: listCache.getList,
   get: (id: number | string) => api.get<Account>(`/accounts/${id}.json`),
-  post: (account: Partial<Account>) => api.post<Account>('/accounts.json', { account }),
-  put: (id: number | string, account: Partial<Account>) => api.patch<Account>(`/accounts/${id}.json`, { account }),
-  destroy: (id: number | string) => api.delete<void>(`/accounts/${id}.json`),
+  post: (account: Partial<Account>) => api.post<Account>('/accounts.json', { account }).then((r) => { listCache.invalidate(); return r }),
+  put: (id: number | string, account: Partial<Account>) => api.patch<Account>(`/accounts/${id}.json`, { account }).then((r) => { listCache.invalidate(); return r }),
+  destroy: (id: number | string) => api.delete<void>(`/accounts/${id}.json`).then((r) => { listCache.invalidate(); return r }),
 }

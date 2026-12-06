@@ -68,7 +68,8 @@ function loadAll() {
 
 watch(year, loadAll, { immediate: true })
 // live updates via ActionCable mutate the store: reload summary and charts
-watch(() => store.maxByYear, loadAll)
+// (the initial getMax does not bump version, so it does not refire this watch)
+watch(() => store.version, loadAll)
 </script>
 
 <template>

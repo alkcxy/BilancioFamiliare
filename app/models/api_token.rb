@@ -2,6 +2,7 @@ class ApiToken < ApplicationRecord
   SCOPES = %w[
     operations:create operations:update operations:read
     types:create types:update types:read
+    accounts:create accounts:update accounts:read
     withdrawals:create withdrawals:update withdrawals:read
     users:read
   ].freeze

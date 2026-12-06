@@ -21,18 +21,31 @@ export interface OperationPayload {
   day_of_month_repeat?: number | string
 }
 
+let maxPromise: Promise<MaxEntry[]> | null = null
+const yearPromises = new Map<number, Promise<Operation[]>>()
+
 export const operationService = {
   getMax(): Promise<MaxEntry[]> {
-    return api.get<MaxEntry[]>('/operations/max.json').then((data) => {
-      useOperationsStore().setMax(data)
-      return data
-    })
+    const store = useOperationsStore()
+    if (store.maxLoaded) return Promise.resolve(store.maxByYear)
+    if (!maxPromise) {
+      maxPromise = api
+        .get<MaxEntry[]>('/operations/max.json')
+        .then((data) => {
+          store.setMax(data)
+          return data
+        })
+        .finally(() => {
+          maxPromise = null
+        })
+    }
+    return maxPromise
   },
 
   spendingVsIncome: () => api.get<SpendingVsIncome>('/operations/spending_vs_income.json'),
 
   periodSummary: (year: number, month?: number) =>
-    api.get<PeriodSummary>(`/operations/period_summary.json?year=${year}${month ? `&month=${month}` : ''}`),
+    api.get<PeriodSummary>(month ? `/operations/period_summary/${year}/${month}.json` : `/operations/period_summary/${year}.json`),
 
   chartData: (years: number[], typeIds?: number[]) =>
     api.get<ChartDatasets>(
@@ -45,6 +58,7 @@ export const operationService = {
     ),
 
   async getList(key?: string): Promise<Operation[]> {
+    const store = useOperationsStore()
     await this.getMax()
     const url = key ? `/operations.json?q=${encodeURIComponent(key)}` : '/operations.json'
     const ops = await api.get<Operation[]>(url)
@@ -83,12 +97,33 @@ export const operationService = {
   },
 
   async year(year: number): Promise<Operation[]> {
-    await this.getMax()
     const store = useOperationsStore()
-    if (!store.isFresh(year)) {
-      store.setYear(year, await api.get<Operation[]>(`/operations/year/${year}.json`))
+    await this.getMax()
+    if (store.isFresh(year)) return store.getYear(year) ?? []
+    // dedup in-flight: parallel callers (multiple watchers/components on mount)
+    // share one request instead of firing one GET per caller
+    let pending = yearPromises.get(year)
+    if (!pending) {
+      // snapshot the max before fetching: if a cable event changes it while
+      // the request is in flight, the response is stale and must not overwrite
+      // the store nor stamp freshMax with the new max on old data
+      const maxAtStart = store.maxOf(year)
+      pending = api
+        .get<Operation[]>(`/operations/year/${year}.json`)
+        .then((ops) => {
+          if (store.maxOf(year) !== maxAtStart) {
+            store.invalidateYear(year)
+            return store.getYear(year) ?? []
+          }
+          store.setYear(year, ops)
+          return ops
+        })
+        .finally(() => {
+          yearPromises.delete(year)
+        })
+      yearPromises.set(year, pending)
     }
-    return store.getYear(year) ?? []
+    return pending
   },
 
 }

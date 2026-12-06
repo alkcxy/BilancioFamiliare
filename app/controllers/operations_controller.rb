@@ -283,8 +283,14 @@ class OperationsController < ApplicationController
     @operation.destroy
     operation = @operation.as_json(include: { type: { only: :name }, user: { only: :name} })
     last_operation = Operation.where(year: @operation.year).last
-    last_operation.update(updated_at: Time.now)
-    ActionCable.server.broadcast 'operations', { message: operation, method: "destroy", max: last_operation.updated_at.to_i, year: @operation.year }
+    max = if last_operation
+            last_operation.update(updated_at: Time.now)
+            last_operation.updated_at.to_i
+          else
+            # the year is now empty: still broadcast so clients drop the row
+            Time.now.to_i
+          end
+    ActionCable.server.broadcast 'operations', { message: operation, method: "destroy", max: max, year: @operation.year }
     respond_to do |format|
       format.json { head :no_content }
     end

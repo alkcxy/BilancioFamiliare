@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { parseCsv, inferSign } from '../../lib/csvParser'
 import { operationService } from '../../services/operationService'
@@ -110,7 +110,7 @@ const sourceAccount = ref('')
 
 function applyGlobalType() {
   if (globalTypeId.value) rows.value.forEach(r => { if (!r.typeId) r.typeId = globalTypeId.value })
-  checkDuplicates()
+  scheduleBatchDuplicatesCheck()
 }
 function applyGlobalUser() {
   if (globalUserId.value) {
@@ -276,7 +276,7 @@ function buildRowsFromCsv() {
     }
   })
   autoDeselectInternal()
-  checkDuplicates()
+  scheduleBatchDuplicatesCheck()
 }
 
 watch([dateCol, noteCol, amountCol], buildRowsFromCsv)
@@ -293,6 +293,21 @@ function scheduleDuplicatesCheck(row: Row) {
     await checkDuplicates(row)
   }, 2000))
 }
+
+let batchTimer: ReturnType<typeof setTimeout> | null = null
+function scheduleBatchDuplicatesCheck() {
+  if (batchTimer) clearTimeout(batchTimer)
+  batchTimer = setTimeout(() => {
+    batchTimer = null
+    checkDuplicates()
+  }, 2000)
+}
+
+onUnmounted(() => {
+  if (batchTimer) clearTimeout(batchTimer)
+  _dupTimers.forEach((t) => clearTimeout(t))
+  _dupTimers.clear()
+})
 
 function scheduleWithdrawalDuplicatesCheck(row: WithdrawalRow) {
   const existing = _dupTimers.get(row)
@@ -434,7 +449,7 @@ function onOpUpdateExistingChange(row: Row) {
   } else {
     row.duplicates = null
     row.selectedDuplicate = null
-    checkDuplicates()
+    scheduleBatchDuplicatesCheck()
   }
 }
 

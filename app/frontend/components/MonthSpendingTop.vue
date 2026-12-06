@@ -5,7 +5,7 @@ import type { MonthSpendingEntry, Operation, SpendingTop } from '../types'
 import { MONTHS } from '../utils/months'
 import { currency, formatDate, formatYearMonth } from '../utils/format'
 
-// Presentational: all aggregates come from GET /operations/period_summary.json.
+// Presentational: all aggregates come from GET /operations/period_summary/:year/:month.json.
 // Only the raw year operations for the detail modal are fetched on demand.
 const props = withDefaults(
   defineProps<{

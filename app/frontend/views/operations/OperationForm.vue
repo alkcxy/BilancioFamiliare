@@ -142,7 +142,7 @@ const spendingAlert = computed(() => (sign.value === '-' ? limitStatus.value?.ca
 const applicableLimit = computed(() => limitStatus.value?.limit ?? null)
 
 async function checkTotalAmount() {
-  if (!typeId.value || !date.value) return
+  if (!mounted || !typeId.value || !date.value) return
   try {
     limitStatus.value = await operationService.spendingLimitStatus({
       type_id: typeId.value,
@@ -156,8 +156,11 @@ async function checkTotalAmount() {
   }
 }
 
+let limitTimer: ReturnType<typeof setTimeout> | null = null
+
 watch([typeId, date, amount, sign], () => {
-  if (sign.value === '-') checkTotalAmount()
+  if (limitTimer !== null) clearTimeout(limitTimer)
+  if (sign.value === '-') limitTimer = setTimeout(checkTotalAmount, 300)
   else limitStatus.value = null
 })
 
@@ -186,6 +189,7 @@ let mounted = true
 onUnmounted(() => {
   mounted = false
   if (duplicateTimer !== null) clearTimeout(duplicateTimer)
+  if (limitTimer !== null) clearTimeout(limitTimer)
 })
 
 watch([date, amount, typeId, note], () => {

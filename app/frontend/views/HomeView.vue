@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useOperationsStore } from '../stores/operations'
 import { operationService } from '../services/operationService'
 import { MONTHS } from '../utils/months'
@@ -70,9 +70,14 @@ onMounted(async () => {
   }
 })
 // live updates via ActionCable mutate the store: refresh the summary and the charts too
-watch(() => store.maxByYear, () => {
+// (the initial getMax does not bump version, so it does not refire this watch)
+watch(() => store.version, () => {
   loadSummary()
   loadCharts().catch(() => (failed.value = true))
+})
+
+onUnmounted(() => {
+  if (chartsTimer) clearTimeout(chartsTimer)
 })
 
 const allOps = computed(() => selectedYears.value.flatMap((y) => store.byYear.get(y) ?? []))
@@ -87,8 +92,13 @@ function onYearsChanged(years: number[]) {
     })
 }
 
+let chartsTimer: ReturnType<typeof setTimeout> | null = null
 watch(selectedTypes, () => {
-  loadCharts().catch(() => (failed.value = true))
+  if (chartsTimer) clearTimeout(chartsTimer)
+  chartsTimer = setTimeout(() => {
+    chartsTimer = null
+    loadCharts().catch(() => (failed.value = true))
+  }, 300)
 })
 </script>
 

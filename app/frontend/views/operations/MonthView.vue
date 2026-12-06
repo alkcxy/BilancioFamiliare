@@ -25,10 +25,9 @@ const failed = ref(false)
 const summary = ref<PeriodSummary | null>(null)
 
 const allOps = computed(() => (store.byYear.get(year.value) ?? []).filter((o) => o.month === month.value))
-// window for the charts and the savings card: the viewed year + previous year
-// and the current year + previous year
-const currentYear = new Date().getFullYear()
-const yearsToLoad = computed(() => [...new Set([year.value, year.value - 1, currentYear, currentYear - 1])])
+// only the viewed year is read from the store on this page (table + modal);
+// the cards come from period_summary server-side
+const yearsToLoad = computed(() => [year.value])
 
 const filteredOps = computed(() =>
   selectedTypes.value.length ? filterByOr(allOps.value, 'type.id', selectedTypes.value) : allOps.value,
@@ -57,7 +56,8 @@ function loadAll() {
 
 watch([year, month], loadAll, { immediate: true })
 // live updates via ActionCable mutate the store: reload the summary
-watch(() => store.maxByYear, loadAll)
+// (the initial getMax does not bump version, so it does not refire this watch)
+watch(() => store.version, loadAll)
 
 async function destroy(id: number) {
   if (!confirm('Sei sicuro?')) return
