@@ -58,6 +58,7 @@ async function loadCharts() {
   charts.value = await operationService.chartData(years, typeIds.length ? typeIds : undefined)
 }
 
+let initialLoad = true
 onMounted(async () => {
   try {
     await Promise.all([
@@ -67,10 +68,14 @@ onMounted(async () => {
     ])
   } finally {
     loading.value = false
+    initialLoad = false
   }
 })
 // live updates via ActionCable mutate the store: refresh the summary and the charts too
+// ignore the fire caused by the initial getMax populating maxByYear while
+// onMounted above is already loading
 watch(() => store.maxByYear, () => {
+  if (initialLoad) return
   loadSummary()
   loadCharts().catch(() => (failed.value = true))
 })
