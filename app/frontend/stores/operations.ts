@@ -28,6 +28,9 @@ export const useOperationsStore = defineStore('operations', () => {
   }
 
   function setMax(entries: MaxEntry[]) {
+    // keep the same reference when nothing changed, so watchers on maxByYear
+    // do not refire (a refire would reload data that calls getMax again: loop)
+    if (JSON.stringify(entries) === JSON.stringify(maxByYear.value)) return
     maxByYear.value = entries
   }
 

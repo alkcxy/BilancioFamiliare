@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
+import { watch, nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { useOperationsStore } from '../operations'
 import { op } from '../../__tests__/fixtures/operation'
@@ -59,5 +60,25 @@ describe('useOperationsStore.applyUpdate', () => {
       store.applyUpdate({ method: 'bulk_create', year: 2026, max: 99 } as unknown as CablePayload),
     ).not.toThrow()
     expect(store.getYear(2026)).toEqual([op({ id: 1, year: 2026 })])
+  })
+})
+
+describe('useOperationsStore.setMax', () => {
+  it('does not replace maxByYear when the entries are unchanged, so watchers do not refire', async () => {
+    const store = useOperationsStore()
+    let fires = 0
+    watch(() => store.maxByYear, () => { fires++ })
+
+    store.setMax([{ year: 2026, max: 10 }])
+    await nextTick()
+    expect(fires).toBe(1)
+
+    store.setMax([{ year: 2026, max: 10 }])
+    await nextTick()
+    expect(fires).toBe(1)
+
+    store.setMax([{ year: 2026, max: 11 }])
+    await nextTick()
+    expect(fires).toBe(2)
   })
 })
