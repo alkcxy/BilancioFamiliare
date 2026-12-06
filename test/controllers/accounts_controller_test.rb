@@ -70,14 +70,16 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "IT02L0542811101000000000011", @account.iban
   end
 
-  test "should destroy account and nullify linked operations" do
+  test "should destroy account, nullify linked operations and touch them so caches/broadcasts refresh" do
     op = operations(:one)
     op.update_column(:account_id, @account.id)
+    old_updated_at = op.updated_at
     assert_difference('Account.count', -1) do
       delete account_path(@account), headers: @headers, as: :json
     end
     assert_response :no_content
     assert_nil op.reload.account_id
+    assert op.updated_at > old_updated_at
   end
 
   test "index returns 401 without auth token" do

@@ -34,11 +34,15 @@ class OperationsController < ApplicationController
 
   # GET /operations/period_summary.json?year=2026[&month=6]
   def period_summary
-    year = params[:year].to_i
-    month = params[:month].present? ? params[:month].to_i : nil
-    if year < 2000 || year > 2100 || (params[:month].present? && !(1..12).cover?(month))
+    year_raw = params[:year].to_s
+    month_raw = params[:month]
+    valid = year_raw.match?(/\A\d{4}\z/) && year_raw.to_i.between?(2000, 2100) &&
+            (month_raw.blank? || (month_raw.to_s.match?(/\A\d{1,2}\z/) && month_raw.to_i.between?(1, 12)))
+    unless valid
       return render json: { error: 'invalid period' }, status: :unprocessable_content
     end
+    year = year_raw.to_i
+    month = month_raw.present? ? month_raw.to_i : nil
     respond_to do |format|
       format.json { render json: Operation.period_summary(year: year, month: month) }
     end

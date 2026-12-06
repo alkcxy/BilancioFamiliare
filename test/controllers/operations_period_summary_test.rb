@@ -150,6 +150,10 @@ class OperationsPeriodSummaryTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
     get period_summary_operations_path(month: 3), headers: @headers, as: :json
     assert_response :unprocessable_content
+    get period_summary_operations_path(year: '2026abc'), headers: @headers, as: :json
+    assert_response :unprocessable_content
+    get period_summary_operations_path(year: 2026, month: '3x'), headers: @headers, as: :json
+    assert_response :unprocessable_content
   end
 
   test "returns 401 without auth token" do

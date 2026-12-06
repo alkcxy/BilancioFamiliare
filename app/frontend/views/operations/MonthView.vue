@@ -41,23 +41,23 @@ const monthBarTitle = computed(() =>
 )
 const savingsCardTitle = computed(() => `Risparmi sui limiti di spesa — ${MONTHS[month.value - 1].name} ${year.value}`)
 
-watch(
-  [year, month],
-  () => {
-    failed.value = false
-    summary.value = null
-    Promise.all([
-      operationService.month(year.value, month.value),
-      ...yearsToLoad.value.map((y) => operationService.year(y)),
-      operationService.periodSummary(year.value, month.value).then((s) => {
-        summary.value = s
-      }),
-    ]).catch(() => {
-      failed.value = true
-    })
-  },
-  { immediate: true },
-)
+function loadAll() {
+  failed.value = false
+  summary.value = null
+  Promise.all([
+    operationService.month(year.value, month.value),
+    ...yearsToLoad.value.map((y) => operationService.year(y)),
+    operationService.periodSummary(year.value, month.value).then((s) => {
+      summary.value = s
+    }),
+  ]).catch(() => {
+    failed.value = true
+  })
+}
+
+watch([year, month], loadAll, { immediate: true })
+// live updates via ActionCable mutate the store: reload the summary
+watch(() => store.maxByYear, loadAll)
 
 async function destroy(id: number) {
   if (!confirm('Sei sicuro?')) return

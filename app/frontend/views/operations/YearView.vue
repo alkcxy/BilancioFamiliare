@@ -50,25 +50,25 @@ const saldoAnno = computed(() =>
   filteredOps.value.reduce((acc, o) => acc + (o.sign === '+' ? o.amount : -o.amount), 0),
 )
 
-watch(
-  year,
-  () => {
-    failed.value = false
-    summary.value = null
-    Promise.all([
-      ...yearsToLoad.value.map((y) => operationService.year(y)),
-      operationService.periodSummary(year.value).then((s) => {
-        summary.value = s
-      }),
-      operationService.chartData([year.value]).then((c) => {
-        charts.value = c
-      }),
-    ]).catch(() => {
-      failed.value = true
-    })
-  },
-  { immediate: true },
-)
+function loadAll() {
+  failed.value = false
+  summary.value = null
+  Promise.all([
+    ...yearsToLoad.value.map((y) => operationService.year(y)),
+    operationService.periodSummary(year.value).then((s) => {
+      summary.value = s
+    }),
+    operationService.chartData([year.value]).then((c) => {
+      charts.value = c
+    }),
+  ]).catch(() => {
+    failed.value = true
+  })
+}
+
+watch(year, loadAll, { immediate: true })
+// live updates via ActionCable mutate the store: reload summary and charts
+watch(() => store.maxByYear, loadAll)
 </script>
 
 <template>

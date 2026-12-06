@@ -237,6 +237,22 @@ describe('YearView cards', () => {
     wrapper.unmount()
   })
 
+  it('reloads the backend summary when a live cable update changes maxByYear', async () => {
+    route.params = { year: '2026', month: '3' }
+    const wrapper = mount(YearView, { global: { stubs } })
+    await flush()
+    expect(vi.mocked(operationService.periodSummary)).toHaveBeenCalledTimes(1)
+
+    const store = useOperationsStore()
+    store.setMax([{ year: 2026, max: 99 }, { year: 2025, max: 1 }])
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    expect(vi.mocked(operationService.periodSummary)).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(operationService.chartData)).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
   it('shows the year spending top card and not the month one', async () => {
     route.params = { year: '2026', month: '3' }
     const wrapper = mount(YearView, { global: { stubs } })

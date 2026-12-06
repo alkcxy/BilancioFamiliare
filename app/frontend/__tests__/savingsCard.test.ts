@@ -73,6 +73,10 @@ vi.mock('../services/operationService', () => ({
   },
 }))
 
+vi.mock('../services/typeService', () => ({
+  typeService: { getList: () => Promise.resolve([] as never) },
+}))
+
 const ops2026 = [op({ id: 1, sign: '+', amount: 1200, type_id: 9, year: 2026, month: 3 })]
 const ops2025 = [op({ id: 50, sign: '+', amount: 1200, type_id: 9, year: 2025, month: 5 })]
 

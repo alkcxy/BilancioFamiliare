@@ -36,7 +36,16 @@ class AccountsController < ApplicationController
 
   # DELETE /accounts/1.json
   def destroy
-    @account.destroy
+    updated_at = Time.current
+    ops = @account.operations.includes(:type, :user).to_a
+    @account.destroy # dependent: :nullify clears account_id
+    ops.each { |o| o.update_column(:updated_at, updated_at) }
+    ops.group_by(&:year).each do |year, year_ops|
+      payload = year_ops.map do |o|
+        o.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name] }, account: { only: [:id, :name, :iban] } })
+      end
+      ActionCable.server.broadcast 'operations', { method: 'update', message: payload, max: updated_at.to_i, year: year }
+    end
     respond_to do |format|
       format.json { head :no_content }
     end

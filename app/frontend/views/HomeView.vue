@@ -2,7 +2,6 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useOperationsStore } from '../stores/operations'
 import { operationService } from '../services/operationService'
-import { filterByOr } from '../utils/operationsGrouping'
 import { MONTHS } from '../utils/months'
 import { currency } from '../utils/format'
 import FilterYears from './FilterYears.vue'
@@ -64,15 +63,13 @@ onMounted(() => {
   loadCharts().catch(() => (failed.value = true))
   operationService.year(currentYear).catch(() => (failed.value = true))
 })
-// live updates via ActionCable mutate the store: refresh the summary too
-watch(() => store.maxByYear, loadSummary)
+// live updates via ActionCable mutate the store: refresh the summary and the charts too
+watch(() => store.maxByYear, () => {
+  loadSummary()
+  loadCharts().catch(() => (failed.value = true))
+})
 
 const allOps = computed(() => selectedYears.value.flatMap((y) => store.byYear.get(y) ?? []))
-
-const filteredOps = computed(() =>
-  selectedTypes.value.length ? filterByOr(allOps.value, 'type.id', selectedTypes.value) : allOps.value,
-)
-
 
 function onYearsChanged(years: number[]) {
   selectedYears.value = years
