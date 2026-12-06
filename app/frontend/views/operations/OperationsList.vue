@@ -23,7 +23,10 @@ onMounted(async () => {
 
 watch(
   () => store.version,
-  () => { localOps.value = allFromStore() },
+  async () => {
+    // keep an active search: re-run it instead of falling back to the full list
+    localOps.value = key.value ? await operationService.getList(key.value) : allFromStore()
+  },
 )
 
 async function search() {

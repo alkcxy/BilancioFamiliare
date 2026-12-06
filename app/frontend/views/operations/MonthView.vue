@@ -40,7 +40,6 @@ const monthBarTitle = computed(() =>
 )
 const savingsCardTitle = computed(() => `Risparmi sui limiti di spesa — ${MONTHS[month.value - 1].name} ${year.value}`)
 
-let initialLoad = true
 function loadAll() {
   failed.value = false
   // keep the previous summary visible while reloading, to avoid flicker
@@ -50,23 +49,15 @@ function loadAll() {
     operationService.periodSummary(year.value, month.value).then((s) => {
       summary.value = s
     }),
-  ])
-    .catch(() => {
-      failed.value = true
-    })
-    .finally(() => {
-      initialLoad = false
-    })
+  ]).catch(() => {
+    failed.value = true
+  })
 }
 
 watch([year, month], loadAll, { immediate: true })
 // live updates via ActionCable mutate the store: reload the summary
-// ignore the fire caused by the initial getMax populating maxByYear while the
-// immediate watch above is already loading
-watch(() => store.version, () => {
-  if (initialLoad) return
-  loadAll()
-})
+// (the initial getMax does not bump version, so it does not refire this watch)
+watch(() => store.version, loadAll)
 
 async function destroy(id: number) {
   if (!confirm('Sei sicuro?')) return

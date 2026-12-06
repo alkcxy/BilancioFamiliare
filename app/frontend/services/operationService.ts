@@ -27,7 +27,7 @@ const yearPromises = new Map<number, Promise<Operation[]>>()
 export const operationService = {
   getMax(): Promise<MaxEntry[]> {
     const store = useOperationsStore()
-    if (store.maxByYear.length) return Promise.resolve(store.maxByYear)
+    if (store.maxLoaded) return Promise.resolve(store.maxByYear)
     if (!maxPromise) {
       maxPromise = api
         .get<MaxEntry[]>('/operations/max.json')
@@ -104,9 +104,17 @@ export const operationService = {
     // share one request instead of firing one GET per caller
     let pending = yearPromises.get(year)
     if (!pending) {
+      // snapshot the max before fetching: if a cable event changes it while
+      // the request is in flight, the response is stale and must not overwrite
+      // the store nor stamp freshMax with the new max on old data
+      const maxAtStart = store.maxOf(year)
       pending = api
         .get<Operation[]>(`/operations/year/${year}.json`)
         .then((ops) => {
+          if (store.maxOf(year) !== maxAtStart) {
+            store.invalidateYear(year)
+            return store.getYear(year) ?? []
+          }
           store.setYear(year, ops)
           return ops
         })

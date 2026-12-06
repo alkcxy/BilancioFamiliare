@@ -50,7 +50,6 @@ const saldoAnno = computed(() =>
   filteredOps.value.reduce((acc, o) => acc + (o.sign === '+' ? o.amount : -o.amount), 0),
 )
 
-let initialLoad = true
 function loadAll() {
   failed.value = false
   // keep the previous summary/charts visible while reloading, to avoid flicker
@@ -62,23 +61,15 @@ function loadAll() {
     operationService.chartData([year.value]).then((c) => {
       charts.value = c
     }),
-  ])
-    .catch(() => {
-      failed.value = true
-    })
-    .finally(() => {
-      initialLoad = false
-    })
+  ]).catch(() => {
+    failed.value = true
+  })
 }
 
 watch(year, loadAll, { immediate: true })
 // live updates via ActionCable mutate the store: reload summary and charts
-// ignore the fire caused by the initial getMax populating maxByYear while the
-// immediate watch above is already loading
-watch(() => store.version, () => {
-  if (initialLoad) return
-  loadAll()
-})
+// (the initial getMax does not bump version, so it does not refire this watch)
+watch(() => store.version, loadAll)
 </script>
 
 <template>

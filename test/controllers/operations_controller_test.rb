@@ -271,6 +271,14 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "destroying the last operation of a year still broadcasts and returns 204" do
+    Operation.where(year: @operation.year).where.not(id: @operation.id).delete_all
+    assert_broadcasts('operations', 1) do
+      delete operation_path(id: @operation.id), headers: @headers, as: :json
+    end
+    assert_response :no_content
+  end
+
   test "bulk create creates all operations and returns 201" do
     assert_difference('Operation.count', 2) do
       post bulk_operations_path, params: {

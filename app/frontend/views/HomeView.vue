@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useOperationsStore } from '../stores/operations'
 import { operationService } from '../services/operationService'
 import { MONTHS } from '../utils/months'
@@ -58,7 +58,6 @@ async function loadCharts() {
   charts.value = await operationService.chartData(years, typeIds.length ? typeIds : undefined)
 }
 
-let initialLoad = true
 onMounted(async () => {
   try {
     await Promise.all([
@@ -68,16 +67,17 @@ onMounted(async () => {
     ])
   } finally {
     loading.value = false
-    initialLoad = false
   }
 })
 // live updates via ActionCable mutate the store: refresh the summary and the charts too
-// ignore the fire caused by the initial getMax populating maxByYear while
-// onMounted above is already loading
+// (the initial getMax does not bump version, so it does not refire this watch)
 watch(() => store.version, () => {
-  if (initialLoad) return
   loadSummary()
   loadCharts().catch(() => (failed.value = true))
+})
+
+onUnmounted(() => {
+  if (chartsTimer) clearTimeout(chartsTimer)
 })
 
 const allOps = computed(() => selectedYears.value.flatMap((y) => store.byYear.get(y) ?? []))
