@@ -142,7 +142,7 @@ const spendingAlert = computed(() => (sign.value === '-' ? limitStatus.value?.ca
 const applicableLimit = computed(() => limitStatus.value?.limit ?? null)
 
 async function checkTotalAmount() {
-  if (!typeId.value || !date.value) return
+  if (!mounted || !typeId.value || !date.value) return
   try {
     limitStatus.value = await operationService.spendingLimitStatus({
       type_id: typeId.value,
