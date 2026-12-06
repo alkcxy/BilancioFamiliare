@@ -22,6 +22,7 @@ export interface OperationPayload {
 }
 
 let maxPromise: Promise<MaxEntry[]> | null = null
+const yearPromises = new Map<number, Promise<Operation[]>>()
 
 export const operationService = {
   getMax(): Promise<MaxEntry[]> {
@@ -98,10 +99,23 @@ export const operationService = {
   async year(year: number): Promise<Operation[]> {
     const store = useOperationsStore()
     await this.getMax()
-    if (!store.isFresh(year)) {
-      store.setYear(year, await api.get<Operation[]>(`/operations/year/${year}.json`))
+    if (store.isFresh(year)) return store.getYear(year) ?? []
+    // dedup in-flight: parallel callers (multiple watchers/components on mount)
+    // share one request instead of firing one GET per caller
+    let pending = yearPromises.get(year)
+    if (!pending) {
+      pending = api
+        .get<Operation[]>(`/operations/year/${year}.json`)
+        .then((ops) => {
+          store.setYear(year, ops)
+          return ops
+        })
+        .finally(() => {
+          yearPromises.delete(year)
+        })
+      yearPromises.set(year, pending)
     }
-    return store.getYear(year) ?? []
+    return pending
   },
 
 }

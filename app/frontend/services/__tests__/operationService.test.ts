@@ -43,4 +43,14 @@ describe('operationService.year', () => {
     expect(cached).toEqual([{ year: 2026, max: 5 }])
     expect(vi.mocked(api.get).mock.calls.length).toBe(0)
   })
+
+  it('dedupes concurrent year() calls into one request per year', async () => {
+    await Promise.all([operationService.year(2026), operationService.year(2026), operationService.year(2026)])
+    const yearCalls = vi.mocked(api.get).mock.calls.filter(([url]) => String(url).startsWith('/operations/year/2026'))
+    expect(yearCalls.length).toBe(1)
+    // once landed, the store is fresh: no further request
+    await operationService.year(2026)
+    const yearCallsAfter = vi.mocked(api.get).mock.calls.filter(([url]) => String(url).startsWith('/operations/year/2026'))
+    expect(yearCallsAfter.length).toBe(1)
+  })
 })
