@@ -23,6 +23,7 @@ const yearSummary = ref<PeriodSummary | null>(null)
 const monthSummary = ref<PeriodSummary | null>(null)
 const charts = ref<ChartDatasets | null>(null)
 const summaryFailed = ref(false)
+const loading = ref(true)
 
 const now = new Date()
 const currentYear = now.getFullYear()
@@ -36,20 +37,19 @@ const savingsYearTitle = `Risparmi sui limiti di spesa ${currentYear}`
 const savingsMonthTitle = computed(() => `Risparmi sui limiti di spesa — ${MONTHS[currentMonth - 1].name} ${currentYear}`)
 const chartData = computed(() => charts.value)
 
-function loadSummary() {
+async function loadSummary() {
   summaryFailed.value = false
-  operationService
-    .spendingVsIncome()
-    .then((d) => (spendingVsIncome.value = d))
-    .catch(() => (summaryFailed.value = true))
-  operationService
-    .periodSummary(currentYear)
-    .then((d) => (yearSummary.value = d))
-    .catch(() => (summaryFailed.value = true))
-  operationService
-    .periodSummary(currentYear, currentMonth)
-    .then((d) => (monthSummary.value = d))
-    .catch(() => (summaryFailed.value = true))
+  const [svi, ys, ms] = await Promise.allSettled([
+    operationService.spendingVsIncome(),
+    operationService.periodSummary(currentYear),
+    operationService.periodSummary(currentYear, currentMonth),
+  ])
+  if (svi.status === 'fulfilled') spendingVsIncome.value = svi.value
+  if (ys.status === 'fulfilled') yearSummary.value = ys.value
+  if (ms.status === 'fulfilled') monthSummary.value = ms.value
+  if (svi.status === 'rejected' || ys.status === 'rejected' || ms.status === 'rejected') {
+    summaryFailed.value = true
+  }
 }
 
 async function loadCharts() {
@@ -58,10 +58,16 @@ async function loadCharts() {
   charts.value = await operationService.chartData(years, typeIds.length ? typeIds : undefined)
 }
 
-onMounted(() => {
-  loadSummary()
-  loadCharts().catch(() => (failed.value = true))
-  operationService.year(currentYear).catch(() => (failed.value = true))
+onMounted(async () => {
+  try {
+    await Promise.all([
+      loadSummary(),
+      loadCharts().catch(() => (failed.value = true)),
+      operationService.year(currentYear).catch(() => (failed.value = true)),
+    ])
+  } finally {
+    loading.value = false
+  }
 })
 // live updates via ActionCable mutate the store: refresh the summary and the charts too
 watch(() => store.maxByYear, () => {
@@ -92,6 +98,9 @@ watch(selectedTypes, () => {
       <h1>Grafici generali</h1>
     </div>
 
+    <div v-if="loading" class="text-muted">Caricamento…</div>
+
+    <template v-else>
     <div v-if="spendingVsIncome?.current_year_by_user?.length" class="row">
       <div v-for="u in spendingVsIncome.current_year_by_user" :key="u.user_id" class="col-md-6">
         <div class="card mb-3">
@@ -147,6 +156,7 @@ watch(selectedTypes, () => {
       :year="currentYear"
       :month="currentMonth"
     />
+    </template>
 
     <FilterYears @changed="onYearsChanged" />
     <FilterTypes @changed="selectedTypes = $event" />
