@@ -9,6 +9,7 @@ let subscription: { unsubscribe: () => void } | null = null
 export function connectCable() {
   const auth = useAuthStore()
   if (!auth.token) return
+  if (subscription) return
 
   if (consumer) {
     consumer.disconnect()

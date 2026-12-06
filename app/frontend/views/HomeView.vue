@@ -87,8 +87,13 @@ function onYearsChanged(years: number[]) {
     })
 }
 
+let chartsTimer: ReturnType<typeof setTimeout> | null = null
 watch(selectedTypes, () => {
-  loadCharts().catch(() => (failed.value = true))
+  if (chartsTimer) clearTimeout(chartsTimer)
+  chartsTimer = setTimeout(() => {
+    chartsTimer = null
+    loadCharts().catch(() => (failed.value = true))
+  }, 300)
 })
 </script>
 

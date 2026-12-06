@@ -21,12 +21,24 @@ export interface OperationPayload {
   day_of_month_repeat?: number | string
 }
 
+let maxPromise: Promise<MaxEntry[]> | null = null
+
 export const operationService = {
   getMax(): Promise<MaxEntry[]> {
-    return api.get<MaxEntry[]>('/operations/max.json').then((data) => {
-      useOperationsStore().setMax(data)
-      return data
-    })
+    const store = useOperationsStore()
+    if (store.maxByYear.length) return Promise.resolve(store.maxByYear)
+    if (!maxPromise) {
+      maxPromise = api
+        .get<MaxEntry[]>('/operations/max.json')
+        .then((data) => {
+          store.setMax(data)
+          return data
+        })
+        .finally(() => {
+          maxPromise = null
+        })
+    }
+    return maxPromise
   },
 
   spendingVsIncome: () => api.get<SpendingVsIncome>('/operations/spending_vs_income.json'),
@@ -46,7 +58,7 @@ export const operationService = {
 
   async getList(key?: string): Promise<Operation[]> {
     const store = useOperationsStore()
-    if (!store.maxByYear.length) await this.getMax()
+    await this.getMax()
     const url = key ? `/operations.json?q=${encodeURIComponent(key)}` : '/operations.json'
     const ops = await api.get<Operation[]>(url)
     if (!key) {
@@ -85,7 +97,7 @@ export const operationService = {
 
   async year(year: number): Promise<Operation[]> {
     const store = useOperationsStore()
-    if (!store.maxByYear.length) await this.getMax()
+    await this.getMax()
     if (!store.isFresh(year)) {
       store.setYear(year, await api.get<Operation[]>(`/operations/year/${year}.json`))
     }

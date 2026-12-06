@@ -24,7 +24,6 @@ onMounted(async () => {
 watch(
   () => store.maxByYear,
   () => { localOps.value = allFromStore() },
-  { deep: true },
 )
 
 async function search() {

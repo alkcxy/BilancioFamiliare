@@ -28,4 +28,19 @@ describe('operationService.year', () => {
     const maxCalls = vi.mocked(api.get).mock.calls.filter(([url]) => String(url).startsWith('/operations/max.json'))
     expect(maxCalls.length).toBe(1)
   })
+
+  it('dedupes concurrent getMax calls into one request', async () => {
+    const [a, b] = await Promise.all([operationService.getMax(), operationService.getMax()])
+    expect(a).toEqual(b)
+    const maxCalls = vi.mocked(api.get).mock.calls.filter(([url]) => String(url).startsWith('/operations/max.json'))
+    expect(maxCalls.length).toBe(1)
+  })
+
+  it('serves getMax from the store cache without a request once populated', async () => {
+    await operationService.getMax()
+    vi.mocked(api.get).mockClear()
+    const cached = await operationService.getMax()
+    expect(cached).toEqual([{ year: 2026, max: 5 }])
+    expect(vi.mocked(api.get).mock.calls.length).toBe(0)
+  })
 })

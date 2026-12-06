@@ -373,14 +373,18 @@ describe('ImportView', () => {
       expect(row.selectedDuplicate).toBeNull()
     })
 
-    it('triggers checkDuplicates when updateExisting becomes false', async () => {
+    it('triggers a debounced checkDuplicates when updateExisting becomes false', async () => {
+      vi.useFakeTimers()
+      mocks.apiPost.mockResolvedValue([])
       const wrapper = await mountView()
       const vm = wrapper.vm as any
       vm.rows.push(makeRow('Esselunga', { duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE, updateExisting: false }))
       const row = vm.rows[0] as Row
       vm.onOpUpdateExistingChange(row)
-      await flushPromises()
+      expect(mocks.apiPost).not.toHaveBeenCalled()
+      await vi.runAllTimersAsync()
       expect(mocks.apiPost).toHaveBeenCalledWith('/operations/check_duplicates.json', expect.any(Object))
+      vi.useRealTimers()
     })
   })
 

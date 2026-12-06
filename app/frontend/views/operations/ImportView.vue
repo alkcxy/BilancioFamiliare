@@ -110,7 +110,7 @@ const sourceAccount = ref('')
 
 function applyGlobalType() {
   if (globalTypeId.value) rows.value.forEach(r => { if (!r.typeId) r.typeId = globalTypeId.value })
-  checkDuplicates()
+  scheduleBatchDuplicatesCheck()
 }
 function applyGlobalUser() {
   if (globalUserId.value) {
@@ -276,7 +276,7 @@ function buildRowsFromCsv() {
     }
   })
   autoDeselectInternal()
-  checkDuplicates()
+  scheduleBatchDuplicatesCheck()
 }
 
 watch([dateCol, noteCol, amountCol], buildRowsFromCsv)
@@ -292,6 +292,15 @@ function scheduleDuplicatesCheck(row: Row) {
     _dupTimers.delete(row)
     await checkDuplicates(row)
   }, 2000))
+}
+
+let batchTimer: ReturnType<typeof setTimeout> | null = null
+function scheduleBatchDuplicatesCheck() {
+  if (batchTimer) clearTimeout(batchTimer)
+  batchTimer = setTimeout(() => {
+    batchTimer = null
+    checkDuplicates()
+  }, 2000)
 }
 
 function scheduleWithdrawalDuplicatesCheck(row: WithdrawalRow) {
@@ -434,7 +443,7 @@ function onOpUpdateExistingChange(row: Row) {
   } else {
     row.duplicates = null
     row.selectedDuplicate = null
-    checkDuplicates()
+    scheduleBatchDuplicatesCheck()
   }
 }
 

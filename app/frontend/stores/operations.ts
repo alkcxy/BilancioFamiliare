@@ -39,11 +39,13 @@ export const useOperationsStore = defineStore('operations', () => {
     if (!year) return
 
     if (data.max) {
-      maxByYear.value = maxByYear.value.map((entry) =>
+      const next = maxByYear.value.map((entry) =>
         entry.year === year && entry.max < data.max
           ? { ...entry, max: data.max, id: data.method === 'create' ? (data.message as Operation).id : entry.id }
           : entry,
       )
+      // same reference when nothing changed, so watchers on maxByYear do not refire
+      if (JSON.stringify(next) !== JSON.stringify(maxByYear.value)) maxByYear.value = next
     }
 
     const messages = (Array.isArray(data.message) ? data.message : [data.message]).filter(Boolean)
