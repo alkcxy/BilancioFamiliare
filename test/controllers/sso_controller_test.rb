@@ -5,11 +5,12 @@ class SsoControllerTest < ActionDispatch::IntegrationTest
     @user = users(:one)
   end
 
-  def authelia_headers(email: @user.email)
+  def authelia_headers(email: @user.email, internal: 'test-sso-secret')
     {
       'Remote-Email' => email,
       'Remote-User'  => 'userone',
-      'Remote-Name'  => @user.name
+      'Remote-Name'  => @user.name,
+      'X-Sso-Internal' => internal
     }
   end
 
@@ -22,7 +23,7 @@ class SsoControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "returns 400 when Remote-Email header is missing" do
-    get '/auth/sso', as: :json
+    get '/auth/sso', headers: { 'X-Sso-Internal' => 'test-sso-secret' }, as: :json
     assert_response :bad_request
   end
 
@@ -64,5 +65,26 @@ class SsoControllerTest < ActionDispatch::IntegrationTest
   test "SSO endpoint is accessible without prior JWT auth" do
     get '/auth/sso', headers: authelia_headers, as: :json
     assert_response :success
+  end
+
+  test "returns 403 when the internal proxy secret is missing or wrong" do
+    get '/auth/sso', headers: authelia_headers(internal: 'wrong'), as: :json
+    assert_response :forbidden
+    headers = authelia_headers
+    headers.delete('X-Sso-Internal')
+    get '/auth/sso', headers: headers, as: :json
+    assert_response :forbidden
+  end
+
+  test "issued token carries an exp claim" do
+    get '/auth/sso', headers: authelia_headers, as: :json
+    payload, _ = JWT.decode(
+      JSON.parse(response.body)['token'],
+      Rails.application.config.bilancio[:token_key_base],
+      true,
+      { algorithm: 'HS512' }
+    )
+    assert payload['exp'].present?
+    assert payload['exp'] > Time.now.to_i
   end
 end

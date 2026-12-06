@@ -26,6 +26,10 @@ In the production `.env` file, add:
 
 ```env
 AUTHELIA_ENABLED=true
+# Shared secret between nginx and Rails for /auth/sso: without it a direct
+# request to the Rails port could forge the Remote-* headers and mint a JWT.
+# Generate with: openssl rand -hex 32
+SSO_INTERNAL_SECRET=<openssl rand -hex 32>
 ```
 
 ---
@@ -63,6 +67,9 @@ location = /auth/sso {
     proxy_set_header Remote-User     $authelia_user;
     proxy_set_header Remote-Name     $authelia_name;
     proxy_set_header Remote-Email    $authelia_email;
+    # shared secret checked by SsoController: proves the request passed through
+    # this location (and Authelia) and not directly to the Rails port
+    proxy_set_header X-Sso-Internal  "$SSO_INTERNAL_SECRET";
 }
 ```
 
