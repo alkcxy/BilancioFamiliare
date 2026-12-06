@@ -43,7 +43,7 @@ const savingsCardTitle = computed(() => `Risparmi sui limiti di spesa — ${MONT
 
 function loadAll() {
   failed.value = false
-  summary.value = null
+  // keep the previous summary visible while reloading, to avoid flicker
   Promise.all([
     operationService.month(year.value, month.value),
     ...yearsToLoad.value.map((y) => operationService.year(y)),

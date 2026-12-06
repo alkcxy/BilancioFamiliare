@@ -52,7 +52,7 @@ const saldoAnno = computed(() =>
 
 function loadAll() {
   failed.value = false
-  summary.value = null
+  // keep the previous summary/charts visible while reloading, to avoid flicker
   Promise.all([
     ...yearsToLoad.value.map((y) => operationService.year(y)),
     operationService.periodSummary(year.value).then((s) => {
