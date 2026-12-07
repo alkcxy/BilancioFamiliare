@@ -26,6 +26,12 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  test "without withdrawals:read, GET /withdrawals/income_candidates.json is 403" do
+    get income_candidates_withdrawals_path(user_id: @user.id, amount: 100), headers: @t_headers, as: :json
+    assert_response :forbidden
+    assert_equal 'application/json', response.media_type
+  end
+
   test "types:create allows POST /types.json" do
     assert_difference('Type.count') do
       post types_path, params: { type: { name: "AI Cat" } }, headers: @t_headers, as: :json

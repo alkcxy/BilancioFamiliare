@@ -30,11 +30,11 @@ describe('OperationsList pagination', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    mocks.getList.mockResolvedValue({ operations: [], page: 1, per_page: 30, total: 0 })
+    mocks.getList.mockResolvedValue({ items: [], page: 1, per_page: 30, total: 0 })
   })
 
   it('loads page 1 on mount and shows the total count', async () => {
-    mocks.getList.mockResolvedValue({ operations: ops(30), page: 1, per_page: 30, total: 55 })
+    mocks.getList.mockResolvedValue({ items: ops(30), page: 1, per_page: 30, total: 55 })
     const wrapper = mount(OperationsList, { global: GLOBAL_STUBS })
     await flushPromises()
     expect(mocks.getList).toHaveBeenCalledWith(undefined, 1)
@@ -43,21 +43,21 @@ describe('OperationsList pagination', () => {
   })
 
   it('shows the pagination bar above and below the table', async () => {
-    mocks.getList.mockResolvedValue({ operations: ops(30), page: 1, per_page: 30, total: 55 })
+    mocks.getList.mockResolvedValue({ items: ops(30), page: 1, per_page: 30, total: 55 })
     const wrapper = mount(OperationsList, { global: GLOBAL_STUBS })
     await flushPromises()
     expect(wrapper.findAll('.pagination-bar').length).toBe(2)
-    expect(wrapper.findAll('#page-next').length).toBe(2)
-    expect(wrapper.findAll('#page-prev').length).toBe(2)
+    expect(wrapper.findAll('[data-testid="page-next"]').length).toBe(2)
+    expect(wrapper.findAll('[data-testid="page-prev"]').length).toBe(2)
   })
 
   it('loads the next page when clicking Avanti', async () => {
     mocks.getList.mockImplementation((key: string | undefined, page: number) =>
-      Promise.resolve({ operations: ops(25), page, per_page: 30, total: 55 }),
+      Promise.resolve({ items: ops(25), page, per_page: 30, total: 55 }),
     )
     const wrapper = mount(OperationsList, { global: GLOBAL_STUBS })
     await flushPromises()
-    await wrapper.findAll('#page-next')[0].trigger('click')
+    await wrapper.findAll('[data-testid="page-next"]')[0].trigger('click')
     await flushPromises()
     expect(mocks.getList).toHaveBeenLastCalledWith(undefined, 2)
     expect(wrapper.text()).toContain('Pagina 2 di 2')
@@ -65,11 +65,11 @@ describe('OperationsList pagination', () => {
 
   it('resets to page 1 on a new search', async () => {
     mocks.getList.mockImplementation((key: string | undefined, page: number) =>
-      Promise.resolve({ operations: ops(1), page, per_page: 30, total: 31 }),
+      Promise.resolve({ items: ops(1), page, per_page: 30, total: 31 }),
     )
     const wrapper = mount(OperationsList, { global: GLOBAL_STUBS })
     await flushPromises()
-    await wrapper.findAll('#page-next')[0].trigger('click')
+    await wrapper.findAll('[data-testid="page-next"]')[0].trigger('click')
     await flushPromises()
     await wrapper.find('input[type="search"]').setValue('caffe')
     await wrapper.find('button.btn-info').trigger('click')
@@ -78,7 +78,7 @@ describe('OperationsList pagination', () => {
   })
 
   it('reloads the current page when the operations store version changes', async () => {
-    mocks.getList.mockResolvedValue({ operations: ops(30), page: 1, per_page: 30, total: 55 })
+    mocks.getList.mockResolvedValue({ items: ops(30), page: 1, per_page: 30, total: 55 })
     const wrapper = mount(OperationsList, { global: GLOBAL_STUBS })
     await flushPromises()
     expect(mocks.getList).toHaveBeenCalledTimes(1)

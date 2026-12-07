@@ -63,14 +63,9 @@ class Operation < ApplicationRecord
     end
   end
 
-  # Expenses draw from withdrawals: each selected withdrawal must exist, belong
-  # to the same user and not be complete, and the sum of their remaining amounts
-  # must cover the operation amount. An income may instead be linked to one
-  # existing withdrawal (the cash deposit that was already withdrawn): the
-  # withdrawal must match the income amount and not be linked to another income.
-  # The rows are locked (ordered by id to avoid deadlocks) for the whole save
-  # transaction, so two concurrent operations cannot both spend the same
-  # remaining amount.
+  # Expenses: withdrawals must exist, same user, not complete, and cover the
+  # amount (rows locked to avoid deadlocks). Incomes may link one existing
+  # withdrawal with matching amount, not already linked to another income.
   def withdrawals_must_be_spendable
     all_ids = withdrawal_ids.uniq
     return if all_ids.blank?
@@ -79,28 +74,31 @@ class Operation < ApplicationRecord
       errors.add(:withdrawal_ids, 'prelievo non trovato')
       return
     end
+    already_linked_ids = persisted? ? OperationWithdrawal.where(operation_id: id).pluck(:withdrawal_id).to_set : Set.new
+    income_linked_ids = OperationWithdrawal.linked_to_income(except_operation_id: id).pluck(:withdrawal_id).to_set
     selected.each do |w|
       if w.user_id != user_id
         errors.add(:withdrawal_ids, "prelievo di un altro utente")
         next
       end
+      if sign == '+' && w.amount != amount
+        errors.add(:withdrawal_ids, "il prelievo non corrisponde all'importo dell'entrata")
+      end
       # existing links may stay even if the withdrawal became complete in the meantime
-      already_linked = persisted? && OperationWithdrawal.exists?(operation_id: id, withdrawal_id: w.id)
-      next if already_linked
+      next if already_linked_ids.include?(w.id)
       if w.complete?
         errors.add(:withdrawal_ids, "prelievo completo")
       end
       next unless sign == '+'
-      if w.amount.to_f != amount.to_f
-        errors.add(:withdrawal_ids, "il prelievo non corrisponde all'importo dell'entrata")
-      end
-      if OperationWithdrawal.joins(:operation)
-          .where(withdrawal_id: w.id, operations: { sign: '+' })
-          .where.not(operation_id: id || 0).exists?
+      if income_linked_ids.include?(w.id)
         errors.add(:withdrawal_ids, "prelievo già associato a un'altra entrata")
       end
     end
     return if errors[:withdrawal_ids].any?
+    if sign == '+' && all_ids.size > 1
+      errors.add(:withdrawal_ids, "un'entrata può collegare un solo prelievo")
+      return
+    end
     if sign == '-'
       remaining = selected.sum { |w| w.remaining_amount(except: self).to_f }
       if remaining < amount.to_f

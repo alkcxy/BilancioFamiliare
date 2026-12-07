@@ -39,7 +39,7 @@ function wd(id: number): Withdrawal {
 }
 
 function pageOf(list: Withdrawal[]) {
-  return { withdrawals: list, page: 1, per_page: 30, total: list.length }
+  return { items: list, page: 1, per_page: 30, total: list.length }
 }
 
 describe('WithdrawalsArchive', () => {

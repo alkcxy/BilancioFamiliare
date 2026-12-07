@@ -40,7 +40,7 @@ function wd(id: number, opts: { complete?: boolean; archive?: boolean; remaining
 }
 
 function pageOf(list: Withdrawal[]) {
-  return { withdrawals: list, page: 1, per_page: 30, total: list.length }
+  return { items: list, page: 1, per_page: 30, total: list.length }
 }
 
 describe('WithdrawalsAll', () => {
@@ -87,7 +87,6 @@ describe('WithdrawalsAll', () => {
 
     expect(mocks.archive).toHaveBeenCalledWith(2)
     await flushPromises()
-    expect(wrapper.text()).not.toContain('Prelievo 2')
     expect(wrapper.text()).not.toContain('Prelievo 2')
     expect(wrapper.text()).toContain('Prelievo 1')
   })

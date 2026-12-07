@@ -172,4 +172,34 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
     assert_not op.valid?
     assert op.errors[:withdrawal_ids].any?
   end
+
+  test "an existing income link stays valid on update even if the withdrawal became complete" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = build_income(account: @cash, amount: 100)
+    op.withdrawal_ids = [w.id]
+    op.save!
+    w.update!(complete: true)
+    op.note = 'aggiornata'
+    assert op.valid?
+    assert op.save
+  end
+
+  test "income cannot link two withdrawals" do
+    w1 = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    w2 = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = build_income(account: @cash, amount: 100)
+    op.withdrawal_ids = [w1.id, w2.id]
+    assert_not op.valid?
+    assert op.errors[:withdrawal_ids].any?
+  end
+
+  test "changing the amount of a linked income is rejected (withdrawal amount must match)" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = build_income(account: @cash, amount: 100)
+    op.withdrawal_ids = [w.id]
+    op.save!
+    op.amount = 50
+    assert_not op.valid?
+    assert op.errors[:withdrawal_ids].any?
+  end
 end

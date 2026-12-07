@@ -16,7 +16,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / perPage)))
 
 async function load() {
   const res = await operationService.getList(key.value || undefined, page.value)
-  localOps.value = res.operations
+  localOps.value = res.items
   total.value = res.total
   page.value = res.page
 }
@@ -47,9 +47,7 @@ async function destroy(id: number) {
   await load()
 }
 
-const sorted = computed(() =>
-  [...localOps.value].sort((a, b) => b.date.localeCompare(a.date)),
-)
+// the server already orders by date DESC; no client-side re-sort of the page
 </script>
 
 <template>
@@ -68,7 +66,7 @@ const sorted = computed(() =>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="op in sorted" :key="op.id">
+        <tr v-for="op in localOps" :key="op.id">
           <td>{{ op.date }}</td>
           <td>{{ op.type.name }}</td>
           <td>{{ op.user.name }}</td>

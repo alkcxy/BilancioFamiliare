@@ -43,7 +43,7 @@ function wd(id: number, remaining: number, account: Withdrawal['account'] = null
 }
 
 function pageOf(list: Withdrawal[]) {
-  return { withdrawals: list, page: 1, per_page: 30, total: list.length }
+  return { items: list, page: 1, per_page: 30, total: list.length }
 }
 
 describe('WithdrawalsList', () => {
@@ -112,7 +112,7 @@ describe('WithdrawalsList', () => {
     expect(wrapper.findAll('.pagination-bar').length).toBe(2)
     expect(mocks.getList).toHaveBeenCalledWith(undefined, 1)
 
-    await wrapper.findAll('#page-next')[0].trigger('click')
+    await wrapper.findAll('[data-testid="page-next"]')[0].trigger('click')
     await flushPromises()
     expect(mocks.getList).toHaveBeenLastCalledWith(undefined, 2)
     expect(wrapper.text()).toContain('Pagina 2 di 2')

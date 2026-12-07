@@ -254,16 +254,20 @@ async function loadWithdrawals(userId: number | null) {
 }
 
 let incomeTimer: ReturnType<typeof setTimeout> | null = null
+let incomeSeq = 0
 
 async function loadIncomeCandidates() {
   if (!isCashIncome.value || !userId.value || !amount.value || amount.value <= 0) {
     incomeCandidates.value = []
     return
   }
+  const seq = ++incomeSeq
   const uid = userId.value
   const amt = amount.value
   const opId = isEdit.value ? Number(route.params.id) : null
-  incomeCandidates.value = await withdrawalService.incomeCandidates(uid, amt, opId)
+  const res = await withdrawalService.incomeCandidates(uid, amt, opId)
+  // drop stale responses: only the last issued request may update the list
+  if (seq === incomeSeq) incomeCandidates.value = res
 }
 
 watch([sign, accountId, amount, userId], () => {
@@ -321,6 +325,13 @@ onMounted(async () => {
   })
 })
 
+// expenses draw from the selected withdrawals; an income links at most one
+// existing withdrawal chosen by the user
+const payloadWithdrawalIds = computed<number[]>(() => {
+  if (sign.value === '-') return withdrawalIds.value
+  return existingIncomeWithdrawalId.value != null ? [existingIncomeWithdrawalId.value] : []
+})
+
 async function submit() {
   submitted.value = true
   errors.value = []
@@ -350,7 +361,7 @@ async function submit() {
     sign: sign.value as '+' | '-',
     amount: amount.value!,
     note: note.value,
-    withdrawal_ids: sign.value === '-' ? withdrawalIds.value : (existingIncomeWithdrawalId.value != null ? [existingIncomeWithdrawalId.value] : []),
+    withdrawal_ids: payloadWithdrawalIds.value,
   }
 
   if (!isEdit.value && repeat.value === 1) {

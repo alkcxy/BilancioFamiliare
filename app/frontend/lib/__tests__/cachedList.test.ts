@@ -41,6 +41,12 @@ describe('makePagedList', () => {
     expect(a.length).toBe(35)
   })
 
+  it('dedupes concurrent getList calls into one request', async () => {
+    const list = makePagedList<{ id: number }, 'things'>('/things.json', 'things')
+    await Promise.all([list.getList(), list.getList(), list.getList()])
+    expect(vi.mocked(api.get).mock.calls.filter(([u]) => String(u).includes('page=1')).length).toBe(1)
+  })
+
   it('getPage fetches a single page without touching the full-list cache', async () => {
     const list = makePagedList<{ id: number }>('/things.json', 'things')
     const p = await list.getPage(2)

@@ -625,6 +625,25 @@ describe('OperationForm', () => {
       wrapper.unmount()
     })
 
+    it('stays usable and sends empty withdrawal_ids when the candidates request fails', async () => {
+      vi.useFakeTimers()
+      mocks.wdIncomeCandidates.mockRejectedValue(new Error('HTTP 500'))
+      const wrapper = await mountForm()
+      await fillRequiredFields(wrapper)
+      await wrapper.find('#op-sign').setValue('+')
+      await wrapper.find('#op-account').setValue('9')
+      await wrapper.find('#op-amount').setValue(100)
+      await vi.advanceTimersByTimeAsync(400)
+      await flushPromises()
+
+      expect(wrapper.find('#op-income-withdrawal').exists()).toBe(true)
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '+', withdrawal_ids: [] }))
+      wrapper.unmount()
+    })
+
     it('does not show the existing-withdrawal select for an income on a non-cash account', async () => {
       vi.useFakeTimers()
       const wrapper = await mountForm()

@@ -32,7 +32,7 @@ describe('AccountsList', () => {
     await flushPromises()
     expect(wrapper.findAll('.pagination-bar').length).toBe(2)
     expect(mocks.getPage).toHaveBeenCalledWith(1)
-    await wrapper.findAll('#page-next')[0].trigger('click')
+    await wrapper.findAll('[data-testid="page-next"]')[0].trigger('click')
     await flushPromises()
     expect(mocks.getPage).toHaveBeenLastCalledWith(2)
   })

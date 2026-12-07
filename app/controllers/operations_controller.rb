@@ -4,8 +4,9 @@ class OperationsController < ApplicationController
 
   # GET /operations.json?page=1&per_page=30 — paginated list (default 30, max 100 per page)
   def index
-    @operations = Operation.includes(:type, :user, :account, withdrawals: :operations)
-                           .references(:type, :user).order('operations.date DESC')
+    # preload only: no references/joins, so limit/offset/count apply to
+    # operations rows, not to joined rows (a has_many join would skew pages)
+    @operations = Operation.includes(:type, :user, :account, withdrawals: :operations).order('operations.date DESC')
     if params[:year]
       @operations.where!(year: params[:year])
     end
@@ -16,7 +17,10 @@ class OperationsController < ApplicationController
       @operations.where!(type_id: params[:type_id])
     end
     if params[:q]
-      @operations.where!("operations.note like :key or operations.amount like :key or users.name like :key or types.name like :key", key: "%"+params[:q]+"%")
+      key = "%#{params[:q]}%"
+      type_ids = Type.where("name like ?", key).select(:id)
+      user_ids = User.where("name like ?", key).select(:id)
+      @operations.where!("operations.note like :key or operations.amount like :key or operations.type_id in (:t) or operations.user_id in (:u)", key: key, t: type_ids, u: user_ids)
     end
     @operations = paginate_list(@operations)
   end

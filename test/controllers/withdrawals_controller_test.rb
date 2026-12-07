@@ -141,8 +141,25 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "income_candidates rejects invalid amount" do
-    get income_candidates_withdrawals_path(user_id: @user.id, amount: 0), headers: @headers, as: :json
-    assert_response :unprocessable_content
+    [0, 'abc', ''].each do |bad|
+      get income_candidates_withdrawals_path(user_id: @user.id, amount: bad), headers: @headers, as: :json
+      assert_response :unprocessable_content
+      assert_equal 'application/json', response.media_type
+      assert_equal 'invalid amount', JSON.parse(response.body)['error']
+    end
+  end
+
+  test "income_candidates excludes archived withdrawals and defaults to the current user" do
+    archived = Withdrawal.create!(amount: 100, date: Date.today, user: @user, archive: true, complete: true)
+    match = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    other = Withdrawal.create!(amount: 100, date: Date.today, user: users(:two))
+
+    get income_candidates_withdrawals_path(amount: 100), headers: @headers, as: :json
+    assert_response :success
+    ids = JSON.parse(response.body).map { |w| w['id'] }
+    assert_includes ids, match.id
+    assert_not_includes ids, archived.id
+    assert_not_includes ids, other.id
   end
 
   test "income_candidates returns 401 without auth token" do

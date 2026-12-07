@@ -14,7 +14,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / perPage)))
 
 async function load() {
   const res = await withdrawalService.getArchive(page.value)
-  withdrawals.value = res.withdrawals
+  withdrawals.value = res.items
   total.value = res.total
   page.value = res.page
 }

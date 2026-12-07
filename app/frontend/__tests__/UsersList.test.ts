@@ -26,7 +26,7 @@ describe('UsersList', () => {
     vi.mocked(userService.getPage).mockImplementation((page = 1) =>
       Promise.resolve({ items: [{ ...USERS[0], id: page }], page, per_page: 30, total: 55 }),
     )
-    await wrapper.findAll('#page-next')[0].trigger('click')
+    await wrapper.findAll('[data-testid="page-next"]')[0].trigger('click')
     await flushPromises()
     expect(vi.mocked(userService.getPage)).toHaveBeenLastCalledWith(2)
     expect(wrapper.text()).toContain('Pagina 2 di 2')

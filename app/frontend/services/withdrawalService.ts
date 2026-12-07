@@ -1,5 +1,15 @@
 import { api } from '../lib/api'
-import type { IncomeCandidate, Withdrawal, WithdrawalListPage } from '../types'
+import { fetchAllPages, PER_PAGE } from '../lib/cachedList'
+import type { IncomeCandidate, ListPage, Withdrawal } from '../types'
+
+function pageOf<T>(key: string, url: string): Promise<ListPage<T>> {
+  return api.get<{ page: number; per_page: number; total: number } & Record<string, T[]>>(url).then((res) => ({
+    items: res[key],
+    page: res.page,
+    per_page: res.per_page,
+    total: res.total,
+  }))
+}
 
 interface WithdrawalPayload {
   date: string
@@ -12,24 +22,16 @@ interface WithdrawalPayload {
 }
 
 export const withdrawalService = {
-  getList: (userId?: number, page = 1) => {
-    const params = new URLSearchParams({ page: String(page), per_page: '30' })
+  getList: (userId?: number, page = 1): Promise<ListPage<Withdrawal>> => {
+    const params = new URLSearchParams({ page: String(page), per_page: String(PER_PAGE) })
     if (userId != null) params.set('user_id', String(userId))
-    return api.get<WithdrawalListPage>(`/withdrawals.json?${params.toString()}`)
+    return pageOf<Withdrawal>('withdrawals', `/withdrawals.json?${params.toString()}`)
   },
-  getAll: (page = 1) => api.get<WithdrawalListPage>(`/withdrawals/all.json?page=${page}&per_page=30`),
-  getArchive: (page = 1) => api.get<WithdrawalListPage>(`/withdrawals/archive.json?page=${page}&per_page=30`),
+  getAll: (page = 1) => pageOf<Withdrawal>('withdrawals', `/withdrawals/all.json?page=${page}&per_page=${PER_PAGE}`),
+  getArchive: (page = 1) => pageOf<Withdrawal>('withdrawals', `/withdrawals/archive.json?page=${page}&per_page=${PER_PAGE}`),
   // every open withdrawal across all pages, for consumers that need the full
   // list (the operation form's cash picker)
-  getListAllPages: async (userId?: number): Promise<Withdrawal[]> => {
-    const first = await withdrawalService.getList(userId, 1)
-    const all = [...first.withdrawals]
-    const pages = Math.ceil(first.total / first.per_page)
-    for (let p = 2; p <= pages; p++) {
-      all.push(...(await withdrawalService.getList(userId, p)).withdrawals)
-    }
-    return all
-  },
+  getListAllPages: (userId?: number): Promise<Withdrawal[]> => fetchAllPages((p) => withdrawalService.getList(userId, p)),
   incomeCandidates: (userId: number, amount: number, operationId?: number | null) => {
     const params = new URLSearchParams({ user_id: String(userId), amount: String(amount) })
     if (operationId != null) params.set('operation_id', String(operationId))

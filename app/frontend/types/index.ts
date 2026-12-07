@@ -258,13 +258,6 @@ export interface ListPage<T> {
   total: number
 }
 
-export interface WithdrawalListPage {
-  withdrawals: Withdrawal[]
-  page: number
-  per_page: number
-  total: number
-}
-
 export interface IncomeCandidate {
   id: number
   date: string

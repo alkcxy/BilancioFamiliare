@@ -69,7 +69,7 @@ describe('operationService.getList', () => {
       return Promise.resolve([])
     })
     const res = await operationService.getList('test', 2)
-    expect(res).toEqual(page)
+    expect(res).toEqual({ items: [{ id: 1 }], page: 2, per_page: 30, total: 55 })
     const call = vi.mocked(api.get).mock.calls.find(([url]) => String(url).startsWith('/operations.json'))
     expect(String(call?.[0])).toContain('page=2')
     expect(String(call?.[0])).toContain('per_page=30')

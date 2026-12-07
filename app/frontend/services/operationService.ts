@@ -1,13 +1,7 @@
 import { api } from '../lib/api'
+import { PER_PAGE } from '../lib/cachedList'
 import { useOperationsStore } from '../stores/operations'
-import type { ChartDatasets, Operation, MaxEntry, OperationType, PeriodSummary, SpendingLimitStatus, SpendingVsIncome } from '../types'
-
-export interface OperationListPage {
-  operations: Operation[]
-  page: number
-  per_page: number
-  total: number
-}
+import type { ChartDatasets, ListPage, Operation, MaxEntry, OperationType, PeriodSummary, SpendingLimitStatus, SpendingVsIncome } from '../types'
 
 export interface OperationPayload {
   date: string
@@ -64,10 +58,11 @@ export const operationService = {
       `/operations/spending_limit_status.json?type_id=${params.type_id}&date=${params.date}&amount=${params.amount}&sign=${params.sign}${params.exclude_id != null ? `&exclude_id=${params.exclude_id}` : ''}`,
     ),
 
-  async getList(key?: string, page = 1): Promise<OperationListPage> {
-    const params = new URLSearchParams({ page: String(page), per_page: '30' })
+  async getList(key?: string, page = 1): Promise<ListPage<Operation>> {
+    const params = new URLSearchParams({ page: String(page), per_page: String(PER_PAGE) })
     if (key) params.set('q', key)
-    return api.get<OperationListPage>(`/operations.json?${params.toString()}`)
+    const res = await api.get<{ page: number; per_page: number; total: number; operations: Operation[] }>(`/operations.json?${params.toString()}`)
+    return { items: res.operations, page: res.page, per_page: res.per_page, total: res.total }
   },
 
   get: (id: number | string) => api.get<Operation>(`/operations/${id}.json`),
