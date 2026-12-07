@@ -22,6 +22,8 @@ describe('bankLogoPath', () => {
     ['Satispay', '/logos/satispay.svg'],
     ['Trade Republic', '/logos/trade-republic.svg'],
     ['isybank', '/logos/isybank.svg'],
+    ['Monte dei Paschi di Siena', '/logos/monte-dei-paschi.png'],
+    ['Conto Montepaschi', '/logos/monte-dei-paschi.png'],
     ['Conto TradeRepublic', '/logos/trade-republic.svg'],
   ])('maps "%s" to %s', (name, expected) => {
     expect(bankLogoPath(name)).toBe(expected)

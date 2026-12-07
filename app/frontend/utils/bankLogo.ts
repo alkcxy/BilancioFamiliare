@@ -15,6 +15,8 @@ const LOGO_BY_KEYWORD: Record<string, string> = {
   poste: '/logos/poste-italiane.svg',
   intesa: '/logos/intesa-sanpaolo.svg',
   isybank: '/logos/isybank.svg',
+  'monte dei paschi': '/logos/monte-dei-paschi.png',
+  montepaschi: '/logos/monte-dei-paschi.png',
   banco: '/logos/banco-bpm.svg',
   bper: '/logos/bper.svg',
   bpm: '/logos/banco-bpm.svg',
