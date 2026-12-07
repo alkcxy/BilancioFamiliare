@@ -38,6 +38,7 @@ async function destroy(id: number) {
     <table class="table table-striped table-hover">
       <thead>
         <tr>
+          <th class="col-icon"></th>
           <th>Nome</th>
           <th>IBAN</th>
           <th colspan="2"></th>
@@ -45,9 +46,13 @@ async function destroy(id: number) {
       </thead>
       <tbody>
         <tr v-for="account in accounts" :key="account.id">
+          <td class="col-icon">
+            <span class="account-icon">
+              <img v-if="logoFor(account)" :src="logoFor(account)" class="account-logo" :alt="account.name" @error="onLogoError(account)" />
+              <i v-else :class="['bi', accountIcon(account.cash)]" aria-hidden="true"></i>
+            </span>
+          </td>
           <td>
-            <img v-if="logoFor(account)" :src="logoFor(account)" class="account-logo" :alt="account.name" @error="onLogoError(account)" />
-            <i v-else :class="['bi', accountIcon(account.cash)]" aria-hidden="true"></i>
             {{ account.name }}
             <span v-if="cashBadge(account.cash)" class="badge ms-1" :class="cashBadge(account.cash)!.class">{{ cashBadge(account.cash)!.label }}</span>
           </td>
@@ -63,10 +68,19 @@ async function destroy(id: number) {
 </template>
 
 <style scoped>
+.col-icon {
+  width: 2.5rem;
+}
+.account-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+}
 .account-logo {
-  height: 1.25rem;
-  width: auto;
-  margin-right: 0.35rem;
-  vertical-align: middle;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
 }
 </style>
