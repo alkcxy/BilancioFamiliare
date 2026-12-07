@@ -265,9 +265,15 @@ async function loadIncomeCandidates() {
   const uid = userId.value
   const amt = amount.value
   const opId = isEdit.value ? Number(route.params.id) : null
-  const res = await withdrawalService.incomeCandidates(uid, amt, opId)
-  // drop stale responses: only the last issued request may update the list
-  if (seq === incomeSeq) incomeCandidates.value = res
+  try {
+    const res = await withdrawalService.incomeCandidates(uid, amt, opId)
+    // drop stale responses: only the last issued request may update the list
+    if (seq === incomeSeq) incomeCandidates.value = res
+  } catch {
+    // the picker stays usable with no candidates: the income just creates a
+    // new automatic withdrawal
+    if (seq === incomeSeq) incomeCandidates.value = []
+  }
 }
 
 watch([sign, accountId, amount, userId], () => {
