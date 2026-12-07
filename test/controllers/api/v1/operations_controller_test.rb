@@ -150,4 +150,56 @@ class Api::V1::OperationsControllerTest < ActionDispatch::IntegrationTest
     post '/api/v1/operations', params: { amount: 999, type: @type.name, withdrawal_ids: [w.id] }, headers: @headers, as: :json
     assert_response :unprocessable_content
   end
+
+  test "expense on the cash account auto-links open withdrawals FIFO" do
+    reset_withdrawals!
+    cash = accounts(:cash)
+    w = Withdrawal.create!(amount: 100, date: Date.current, user: @user)
+    post '/api/v1/operations', params: { amount: 30, type: @type.name, account: cash.name }, headers: @headers, as: :json
+    assert_response :created
+    op = Operation.order(:id).last
+    assert_equal cash.id, op.account_id
+    assert_equal [w.id], op.withdrawal_ids
+  end
+
+  test "expense on the cash account not covered by open withdrawals returns 422 and creates nothing" do
+    reset_withdrawals!
+    cash = accounts(:cash)
+    w = Withdrawal.create!(amount: 20, date: Date.current, user: @user)
+    assert_no_difference('Operation.count') do
+      assert_no_difference('OperationWithdrawal.count') do
+        post '/api/v1/operations', params: { amount: 70, type: @type.name, account: cash.id }, headers: @headers, as: :json
+      end
+    end
+    assert_response :unprocessable_content
+    assert_match(/coprono/, response.body)
+    assert_equal 20, w.reload.remaining_amount.to_f
+  end
+
+  test "expense on a non-cash account does not auto-link withdrawals" do
+    reset_withdrawals!
+    bank = accounts(:one)
+    Withdrawal.create!(amount: 500, date: Date.current, user: @user)
+    post '/api/v1/operations', params: { amount: 30, type: @type.name, account: bank.name }, headers: @headers, as: :json
+    assert_response :created
+    assert_empty Operation.order(:id).last.withdrawal_ids
+  end
+
+  test "income on the cash account creates and links the auto withdrawal" do
+    cash = accounts(:cash)
+    assert_difference('Withdrawal.count', 1) do
+      post '/api/v1/operations', params: { amount: 50, type: @type.name, sign: '+', account: cash.id }, headers: @headers, as: :json
+    end
+    assert_response :created
+    op = Operation.order(:id).last
+    assert_equal cash.id, op.account_id
+    assert_equal 1, op.reload.withdrawal_ids.size
+  end
+
+  private
+
+  def reset_withdrawals!
+    OperationWithdrawal.delete_all
+    Withdrawal.delete_all
+  end
 end

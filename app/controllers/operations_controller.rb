@@ -240,8 +240,9 @@ class OperationsController < ApplicationController
     render json: {
       created: created.size,
       operations: created.map { |op|
-        op.as_json(only: [:id, :date, :note, :amount, :sign],
+        op.as_json(only: [:id, :date, :note, :amount, :sign, :account_id],
                    include: { type: { only: [:name] }, user: { only: [:name] } })
+          .merge('withdrawal_ids' => op.reload.withdrawal_ids)
       }
     }, status: :created
   end

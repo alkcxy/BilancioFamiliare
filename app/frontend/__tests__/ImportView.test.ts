@@ -27,6 +27,15 @@ vi.mock('../services/userService', () => ({
   userService: { getList: () => Promise.resolve([{ id: 1, name: 'Tester' }]) },
 }))
 
+vi.mock('../services/accountService', () => ({
+  accountService: {
+    getList: () => Promise.resolve([
+      { id: 7, name: 'Conto UniCredit', cash: false },
+      { id: 9, name: 'Cassa contanti', cash: true },
+    ]),
+  },
+}))
+
 vi.mock('../services/operationService', () => ({
   operationService: { bulkCreate: mocks.bulkCreate, put: mocks.opPut },
 }))
@@ -564,6 +573,48 @@ describe('ImportView', () => {
       await flushPromises()
       expect(mocks.wdPost).toHaveBeenCalledWith(expect.objectContaining({ note: 'Normal ATM' }))
       expect(mocks.wdPut).toHaveBeenCalledWith(20, expect.objectContaining({ note: 'Existing ATM' }))
+    })
+
+    it('sends the selected source account_id in bulk/put/withdrawal payloads, prefixing notes with its name', async () => {
+      const wrapper = await mountView()
+      const vm = wrapper.vm as any
+      vm.sourceAccountId = 9
+      vm.rows.push(
+        makeRow('Normal row'),
+        makeRow('Linked row', { updateExisting: true, duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE }),
+      )
+      const wdDuplicate = { ...DUPLICATE, id: 20 }
+      vm.withdrawalRows.push(makeWdRow('ATM'), makeWdRow('Existing ATM', { duplicates: [wdDuplicate], selectedDuplicate: wdDuplicate, updateExisting: true }))
+      await vm.submit()
+      await flushPromises()
+      const bulkPayload: any[] = mocks.bulkCreate.mock.calls[0][0]
+      expect(bulkPayload[0].account_id).toBe(9)
+      expect(bulkPayload[0].note).toBe('Cassa contanti Normal row')
+      expect(mocks.opPut).toHaveBeenCalledWith(77, expect.objectContaining({ account_id: 9, note: 'Cassa contanti Linked row' }))
+      expect(mocks.wdPost).toHaveBeenCalledWith(expect.objectContaining({ account_id: 9, note: 'Cassa contanti ATM' }))
+      expect(mocks.wdPut).toHaveBeenCalledWith(20, expect.objectContaining({ account_id: 9, note: 'Cassa contanti Existing ATM' }))
+    })
+
+    it('sends account_id null and no note prefix when no source account is selected', async () => {
+      const wrapper = await mountView()
+      const vm = wrapper.vm as any
+      vm.sourceAccountId = null
+      vm.rows.push(makeRow('Normal row'))
+      await vm.submit()
+      await flushPromises()
+      const bulkPayload: any[] = mocks.bulkCreate.mock.calls[0][0]
+      expect(bulkPayload[0].account_id).toBeNull()
+      expect(bulkPayload[0].note).toBe('Normal row')
+    })
+
+    it('offers the accounts in the source account select', async () => {
+      const wrapper = await mountView()
+      const vm = wrapper.vm as any
+      vm.rows.push(makeRow('Normal row'))
+      await nextTick()
+      const options = wrapper.findAll('#import-account option').map(o => o.text())
+      expect(options).toContain('Conto UniCredit')
+      expect(options).toContain('Cassa contanti')
     })
 
     it('marks created ops as action="created" and updated ops as action="updated"', async () => {
