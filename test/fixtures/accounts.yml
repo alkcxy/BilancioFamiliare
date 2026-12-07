@@ -1,4 +1,4 @@
-# Table name: accounts (id, name, iban, created_at, updated_at)
+# Table name: accounts (id, name, iban, cash, created_at, updated_at)
 
 one:
   name: Conto UniCredit
@@ -7,3 +7,7 @@ one:
 two:
   name: Carta Revolut
   iban: IT60X0542811101000000654321
+
+cash:
+  name: Cassa contanti
+  cash: true

@@ -4,19 +4,19 @@ class WithdrawalsController < ApplicationController
 
   # GET /withdrawals.json — open withdrawals, optionally filtered by user_id
   def index
-    base = Withdrawal.where(complete: false).includes(:operations)
+    base = Withdrawal.where(complete: false).includes(:operations, :account)
     base = base.where(user_id: params[:user_id]) if params[:user_id].present?
     @withdrawals = base
   end
 
   # GET /withdrawals/all.json
   def all
-    @withdrawals = Withdrawal.where(archive: false).includes(:operations)
+    @withdrawals = Withdrawal.where(archive: false).includes(:operations, :account)
   end
 
   # GET /withdrawals/all.json
   def archive
-    @withdrawals = Withdrawal.where(archive: true, complete: true).includes(:operations)
+    @withdrawals = Withdrawal.where(archive: true, complete: true).includes(:operations, :account)
   end
 
   # POST /withdrawals/check_duplicates.json
@@ -115,6 +115,8 @@ class WithdrawalsController < ApplicationController
         format.json { render json: @withdrawal.errors, status: :unprocessable_content }
       end
     end
+  rescue ActiveRecord::InvalidForeignKey
+    render json: { account_id: ['conto non trovato'] }, status: :unprocessable_content
   end
 
   # PATCH/PUT /withdrawals/1.json
@@ -128,6 +130,8 @@ class WithdrawalsController < ApplicationController
         format.json { render json: @withdrawal.errors, status: :unprocessable_content }
       end
     end
+  rescue ActiveRecord::InvalidForeignKey
+    render json: { account_id: ['conto non trovato'] }, status: :unprocessable_content
   end
 
   # DELETE /withdrawals/1.json
@@ -141,7 +145,7 @@ class WithdrawalsController < ApplicationController
   private
     # Use callbacks to share common setup or constraints between actions.
     def set_withdrawal
-      @withdrawal = Withdrawal.includes(:operations).find(params[:id])
+      @withdrawal = Withdrawal.includes(:operations, :account).find(params[:id])
     end
 
     def wd_match(wd, kind)
@@ -151,6 +155,6 @@ class WithdrawalsController < ApplicationController
 
     # Never trust parameters from the scary internet, only allow the white list through.
     def withdrawal_params
-      params.require(:withdrawal).permit(:amount, :date, :note, :user_id, :complete, :archive)
+      params.require(:withdrawal).permit(:amount, :date, :note, :user_id, :complete, :archive, :account_id)
     end
 end

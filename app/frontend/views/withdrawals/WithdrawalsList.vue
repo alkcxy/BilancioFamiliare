@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { withdrawalService } from '../../services/withdrawalService'
 import { currency } from '../../utils/format'
+import { accountBadge } from '../../utils/bankLogo'
 import type { Withdrawal } from '../../types'
 
 const withdrawals = ref<Withdrawal[]>([])
@@ -29,12 +30,18 @@ async function archive(id: number) {
     <h1>Prelievi</h1>
     <div class="table-responsive">
     <table class="table table-striped table-hover">
-      <thead><tr><th>Data</th><th>Note</th><th>Utente</th><th>Importo</th><th>Rimanenti</th><th colspan="4"></th></tr></thead>
+      <thead><tr><th>Data</th><th>Note</th><th>Utente</th><th>Conto</th><th>Importo</th><th>Rimanenti</th><th colspan="4"></th></tr></thead>
       <tbody>
         <tr v-for="w in withdrawals" :key="w.id">
           <td>{{ w.date }}</td>
           <td><pre>{{ w.note }}</pre></td>
           <td>{{ w.user.name }}</td>
+          <td>
+            <template v-if="w.account">
+              {{ w.account.name }}
+              <span v-if="accountBadge(w.account.cash)" class="badge ms-1" :class="accountBadge(w.account.cash)!.class">{{ accountBadge(w.account.cash)!.label }}</span>
+            </template>
+          </td>
           <td>{{ currency(w.amount) }}</td>
           <td>
             <span v-if="(w.remaining ?? 0) <= 0" class="badge bg-danger">esaurito</span>

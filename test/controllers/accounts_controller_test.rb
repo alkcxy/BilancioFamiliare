@@ -31,6 +31,16 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_nil JSON.parse(response.body)['iban']
   end
 
+  test "description is optional and returned in the JSON" do
+    post accounts_path, params: { account: { name: "Conto note", description: "Conto per le spese comuni" } }, headers: @headers, as: :json
+    assert_response :created
+    assert_equal "Conto per le spese comuni", JSON.parse(response.body)['description']
+
+    post accounts_path, params: { account: { name: "Senza descrizione" } }, headers: @headers, as: :json
+    assert_response :created
+    assert_nil JSON.parse(response.body)['description']
+  end
+
   test "create with duplicate name returns 422" do
     assert_no_difference('Account.count') do
       post accounts_path, params: { account: { name: @account.name.upcase } }, headers: @headers, as: :json
@@ -90,5 +100,31 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   test "create returns 401 without auth token" do
     post accounts_path, params: { account: { name: "X" } }, as: :json
     assert_response :unauthorized
+  end
+  test "create with cash returns cash in JSON" do
+    post accounts_path, params: { account: { name: "Contanti", cash: true } }, headers: @headers, as: :json
+    assert_response :created
+    assert_equal true, JSON.parse(response.body)['cash']
+  end
+
+  test "cash defaults to false when not sent" do
+    post accounts_path, params: { account: { name: "Solo nome" } }, headers: @headers, as: :json
+    assert_response :created
+    assert_equal false, JSON.parse(response.body)['cash']
+  end
+
+  test "update can toggle cash" do
+    patch account_path(@account), params: { account: { cash: true } }, headers: @headers, as: :json
+    assert_response :success
+    assert_equal true, @account.reload.cash
+    assert_equal true, JSON.parse(response.body)['cash']
+  end
+
+  test "index includes the cash flag for every account" do
+    get accounts_path, headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert json.any?
+    assert json.all? { |a| a.key?('cash') }
   end
 end

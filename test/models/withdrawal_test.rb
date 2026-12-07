@@ -104,4 +104,15 @@ class WithdrawalTest < ActiveSupport::TestCase
     assert_equal true, w.reload.complete
     assert_equal true, w.archive
   end
+  test "auto defaults to false and account is optional" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    assert_equal false, w.auto
+    assert_nil w.account_id
+  end
+
+  test "can belong to an account" do
+    account = accounts(:one)
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: account)
+    assert_equal account, w.reload.account
+  end
 end

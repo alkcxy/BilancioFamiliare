@@ -1,9 +1,21 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { accountService } from '../../services/accountService'
+import { bankLogoPath, accountIcon, accountBadge } from '../../utils/bankLogo'
 import type { Account } from '../../types'
 
 const accounts = ref<Account[]>([])
+const brokenLogos = ref<Set<string>>(new Set())
+
+function logoFor(account: Account): string | null {
+  const logo = bankLogoPath(account.name)
+  return logo && !brokenLogos.value.has(logo) ? logo : null
+}
+
+function onLogoError(account: Account) {
+  const logo = bankLogoPath(account.name)
+  if (logo) brokenLogos.value.add(logo)
+}
 
 onMounted(async () => {
   accounts.value = await accountService.getList()
@@ -26,6 +38,7 @@ async function destroy(id: number) {
     <table class="table table-striped table-hover">
       <thead>
         <tr>
+          <th class="col-icon"></th>
           <th>Nome</th>
           <th>IBAN</th>
           <th colspan="2"></th>
@@ -33,7 +46,17 @@ async function destroy(id: number) {
       </thead>
       <tbody>
         <tr v-for="account in accounts" :key="account.id">
-          <td>{{ account.name }}</td>
+          <td class="col-icon">
+            <span class="account-badge">
+              <img v-if="logoFor(account)" :src="logoFor(account)" class="account-logo" :alt="account.name" @error="onLogoError(account)" />
+              <i v-else :class="['bi', accountIcon(account.cash)]" aria-hidden="true"></i>
+            </span>
+          </td>
+          <td>
+            {{ account.name }}
+            <span v-if="accountBadge(account.cash)" class="badge ms-1" :class="accountBadge(account.cash)!.class">{{ accountBadge(account.cash)!.label }}</span>
+            <div v-if="account.description" class="text-muted small">{{ account.description }}</div>
+          </td>
           <td>{{ account.iban ?? '' }}</td>
           <td><router-link :to="`/accounts/${account.id}/edit`" class="btn btn-sm btn-warning">✏</router-link></td>
           <td><button type="button" class="btn btn-sm btn-danger" @click="destroy(account.id)">🗑</button></td>
@@ -44,3 +67,24 @@ async function destroy(id: number) {
     <router-link to="/accounts/new" class="btn btn-primary">Nuovo conto</router-link>
   </div>
 </template>
+
+<style scoped>
+.col-icon {
+  width: 2.5rem;
+}
+.account-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.375rem;
+  overflow: hidden;
+}
+.account-logo {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+</style>

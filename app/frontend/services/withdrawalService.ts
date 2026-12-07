@@ -8,6 +8,7 @@ interface WithdrawalPayload {
   note?: string
   complete?: boolean
   archive?: boolean
+  account_id?: number | null
 }
 
 export const withdrawalService = {

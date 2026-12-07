@@ -23,6 +23,7 @@ export interface OperationAccount {
   id: number
   name: string
   iban: string | null
+  cash?: boolean
 }
 
 export interface Operation {
@@ -90,6 +91,8 @@ export interface Account {
   id: number
   name: string
   iban: string | null
+  cash: boolean
+  description: string | null
   created_at: string
   updated_at: string
   url: string
@@ -236,6 +239,9 @@ export interface Withdrawal {
   user_id: number
   complete: boolean
   archive: boolean
+  auto: boolean
+  account_id: number | null
+  account?: OperationAccount | null
   user: OperationUser
   operations?: WithdrawalOperation[]
   remaining?: number
