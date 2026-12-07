@@ -19,6 +19,22 @@ class TypesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "index paginates with 30 per page by default and exposes total" do
+    35.times { |i| Type.create!(name: "Categoria #{i}") }
+    get types_path, headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal 1, json['page']
+    assert_equal 30, json['per_page']
+    assert_equal 30, json['types'].size
+    assert_equal Type.count, json['total']
+
+    get types_path(page: 2), headers: @headers, as: :json
+    json2 = JSON.parse(response.body)
+    assert_equal 2, json2['page']
+    assert_equal json['total'] - 30, json2['types'].size
+  end
+
   test "should get new" do
     get new_type_path, headers: @headers, as: :json
     assert_response :success

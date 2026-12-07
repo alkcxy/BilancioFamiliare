@@ -251,6 +251,13 @@ export interface Withdrawal {
   url: string
 }
 
+export interface ListPage<T> {
+  items: T[]
+  page: number
+  per_page: number
+  total: number
+}
+
 export interface WithdrawalListPage {
   withdrawals: Withdrawal[]
   page: number

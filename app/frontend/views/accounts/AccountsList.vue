@@ -1,11 +1,29 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { accountService } from '../../services/accountService'
 import { bankLogoPath, accountIcon, accountBadge } from '../../utils/bankLogo'
+import PaginationBar from '../../components/PaginationBar.vue'
 import type { Account } from '../../types'
 
 const accounts = ref<Account[]>([])
 const brokenLogos = ref<Set<string>>(new Set())
+const page = ref(1)
+const perPage = 30
+const total = ref(0)
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / perPage)))
+
+async function load() {
+  const res = await accountService.getPage(page.value)
+  accounts.value = res.items
+  total.value = res.total
+  page.value = res.page
+}
+
+async function goTo(p: number) {
+  if (p < 1 || p > totalPages.value || p === page.value) return
+  page.value = p
+  await load()
+}
 
 function logoFor(account: Account): string | null {
   const logo = bankLogoPath(account.name)
@@ -17,14 +35,12 @@ function onLogoError(account: Account) {
   if (logo) brokenLogos.value.add(logo)
 }
 
-onMounted(async () => {
-  accounts.value = await accountService.getList()
-})
+onMounted(load)
 
 async function destroy(id: number) {
   if (!confirm('Eliminare questo conto? Le operazioni collegate resteranno senza conto.')) return
   await accountService.destroy(id)
-  accounts.value = accounts.value.filter((a) => a.id !== id)
+  await load()
 }
 </script>
 
@@ -34,6 +50,7 @@ async function destroy(id: number) {
     <p class="text-muted">
       Carte, banche e conti usati per i pagamenti (uscite) o per ricevere i soldi (entrate).
     </p>
+    <PaginationBar :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <div class="table-responsive">
     <table class="table table-striped table-hover">
       <thead>
@@ -63,6 +80,7 @@ async function destroy(id: number) {
         </tr>
       </tbody>
     </table>
+    <PaginationBar class="mt-2" :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     </div>
     <router-link to="/accounts/new" class="btn btn-primary">Nuovo conto</router-link>
   </div>

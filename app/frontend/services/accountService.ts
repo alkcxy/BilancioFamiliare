@@ -1,11 +1,12 @@
 import { api } from '../lib/api'
-import { makeCachedList } from '../lib/cachedList'
+import { makePagedList } from '../lib/cachedList'
 import type { Account } from '../types'
 
-const listCache = makeCachedList<Account>('/accounts.json')
+const listCache = makePagedList<Account>('/accounts.json', 'accounts')
 
 export const accountService = {
   getList: listCache.getList,
+  getPage: listCache.getPage,
   get: (id: number | string) => api.get<Account>(`/accounts/${id}.json`),
   post: (account: Partial<Account>) => api.post<Account>('/accounts.json', { account }).then((r) => { listCache.invalidate(); return r }),
   put: (id: number | string, account: Partial<Account>) => api.patch<Account>(`/accounts/${id}.json`, { account }).then((r) => { listCache.invalidate(); return r }),

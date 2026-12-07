@@ -1,10 +1,11 @@
 class TypesController < ApplicationController
   before_action :authorize
   before_action :set_type, only: [:show, :edit, :update, :destroy]
-  before_action :types_list, only: [:index, :new, :create, :edit, :update]
+  before_action :types_list, only: [:new, :create, :edit, :update]
 
-  # GET /types.json
+  # GET /types.json?page=1&per_page=30
   def index
+    @types = paginate_list(Type.order("name ASC"))
   end
 
   # GET /types/1.json

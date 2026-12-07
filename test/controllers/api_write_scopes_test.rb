@@ -129,7 +129,7 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   test "users index never exposes password_digest, even to API tokens" do
     get users_path, headers: @r_headers, as: :json
     assert_response :success
-    JSON.parse(response.body).each do |u|
+    JSON.parse(response.body)['users'].each do |u|
       assert_not u.key?('password_digest'), "password_digest leaked for user #{u['id']}"
     end
   end

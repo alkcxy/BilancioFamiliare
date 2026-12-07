@@ -4,7 +4,7 @@ class AccountsController < ApplicationController
 
   # GET /accounts.json
   def index
-    @accounts = Account.order("name ASC")
+    @accounts = paginate_list(Account.order("name ASC"))
   end
 
   # GET /accounts/1.json
