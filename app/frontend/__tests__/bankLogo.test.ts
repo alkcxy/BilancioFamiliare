@@ -21,6 +21,7 @@ describe('bankLogoPath', () => {
     ['Amazon Pay', '/logos/amazon.svg'],
     ['Satispay', '/logos/satispay.svg'],
     ['Trade Republic', '/logos/trade-republic.svg'],
+    ['isybank', '/logos/isybank.svg'],
     ['Conto TradeRepublic', '/logos/trade-republic.svg'],
   ])('maps "%s" to %s', (name, expected) => {
     expect(bankLogoPath(name)).toBe(expected)
