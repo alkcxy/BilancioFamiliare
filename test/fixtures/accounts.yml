@@ -1,4 +1,4 @@
-# Table name: accounts (id, name, iban, created_at, updated_at)
+# Table name: accounts (id, name, iban, cash, created_at, updated_at)
 
 one:
   name: Conto UniCredit

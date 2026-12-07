@@ -1110,4 +1110,16 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_response :created
   end
+
+  test "create income on a non-cash account creates no withdrawal and returns cash false" do
+    bank = accounts(:one)
+    assert_equal false, bank.cash
+    assert_no_difference('Withdrawal.count') do
+      post operations_path, params: { operation: { amount: 200, date: Date.current, sign: '+', type_id: types(:two).id, user_id: @user.id, account_id: bank.id } }, headers: @headers, as: :json
+    end
+    assert_response :created
+    json = JSON.parse(response.body)
+    assert_equal false, json['account']['cash']
+    assert_equal [], json['withdrawals']
+  end
 end

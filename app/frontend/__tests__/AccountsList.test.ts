@@ -8,6 +8,7 @@ vi.mock('../services/accountService', () => ({
       Promise.resolve([
         { id: 1, name: 'Conto UniCredit', iban: 'IT60X0542811101000000123456', cash: false, created_at: '', updated_at: '', url: '' },
         { id: 2, name: 'Contanti', iban: null, cash: true, created_at: '', updated_at: '', url: '' },
+        { id: 3, name: 'Conto Misterioso', iban: null, cash: false, created_at: '', updated_at: '', url: '' },
       ]),
     destroy: vi.fn(),
   },
@@ -18,11 +19,43 @@ describe('AccountsList', () => {
     const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
     await flushPromises()
     const rows = wrapper.findAll('tbody tr')
-    expect(rows).toHaveLength(2)
+    expect(rows).toHaveLength(3)
     expect(wrapper.text()).toContain('Conto UniCredit')
     expect(wrapper.text()).toContain('IT60X0542811101000000123456')
     expect(wrapper.text()).toContain('Contanti')
     expect(wrapper.text()).toContain('IBAN')
+  })
+
+  it('shows the bank logo image for recognized bank names', async () => {
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    const uniRow = wrapper.findAll('tbody tr').find((r) => r.text().includes('Conto UniCredit'))!
+    const img = uniRow.find('img.account-logo')
+    expect(img.exists()).toBe(true)
+    expect(img.attributes('src')).toBe('/logos/unicredit.svg')
+    expect(uniRow.find('i.bi').exists()).toBe(false)
+  })
+
+  it('falls back to the cash icon for cash accounts and the bank icon otherwise when the name is not recognized', async () => {
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    const rows = wrapper.findAll('tbody tr')
+    const cashRow = rows.find((r) => r.text().includes('Contanti'))!
+    const unknownRow = rows.find((r) => r.text().includes('Conto Misterioso'))!
+    expect(cashRow.find('i.bi-cash').exists()).toBe(true)
+    expect(unknownRow.find('i.bi-bank').exists()).toBe(true)
+    expect(unknownRow.find('img.account-logo').exists()).toBe(false)
+  })
+
+  it('falls back to the icon when the logo file fails to load', async () => {
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    const uniRow = wrapper.findAll('tbody tr').find((r) => r.text().includes('Conto UniCredit'))!
+    const img = uniRow.find('img.account-logo')
+    expect(img.exists()).toBe(true)
+    await img.trigger('error')
+    expect(uniRow.find('img.account-logo').exists()).toBe(false)
+    expect(uniRow.find('i.bi-bank').exists()).toBe(true)
   })
 
   it('shows a Contanti badge only on cash accounts', async () => {
@@ -31,7 +64,9 @@ describe('AccountsList', () => {
     const rows = wrapper.findAll('tbody tr')
     const cashRow = rows.find((r) => r.text().includes('Contanti'))!
     const bankRow = rows.find((r) => r.text().includes('Conto UniCredit'))!
+    const unknownRow = rows.find((r) => r.text().includes('Conto Misterioso'))!
     expect(cashRow.find('.badge').text()).toContain('Contanti')
     expect(bankRow.find('.badge').exists()).toBe(false)
+    expect(unknownRow.find('.badge').exists()).toBe(false)
   })
 })

@@ -36,6 +36,14 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
     end
   end
 
+  test "income on a non-cash account (cash false) creates no withdrawal" do
+    non_cash = accounts(:two)
+    assert_equal false, non_cash.cash
+    assert_no_difference('Withdrawal.count') do
+      build_income(account: non_cash).save!
+    end
+  end
+
   test "expense on a cash account creates no withdrawal" do
     assert_no_difference('Withdrawal.count') do
       build_income(account: @cash, sign: '-', amount: 40).save!

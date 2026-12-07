@@ -265,6 +265,7 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
     assert_equal false, json['auto']
     assert_equal account.id, json['account']['id']
     assert_equal account.name, json['account']['name']
+    assert_equal account.cash, json['account']['cash']
   end
 
   test "create with a nonexistent account_id returns 422 with an account_id error" do

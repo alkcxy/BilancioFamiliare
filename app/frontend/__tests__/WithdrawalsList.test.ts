@@ -68,7 +68,7 @@ describe('WithdrawalsList', () => {
     expect(wrapper.text()).toContain('70,00')
   })
 
-  it('shows a Conto column with the account name and a Contanti badge for cash accounts', async () => {
+  it('shows a Conto column with the account name and a Contanti badge only for cash accounts', async () => {
     mocks.getList.mockResolvedValue([
       wd(1, 70, { id: 7, name: 'Contanti', iban: null, cash: true }),
       wd(2, 12.5, { id: 8, name: 'Conto UniCredit', iban: 'IT60', cash: false }),
@@ -80,7 +80,8 @@ describe('WithdrawalsList', () => {
     expect(wrapper.text()).toContain('Contanti')
     expect(wrapper.text()).toContain('Conto UniCredit')
     const badges = wrapper.findAll('.badge').map((b) => b.text())
-    expect(badges).toContain('Contanti')
+    expect(badges.some((b) => b.includes('Contanti'))).toBe(true)
+    expect(badges.some((b) => b.includes('Banca'))).toBe(false)
   })
 
   it('shows the Archive button only on exhausted withdrawals and archives them', async () => {
