@@ -2,7 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { withdrawalService } from '../../services/withdrawalService'
 import { currency } from '../../utils/format'
-import { cashBadge } from '../../utils/bankLogo'
+import { accountBadge } from '../../utils/bankLogo'
 import type { Withdrawal } from '../../types'
 
 const withdrawals = ref<Withdrawal[]>([])
@@ -32,7 +32,7 @@ async function destroy(id: number) {
           <td>
             <template v-if="w.account">
               {{ w.account.name }}
-              <span v-if="cashBadge(w.account.cash)" class="badge ms-1" :class="cashBadge(w.account.cash)!.class">{{ cashBadge(w.account.cash)!.label }}</span>
+              <span v-if="accountBadge(w.account.cash)" class="badge ms-1" :class="accountBadge(w.account.cash)!.class">{{ accountBadge(w.account.cash)!.label }}</span>
             </template>
           </td>
           <td>{{ currency(w.amount) }}</td>

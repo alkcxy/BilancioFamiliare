@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { bankLogoPath, accountIcon, cashBadge } from '../utils/bankLogo'
+import { bankLogoPath, accountIcon, accountBadge } from '../utils/bankLogo'
 
 describe('bankLogoPath', () => {
   it.each([
@@ -50,15 +50,16 @@ describe('accountIcon', () => {
   })
 })
 
-describe('cashBadge', () => {
+describe('accountBadge', () => {
   it('returns a Contanti badge for cash accounts', () => {
-    expect(cashBadge(true)?.label).toContain('Contanti')
-    expect(cashBadge(true)?.class).toMatch(/bg-/)
+    expect(accountBadge(true)?.label).toContain('Contanti')
+    expect(accountBadge(true)?.class).toMatch(/bg-/)
   })
 
-  it('returns null for non-cash or missing flag', () => {
-    expect(cashBadge(false)).toBeNull()
-    expect(cashBadge(undefined)).toBeNull()
-    expect(cashBadge(null)).toBeNull()
+  it('returns a Banca badge for non-cash accounts, null only when the flag is missing', () => {
+    expect(accountBadge(false)?.label).toContain('Banca')
+    expect(accountBadge(false)?.class).toMatch(/bg-/)
+    expect(accountBadge(undefined)).toBeNull()
+    expect(accountBadge(null)).toBeNull()
   })
 })

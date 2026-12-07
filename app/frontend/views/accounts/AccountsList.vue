@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { accountService } from '../../services/accountService'
-import { bankLogoPath, accountIcon, cashBadge } from '../../utils/bankLogo'
+import { bankLogoPath, accountIcon, accountBadge } from '../../utils/bankLogo'
 import type { Account } from '../../types'
 
 const accounts = ref<Account[]>([])
@@ -38,6 +38,7 @@ async function destroy(id: number) {
     <table class="table table-striped table-hover">
       <thead>
         <tr>
+          <th class="col-icon"></th>
           <th>Nome</th>
           <th>IBAN</th>
           <th colspan="2"></th>
@@ -45,13 +46,15 @@ async function destroy(id: number) {
       </thead>
       <tbody>
         <tr v-for="account in accounts" :key="account.id">
-          <td>
-            <span class="account-badge me-1">
+          <td class="col-icon">
+            <span class="account-badge">
               <img v-if="logoFor(account)" :src="logoFor(account)" class="account-logo" :alt="account.name" @error="onLogoError(account)" />
               <i v-else :class="['bi', accountIcon(account.cash)]" aria-hidden="true"></i>
             </span>
+          </td>
+          <td>
             {{ account.name }}
-            <span v-if="cashBadge(account.cash)" class="badge ms-1" :class="cashBadge(account.cash)!.class">{{ cashBadge(account.cash)!.label }}</span>
+            <span v-if="accountBadge(account.cash)" class="badge ms-1" :class="accountBadge(account.cash)!.class">{{ accountBadge(account.cash)!.label }}</span>
           </td>
           <td>{{ account.iban ?? '' }}</td>
           <td><router-link :to="`/accounts/${account.id}/edit`" class="btn btn-sm btn-warning">✏</router-link></td>
@@ -65,15 +68,17 @@ async function destroy(id: number) {
 </template>
 
 <style scoped>
+.col-icon {
+  width: 2.5rem;
+}
 .account-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 2rem;
+  height: 2rem;
   border: 1px solid var(--bs-border-color);
   border-radius: 0.375rem;
-  vertical-align: middle;
   overflow: hidden;
 }
 .account-logo {

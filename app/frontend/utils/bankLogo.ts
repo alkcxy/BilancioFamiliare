@@ -38,12 +38,15 @@ export function accountIcon(cash: boolean | null | undefined): string {
   return cash ? 'bi-cash' : 'bi-bank'
 }
 
-export interface CashBadge {
+export interface AccountBadge {
   label: string
   class: string
 }
 
-// Badge shown only on cash accounts, null otherwise.
-export function cashBadge(cash: boolean | null | undefined): CashBadge | null {
-  return cash ? { label: '💵 Contanti', class: 'bg-info' } : null
+// Badge that distinguishes cash from bank accounts; null when there is no account.
+export function accountBadge(cash: boolean | null | undefined): AccountBadge | null {
+  if (cash === null || cash === undefined) return null
+  return cash
+    ? { label: '💵 Contanti', class: 'bg-info' }
+    : { label: '🏦 Banca', class: 'bg-secondary' }
 }

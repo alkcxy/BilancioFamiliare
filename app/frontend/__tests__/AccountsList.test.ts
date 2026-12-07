@@ -34,9 +34,10 @@ describe('AccountsList', () => {
     expect(img.exists()).toBe(true)
     expect(img.attributes('src')).toBe('/logos/unicredit.svg')
     expect(uniRow.find('i.bi').exists()).toBe(false)
-    // logo inside a fixed-size badge next to the name
-    expect(uniRow.find('td .account-badge img.account-logo').exists()).toBe(true)
-    expect(uniRow.find('td').text()).toContain('Conto UniCredit')
+    // logo in its own fixed-size column, name and badge in the next cell
+    expect(uniRow.find('td.col-icon .account-badge img.account-logo').exists()).toBe(true)
+    const cells = uniRow.findAll('td')
+    expect(cells[1].text()).toContain('Conto UniCredit')
   })
 
   it('falls back to the cash icon for cash accounts and the bank icon otherwise when the name is not recognized', async () => {
@@ -61,7 +62,7 @@ describe('AccountsList', () => {
     expect(uniRow.find('i.bi-bank').exists()).toBe(true)
   })
 
-  it('shows a Contanti badge only on cash accounts', async () => {
+  it('shows a Contanti badge on cash accounts and a Banca badge on the others', async () => {
     const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
     await flushPromises()
     const rows = wrapper.findAll('tbody tr')
@@ -69,7 +70,7 @@ describe('AccountsList', () => {
     const bankRow = rows.find((r) => r.text().includes('Conto UniCredit'))!
     const unknownRow = rows.find((r) => r.text().includes('Conto Misterioso'))!
     expect(cashRow.find('.badge').text()).toContain('Contanti')
-    expect(bankRow.find('.badge').exists()).toBe(false)
-    expect(unknownRow.find('.badge').exists()).toBe(false)
+    expect(bankRow.find('.badge').text()).toContain('Banca')
+    expect(unknownRow.find('.badge').text()).toContain('Banca')
   })
 })
