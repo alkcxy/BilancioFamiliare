@@ -8,7 +8,7 @@ const route = useRoute()
 const router = useRouter()
 
 const isEdit = computed(() => !!route.params.id)
-const account = ref<Partial<Account>>({ name: '', iban: '' })
+const account = ref<Partial<Account>>({ name: '', iban: '', cash: false })
 const submitted = ref(false)
 const errors = ref<string[]>([])
 
@@ -27,7 +27,7 @@ async function submit() {
     return
   }
 
-  const payload = { name: account.value.name, iban: account.value.iban?.trim() || null }
+  const payload = { name: account.value.name, iban: account.value.iban?.trim() || null, cash: account.value.cash ?? false }
 
   try {
     if (isEdit.value) {
@@ -64,6 +64,15 @@ async function submit() {
         <div class="col-sm-10">
           <input id="account-iban" v-model="account.iban" type="text" class="form-control"
                  placeholder="IT60X0542811101000000123456" maxlength="34" />
+        </div>
+      </div>
+
+      <div class="row mb-3">
+        <div class="offset-sm-2 col-sm-10">
+          <div class="form-check">
+            <input id="account-cash" v-model="account.cash" type="checkbox" class="form-check-input" />
+            <label for="account-cash" class="form-check-label">Contanti</label>
+          </div>
         </div>
       </div>
 

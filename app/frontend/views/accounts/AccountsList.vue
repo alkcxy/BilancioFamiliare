@@ -33,7 +33,9 @@ async function destroy(id: number) {
       </thead>
       <tbody>
         <tr v-for="account in accounts" :key="account.id">
-          <td>{{ account.name }}</td>
+          <td>{{ account.name }}
+            <span v-if="account.cash" class="badge bg-info ms-1">💵 Contanti</span>
+          </td>
           <td>{{ account.iban ?? '' }}</td>
           <td><router-link :to="`/accounts/${account.id}/edit`" class="btn btn-sm btn-warning">✏</router-link></td>
           <td><button type="button" class="btn btn-sm btn-danger" @click="destroy(account.id)">🗑</button></td>

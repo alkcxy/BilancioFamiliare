@@ -254,4 +254,76 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
     json = JSON.parse(response.body)
     assert json.none? { |m| m['id'] == @withdrawal.id }
   end
+  test "create with a valid account_id returns 201 and the account in JSON" do
+    account = accounts(:one)
+    assert_difference('Withdrawal.count') do
+      post withdrawals_url, params: { withdrawal: { amount: 100, date: Date.current, account_id: account.id } }, headers: @headers, as: :json
+    end
+    assert_response :created
+    json = JSON.parse(response.body)
+    assert_equal account.id, json['account_id']
+    assert_equal false, json['auto']
+    assert_equal account.id, json['account']['id']
+    assert_equal account.name, json['account']['name']
+  end
+
+  test "create with a nonexistent account_id returns 422 with an account_id error" do
+    assert_no_difference('Withdrawal.count') do
+      post withdrawals_url, params: { withdrawal: { amount: 100, date: Date.current, account_id: 999999 } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+    assert JSON.parse(response.body)['account_id'].any?
+  end
+
+  test "create without account_id is allowed and returns a null account" do
+    post withdrawals_url, params: { withdrawal: { amount: 100, date: Date.current } }, headers: @headers, as: :json
+    assert_response :created
+    json = JSON.parse(response.body)
+    assert json.key?('account_id')
+    assert_nil json['account_id']
+    assert json.key?('account')
+    assert_nil json['account']
+  end
+
+  test "update can set and clear account_id" do
+    account = accounts(:two)
+    patch withdrawal_url(@withdrawal), params: { withdrawal: { account_id: account.id } }, headers: @headers, as: :json
+    assert_response :success
+    assert_equal account.id, JSON.parse(response.body)['account_id']
+    patch withdrawal_url(@withdrawal), params: { withdrawal: { account_id: nil } }, headers: @headers, as: :json
+    assert_response :success
+    assert_nil @withdrawal.reload.account_id
+  end
+
+  test "update with a nonexistent account_id returns 422" do
+    patch withdrawal_url(@withdrawal), params: { withdrawal: { account_id: 999999 } }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+    assert JSON.parse(response.body)['account_id'].any?
+  end
+
+  test "index, all, archive and show include the linked account and the auto flag" do
+    account = accounts(:one)
+    open_w = Withdrawal.create!(amount: 100, date: Date.current, user: @user, account: account)
+    archived_w = Withdrawal.create!(amount: 80, date: Date.current, user: @user, account: account, archive: true)
+
+    get withdrawals_url, headers: @headers, as: :json
+    assert_response :success
+    row = JSON.parse(response.body).find { |x| x['id'] == open_w.id }
+    assert_equal account.name, row['account']['name']
+    assert_equal false, row['auto']
+
+    get all_withdrawals_path, headers: @headers, as: :json
+    assert_response :success
+    row = JSON.parse(response.body).find { |x| x['id'] == open_w.id }
+    assert_equal account.id, row['account_id']
+
+    get archive_withdrawals_path, headers: @headers, as: :json
+    assert_response :success
+    row = JSON.parse(response.body).find { |x| x['id'] == archived_w.id }
+    assert_equal account.name, row['account']['name']
+
+    get withdrawal_url(open_w), headers: @headers, as: :json
+    assert_response :success
+    assert_equal account.name, JSON.parse(response.body)['account']['name']
+  end
 end

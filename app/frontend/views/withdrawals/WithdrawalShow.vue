@@ -34,6 +34,9 @@ async function archive() {
     </div>
     <p><strong>Data del ritiro:</strong> {{ w.date }}</p>
     <p><strong>Utente:</strong> {{ w.user.name }}</p>
+    <p v-if="w.account"><strong>Conto:</strong> {{ w.account.name }}
+      <span v-if="w.account.cash" class="badge bg-info ms-1">Contanti</span>
+    </p>
     <p><strong>Prelevati:</strong> {{ currency(w.amount) }}</p>
     <p><strong>Spesi in operazioni collegate:</strong> {{ currency(spent) }}</p>
     <p><strong>Rimanenti:</strong> {{ currency(remaining) }}</p>

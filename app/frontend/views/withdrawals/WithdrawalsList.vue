@@ -29,12 +29,18 @@ async function archive(id: number) {
     <h1>Prelievi</h1>
     <div class="table-responsive">
     <table class="table table-striped table-hover">
-      <thead><tr><th>Data</th><th>Note</th><th>Utente</th><th>Importo</th><th>Rimanenti</th><th colspan="4"></th></tr></thead>
+      <thead><tr><th>Data</th><th>Note</th><th>Utente</th><th>Conto</th><th>Importo</th><th>Rimanenti</th><th colspan="4"></th></tr></thead>
       <tbody>
         <tr v-for="w in withdrawals" :key="w.id">
           <td>{{ w.date }}</td>
           <td><pre>{{ w.note }}</pre></td>
           <td>{{ w.user.name }}</td>
+          <td>
+            <template v-if="w.account">
+              {{ w.account.name }}
+              <span v-if="w.account.cash" class="badge bg-info ms-1">Contanti</span>
+            </template>
+          </td>
           <td>{{ currency(w.amount) }}</td>
           <td>
             <span v-if="(w.remaining ?? 0) <= 0" class="badge bg-danger">esaurito</span>

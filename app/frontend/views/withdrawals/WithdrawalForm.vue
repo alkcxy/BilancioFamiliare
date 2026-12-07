@@ -3,8 +3,9 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { withdrawalService } from '../../services/withdrawalService'
 import { userService } from '../../services/userService'
+import { accountService } from '../../services/accountService'
 import { useAuthStore } from '../../stores/auth'
-import type { User } from '../../types'
+import type { User, Account } from '../../types'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,12 +18,16 @@ const amount = ref<number | null>(null)
 const note = ref('')
 const complete = ref(false)
 const archive = ref(false)
+const accountId = ref<number | null>(null)
 const users = ref<User[]>([])
+const accounts = ref<Account[]>([])
 const submitted = ref(false)
 const errors = ref<string[]>([])
 
 onMounted(async () => {
-  users.value = await userService.getList()
+  const [userList, accountList] = await Promise.all([userService.getList(), accountService.getList()])
+  users.value = userList
+  accounts.value = accountList
   if (isEdit.value) {
     const w = await withdrawalService.get(route.params.id as string)
     date.value = `${w.year}-${String(w.month).padStart(2, '0')}-${String(w.day).padStart(2, '0')}`
@@ -31,6 +36,7 @@ onMounted(async () => {
     note.value = w.note
     complete.value = w.complete
     archive.value = w.archive
+    accountId.value = w.account_id
   } else {
     userId.value = auth.currentUser?.id ?? null
   }
@@ -50,6 +56,7 @@ async function submit() {
     note: note.value,
     complete: complete.value,
     archive: archive.value,
+    account_id: accountId.value,
   }
 
   const saved = isEdit.value
@@ -85,6 +92,15 @@ async function submit() {
         <label for="wd-amount" class="col-sm-2 col-form-label">Prelevati</label>
         <div class="col-sm-10">
           <input id="wd-amount" v-model.number="amount" type="number" step="0.1" class="form-control" />
+        </div>
+      </div>
+      <div class="row mb-3">
+        <label for="wd-account" class="col-sm-2 col-form-label">Conto</label>
+        <div class="col-sm-10">
+          <select id="wd-account" v-model.number="accountId" class="form-control">
+            <option :value="null">Nessun conto</option>
+            <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+          </select>
         </div>
       </div>
       <div class="row mb-3">

@@ -30,6 +30,9 @@ class Operation < ApplicationRecord
   # linked withdrawals (their JSON embeds remaining) and the other operations
   # linked to the same withdrawals (their JSON embeds the withdrawals' remaining)
   after_save :touch_withdrawals_and_siblings
+  after_create :create_auto_withdrawal_for_cash_income
+  before_destroy :collect_auto_withdrawal_ids, prepend: true
+  after_destroy :destroy_orphaned_auto_withdrawals
 
   def touch_withdrawals_and_siblings
     ids = withdrawal_ids
@@ -67,14 +70,18 @@ class Operation < ApplicationRecord
   # concurrent operations cannot both spend the same remaining amount.
   # except: self on update avoids counting the existing links twice.
   def withdrawals_must_be_spendable
-    if withdrawal_ids.present? && sign != '-'
+    all_ids = withdrawal_ids.uniq
+    # Auto withdrawals may also be linked to their '+' income operation, so the
+    # sign and (for incomes) the coverage checks apply to manual withdrawals only.
+    # The same-user and complete checks apply to every linked withdrawal.
+    manual_ids = all_ids - Withdrawal.where(id: all_ids, auto: true).ids
+    if manual_ids.present? && sign != '-'
       errors.add(:withdrawal_ids, 'collegabili solo a operazioni di spesa')
       return
     end
-    return if withdrawal_ids.blank?
-    ids = withdrawal_ids.uniq
-    selected = Withdrawal.where(id: ids).lock.order(:id).to_a
-    if selected.size != ids.size
+    return if all_ids.blank?
+    selected = Withdrawal.where(id: all_ids).lock.order(:id).to_a
+    if selected.size != all_ids.size
       errors.add(:withdrawal_ids, 'prelievo non trovato')
       return
     end
@@ -90,8 +97,9 @@ class Operation < ApplicationRecord
       end
     end
     return if errors[:withdrawal_ids].any?
-    remaining = selected.sum { |w| w.remaining_amount(except: self).to_f }
-    if remaining < amount.to_f
+    coverage_ids = sign == '-' ? all_ids : manual_ids
+    remaining = selected.select { |w| coverage_ids.include?(w.id) }.sum { |w| w.remaining_amount(except: self).to_f }
+    if coverage_ids.present? && remaining < amount.to_f
       errors.add(:withdrawal_ids, "i prelievi selezionati non coprono l'importo")
     end
   end
@@ -506,6 +514,25 @@ class Operation < ApplicationRecord
     names = Type.where(id: sums.keys).index_by(&:id)
     sums.map { |master_id, amount| { type_id: master_id, name: names[master_id]&.name || 'Altro', amount: amount.to_f } }
       .sort_by { |row| -row[:amount] }
+  end
+
+  # A cash income on a cash account automatically becomes a withdrawal
+  # linked back to the operation, so the money is tracked from the start.
+  def create_auto_withdrawal_for_cash_income
+    return unless sign == '+' && account&.cash?
+    withdrawal = Withdrawal.create!(user: user, amount: amount, date: date, note: note, account: account, auto: true)
+    operation_withdrawals.create!(withdrawal: withdrawal)
+  end
+
+  def collect_auto_withdrawal_ids
+    @auto_withdrawal_ids = withdrawals.where(auto: true).ids
+  end
+
+  # Once the join rows are gone, an auto withdrawal with no operations left is removed.
+  def destroy_orphaned_auto_withdrawals
+    Withdrawal.where(id: @auto_withdrawal_ids).find_each do |w|
+      w.destroy if w.auto? && !OperationWithdrawal.exists?(withdrawal_id: w.id)
+    end
   end
 
   before_save do

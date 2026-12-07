@@ -7,3 +7,7 @@ one:
 two:
   name: Carta Revolut
   iban: IT60X0542811101000000654321
+
+cash:
+  name: Cassa contanti
+  cash: true

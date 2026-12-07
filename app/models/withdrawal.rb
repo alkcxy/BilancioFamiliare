@@ -16,6 +16,7 @@
 
 class Withdrawal < ApplicationRecord
   belongs_to :user, touch: true
+  belongs_to :account, optional: true
   has_many :operation_withdrawals, dependent: :destroy
   has_many :operations, through: :operation_withdrawals
 

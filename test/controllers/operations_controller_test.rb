@@ -1083,4 +1083,31 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       assert_equal 130.0, cy['total_spending']
     end
   end
+  test "create income on a cash account also creates a linked auto withdrawal" do
+    cash = accounts(:cash)
+    op = nil
+    assert_difference('Withdrawal.count', 1) do
+      assert_difference('Operation.count', 1) do
+        post operations_path, params: { operation: { amount: 200, date: Date.current, sign: '+', type_id: types(:two).id, user_id: @user.id, account_id: cash.id } }, headers: @headers, as: :json
+      end
+    end
+    assert_response :created
+    op = Operation.order(:id).last
+    w = Withdrawal.order(:id).last
+    assert_equal true, w.auto
+    assert_equal cash.id, w.account_id
+    assert_equal @user.id, w.user_id
+    assert_includes op.withdrawal_ids, w.id
+    json = JSON.parse(response.body)
+    assert_equal true, json['account']['cash']
+    assert json['withdrawals'].any? { |x| x['id'] == w.id }
+  end
+
+  test "create expense on a cash account creates no withdrawal" do
+    cash = accounts(:cash)
+    assert_no_difference('Withdrawal.count') do
+      post operations_path, params: { operation: { amount: 50, date: Date.current, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: cash.id } }, headers: @headers, as: :json
+    end
+    assert_response :created
+  end
 end

@@ -10,12 +10,13 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_05_233006) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_102705) do
   create_table "accounts", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.string "name", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "iban"
+    t.boolean "cash", default: false, null: false
     t.index ["name"], name: "index_accounts_on_name", unique: true
   end
 
@@ -123,6 +124,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_233006) do
     t.datetime "updated_at", precision: nil, null: false
     t.boolean "complete", default: false
     t.boolean "archive", default: false
+    t.boolean "auto", default: false, null: false
+    t.bigint "account_id"
+    t.index ["account_id"], name: "index_withdrawals_on_account_id"
     t.index ["day"], name: "index_withdrawals_on_day"
     t.index ["month"], name: "index_withdrawals_on_month"
     t.index ["user_id"], name: "index_withdrawals_on_user_id"
@@ -135,4 +139,5 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_233006) do
   add_foreign_key "operations", "accounts"
   add_foreign_key "operations", "types"
   add_foreign_key "operations", "users"
+  add_foreign_key "withdrawals", "accounts", on_delete: :nullify
 end

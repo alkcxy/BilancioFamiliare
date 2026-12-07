@@ -19,7 +19,7 @@ const GLOBAL_STUBS = {
   },
 }
 
-function wd(id: number, remaining: number): Withdrawal {
+function wd(id: number, remaining: number, account: Withdrawal['account'] = null): Withdrawal {
   return {
     id,
     amount: 100,
@@ -31,6 +31,9 @@ function wd(id: number, remaining: number): Withdrawal {
     user_id: 1,
     complete: false,
     archive: false,
+    auto: false,
+    account_id: account?.id ?? null,
+    account,
     user: { id: 1, name: 'Tester' },
     remaining,
     created_at: '',
@@ -63,6 +66,21 @@ describe('WithdrawalsList', () => {
     expect(badges).toContain('spendibile')
     expect(badges).toContain('esaurito')
     expect(wrapper.text()).toContain('70,00')
+  })
+
+  it('shows a Conto column with the account name and a Contanti badge for cash accounts', async () => {
+    mocks.getList.mockResolvedValue([
+      wd(1, 70, { id: 7, name: 'Contanti', iban: null, cash: true }),
+      wd(2, 12.5, { id: 8, name: 'Conto UniCredit', iban: 'IT60', cash: false }),
+    ])
+    const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Conto')
+    expect(wrapper.text()).toContain('Contanti')
+    expect(wrapper.text()).toContain('Conto UniCredit')
+    const badges = wrapper.findAll('.badge').map((b) => b.text())
+    expect(badges).toContain('Contanti')
   })
 
   it('shows the Archive button only on exhausted withdrawals and archives them', async () => {
