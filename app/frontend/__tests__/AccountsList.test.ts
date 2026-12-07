@@ -6,9 +6,9 @@ vi.mock('../services/accountService', () => ({
   accountService: {
     getList: () =>
       Promise.resolve([
-        { id: 1, name: 'Conto UniCredit', iban: 'IT60X0542811101000000123456', cash: false, created_at: '', updated_at: '', url: '' },
-        { id: 2, name: 'Contanti', iban: null, cash: true, created_at: '', updated_at: '', url: '' },
-        { id: 3, name: 'Conto Misterioso', iban: null, cash: false, created_at: '', updated_at: '', url: '' },
+        { id: 1, name: 'Conto UniCredit', iban: 'IT60X0542811101000000123456', cash: false, description: 'Conto principale', created_at: '', updated_at: '', url: '' },
+        { id: 2, name: 'Contanti', iban: null, cash: true, description: null, created_at: '', updated_at: '', url: '' },
+        { id: 3, name: 'Conto Misterioso', iban: null, cash: false, description: null, created_at: '', updated_at: '', url: '' },
       ]),
     destroy: vi.fn(),
   },
@@ -60,6 +60,12 @@ describe('AccountsList', () => {
     await img.trigger('error')
     expect(uniRow.find('img.account-logo').exists()).toBe(false)
     expect(uniRow.find('i.bi-bank').exists()).toBe(true)
+  })
+
+  it('shows the optional description under the account name', async () => {
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Conto principale')
   })
 
   it('shows a Contanti badge on cash accounts and a Banca badge on the others', async () => {

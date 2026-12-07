@@ -31,6 +31,16 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_nil JSON.parse(response.body)['iban']
   end
 
+  test "description is optional and returned in the JSON" do
+    post accounts_path, params: { account: { name: "Conto note", description: "Conto per le spese comuni" } }, headers: @headers, as: :json
+    assert_response :created
+    assert_equal "Conto per le spese comuni", JSON.parse(response.body)['description']
+
+    post accounts_path, params: { account: { name: "Senza descrizione" } }, headers: @headers, as: :json
+    assert_response :created
+    assert_nil JSON.parse(response.body)['description']
+  end
+
   test "create with duplicate name returns 422" do
     assert_no_difference('Account.count') do
       post accounts_path, params: { account: { name: @account.name.upcase } }, headers: @headers, as: :json

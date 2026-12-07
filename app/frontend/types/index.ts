@@ -92,6 +92,7 @@ export interface Account {
   name: string
   iban: string | null
   cash: boolean
+  description: string | null
   created_at: string
   updated_at: string
   url: string

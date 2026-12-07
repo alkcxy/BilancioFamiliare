@@ -6,4 +6,5 @@ class Account < ApplicationRecord
   has_many :withdrawals, dependent: :nullify
 
   validates :name, presence: true, length: { maximum: 70 }, uniqueness: { case_sensitive: false }
+  validates :description, length: { maximum: 4000 }, presence: false
 end

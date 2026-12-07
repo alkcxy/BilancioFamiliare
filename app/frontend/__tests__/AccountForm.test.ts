@@ -40,8 +40,20 @@ describe('AccountForm cash checkbox', () => {
     await flushPromises()
 
     expect(mocks.post).toHaveBeenCalledTimes(1)
-    expect(mocks.post.mock.calls[0][0]).toEqual({ name: 'Conto Banca', iban: null, cash: false })
+    expect(mocks.post.mock.calls[0][0]).toEqual({ name: 'Conto Banca', iban: null, cash: false, description: null })
     expect(mocks.push).toHaveBeenCalledWith('/accounts')
+  })
+
+  it('posts the optional description when filled', async () => {
+    const wrapper = mount(AccountForm)
+    await flushPromises()
+
+    await wrapper.find('input#account-name').setValue('Conto Banca')
+    await wrapper.find('textarea#account-description').setValue('Conto per le spese comuni')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(mocks.post.mock.calls[0][0]).toEqual({ name: 'Conto Banca', iban: null, cash: false, description: 'Conto per le spese comuni' })
   })
 
   it('posts cash: true when the Contanti checkbox is checked', async () => {
@@ -53,12 +65,12 @@ describe('AccountForm cash checkbox', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(mocks.post.mock.calls[0][0]).toEqual({ name: 'Contanti', iban: null, cash: true })
+    expect(mocks.post.mock.calls[0][0]).toEqual({ name: 'Contanti', iban: null, cash: true, description: null })
   })
 
   it('pre-checks the checkbox in edit mode for a cash account', async () => {
     mocks.route.params = { id: '3' }
-    mocks.get.mockResolvedValue({ id: 3, name: 'Contanti', iban: null, cash: true, created_at: '', updated_at: '', url: '' })
+    mocks.get.mockResolvedValue({ id: 3, name: 'Contanti', iban: null, cash: true, description: null, created_at: '', updated_at: '', url: '' })
     const wrapper = mount(AccountForm)
     await flushPromises()
 
@@ -69,6 +81,6 @@ describe('AccountForm cash checkbox', () => {
     await flushPromises()
 
     expect(mocks.put).toHaveBeenCalledTimes(1)
-    expect(mocks.put.mock.calls[0][1]).toEqual({ name: 'Contanti', iban: null, cash: true })
+    expect(mocks.put.mock.calls[0][1]).toEqual({ name: 'Contanti', iban: null, cash: true, description: null })
   })
 })

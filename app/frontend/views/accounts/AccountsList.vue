@@ -55,6 +55,7 @@ async function destroy(id: number) {
           <td>
             {{ account.name }}
             <span v-if="accountBadge(account.cash)" class="badge ms-1" :class="accountBadge(account.cash)!.class">{{ accountBadge(account.cash)!.label }}</span>
+            <div v-if="account.description" class="text-muted small">{{ account.description }}</div>
           </td>
           <td>{{ account.iban ?? '' }}</td>
           <td><router-link :to="`/accounts/${account.id}/edit`" class="btn btn-sm btn-warning">✏</router-link></td>

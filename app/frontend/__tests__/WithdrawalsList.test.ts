@@ -70,8 +70,8 @@ describe('WithdrawalsList', () => {
 
   it('shows a Conto column with the account name and a badge distinguishing Contanti from Banca', async () => {
     mocks.getList.mockResolvedValue([
-      wd(1, 70, { id: 7, name: 'Contanti', iban: null, cash: true }),
-      wd(2, 12.5, { id: 8, name: 'Conto UniCredit', iban: 'IT60', cash: false }),
+      wd(1, 70, { id: 7, name: 'Contanti', iban: null, cash: true, description: null }),
+      wd(2, 12.5, { id: 8, name: 'Conto UniCredit', iban: 'IT60', cash: false, description: null }),
     ])
     const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })
     await flushPromises()
