@@ -64,7 +64,7 @@ yarn vite dev   # frontend HMR dev server
 ## Production and CI
 
 - The production image is built by the `docker-build.yml` GitHub Actions workflow from **`Dockerfile.prod`** (pushed to Docker Hub as `alkcxy/bilancio:<tag>` on push to `master`, tags `v*`, or PRs labeled `build-docker`).
-- Production runs via `docker compose -f docker-compose.yml -f docker-compose.prod.yml up` with `BILANCIO_VERSION` set. The `as` service must keep the image default CMD (`entrypoint.prod.sh`, which runs `db:migrate` before `rails s`) — see the Migrations section.
+- Production runs via `docker compose -f docker-compose.yml -f docker-compose.prod.yml up` with `BILANCIO_VERSION` set. The `as` service must keep the image default CMD (`entrypoint.prod.sh`, which runs `db:migrate` before `rails s`) — see the Migrations section. **Image change = deploy**: bump `BILANCIO_VERSION`, `pull`, `up -d as`; migrations run automatically at container start. Never set `command:` on `as` in any compose file (the image has no ENTRYPOINT, so `command:` would replace the CMD and skip `db:migrate` — this already happened on the fahrenhe stack). After an up, verify `docker compose logs as | grep "DB MIGRATION"` and `db:migrate:status` shows no `down`.
 - `pr-gate.yml` runs on every PR to `master`: Rails tests, frontend tests, Dockerfile base-image check, and the `migration-guard` job (`bin/check-migrations origin/master` + migrate-from-scratch schema diff).
 - Work on each story in its own git worktree under `.worktrees/<story-name>/` (e.g. `.worktrees/harden-migrations`), keeping the main checkout on its own branch; never stash/checkout the main tree to switch stories.
 
