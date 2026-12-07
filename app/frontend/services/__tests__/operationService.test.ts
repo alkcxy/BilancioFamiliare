@@ -54,3 +54,35 @@ describe('operationService.year', () => {
     expect(yearCallsAfter.length).toBe(1)
   })
 })
+
+describe('operationService.getList', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+  })
+
+  it('requests /operations.json with page and per_page and returns the page object', async () => {
+    const page = { operations: [{ id: 1 }], page: 2, per_page: 30, total: 55 }
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (String(url).startsWith('/operations.json')) return Promise.resolve(page)
+      if (String(url).startsWith('/operations/max.json')) return Promise.resolve([{ year: 2026, max: 5 }])
+      return Promise.resolve([])
+    })
+    const res = await operationService.getList('test', 2)
+    expect(res).toEqual({ items: [{ id: 1 }], page: 2, per_page: 30, total: 55 })
+    const call = vi.mocked(api.get).mock.calls.find(([url]) => String(url).startsWith('/operations.json'))
+    expect(String(call?.[0])).toContain('page=2')
+    expect(String(call?.[0])).toContain('per_page=30')
+    expect(String(call?.[0])).toContain('q=test')
+  })
+
+  it('does not populate the byYear store (that is year() via /operations/year/:year)', async () => {
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (String(url).startsWith('/operations.json'))
+        return Promise.resolve({ operations: [{ id: 1, year: 2026 }], page: 1, per_page: 30, total: 1 })
+      return Promise.resolve([])
+    })
+    await operationService.getList()
+    expect(useOperationsStore().getYear(2026)).toBeUndefined()
+  })
+})

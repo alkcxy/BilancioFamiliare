@@ -14,7 +14,7 @@ class ApplicationController < ActionController::Base
     "AccountsController" => { "index" => "accounts:read", "show" => "accounts:read", "create" => "accounts:create", "update" => "accounts:update" },
     "UsersController" => { "index" => "users:read" },
     "OperationsController" => { "index" => "operations:read", "calendar_month" => "operations:read", "calendar_year" => "operations:read", "period_summary" => "operations:read", "chart_data" => "operations:read", "spending_limit_status" => "operations:read", "update" => "operations:update" },
-    "WithdrawalsController" => { "index" => "withdrawals:read", "all" => "withdrawals:read", "archive" => "withdrawals:read", "show" => "withdrawals:read", "create" => "withdrawals:create", "update" => "withdrawals:update" }
+    "WithdrawalsController" => { "index" => "withdrawals:read", "all" => "withdrawals:read", "archive" => "withdrawals:read", "income_candidates" => "withdrawals:read", "show" => "withdrawals:read", "create" => "withdrawals:create", "update" => "withdrawals:update" }
   }.freeze
 
   def authorize
@@ -64,6 +64,15 @@ class ApplicationController < ActionController::Base
     return true if @api_token.allows?(scope)
     render json: { error: "Token missing required scope '#{scope}'" }, status: :forbidden
     false
+  end
+
+  # Paginates a relation: sets @page/@per_page/@total and returns the limited
+  # relation. Default 30 per page, max 100.
+  def paginate_list(relation)
+    @page = [params[:page].to_i, 1].max
+    @per_page = params[:per_page].present? ? [[params[:per_page].to_i, 1].max, 100].min : 30
+    @total = relation.count
+    relation.limit(@per_page).offset(@per_page * (@page - 1))
   end
 
   def years

@@ -39,6 +39,10 @@ function wd(id: number, opts: { complete?: boolean; archive?: boolean; remaining
   } as Withdrawal
 }
 
+function pageOf(list: Withdrawal[]) {
+  return { items: list, page: 1, per_page: 30, total: list.length }
+}
+
 describe('WithdrawalsAll', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -47,7 +51,7 @@ describe('WithdrawalsAll', () => {
   })
 
   it('distinguishes open withdrawals (remaining shown) from completed ones', async () => {
-    mocks.getAll.mockResolvedValue([wd(1, { remaining: 50 }), wd(2, { complete: true, remaining: 0 })])
+    mocks.getAll.mockResolvedValue(pageOf([wd(1, { remaining: 50 }), wd(2, { complete: true, remaining: 0 })]))
     const wrapper = mount(WithdrawalsAll, { global: GLOBAL_STUBS })
     await flushPromises()
 
@@ -57,13 +61,13 @@ describe('WithdrawalsAll', () => {
   })
 
   it('shows the Archive button on completed or exhausted, not-yet-archived withdrawals', async () => {
-    mocks.getAll.mockResolvedValue([
+    mocks.getAll.mockResolvedValue(pageOf([
       wd(1, { remaining: 50 }),
       wd(2, { complete: true, remaining: 0 }),
       wd(3, { complete: true, archive: true, remaining: 0 }),
       wd(4, { complete: false, remaining: 0 }), // exhausted but flag not set
       wd(5, { complete: false, remaining: 10 }),
-    ])
+    ]))
     const wrapper = mount(WithdrawalsAll, { global: GLOBAL_STUBS })
     await flushPromises()
 
@@ -72,7 +76,8 @@ describe('WithdrawalsAll', () => {
   })
 
   it('archives a completed withdrawal and removes its row from the list', async () => {
-    mocks.getAll.mockResolvedValue([wd(1, { remaining: 50 }), wd(2, { complete: true, remaining: 0 })])
+    mocks.getAll.mockResolvedValueOnce(pageOf([wd(1, { remaining: 50 }), wd(2, { complete: true, remaining: 0 })]))
+    mocks.getAll.mockResolvedValue(pageOf([wd(1, { remaining: 50 })]))
     const wrapper = mount(WithdrawalsAll, { global: GLOBAL_STUBS })
     await flushPromises()
 
@@ -81,6 +86,7 @@ describe('WithdrawalsAll', () => {
     await flushPromises()
 
     expect(mocks.archive).toHaveBeenCalledWith(2)
+    await flushPromises()
     expect(wrapper.text()).not.toContain('Prelievo 2')
     expect(wrapper.text()).toContain('Prelievo 1')
   })

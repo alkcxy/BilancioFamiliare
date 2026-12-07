@@ -2,46 +2,52 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
+import PaginationBar from '../../components/PaginationBar.vue'
 import type { Operation } from '../../types'
 
 const store = useOperationsStore()
 const localOps = ref<Operation[]>([])
 const key = ref('')
+const page = ref(1)
+const perPage = 30
+const total = ref(0)
 
-function allFromStore(): Operation[] {
-  const result: Operation[] = []
-  store.maxByYear.forEach((entry) => {
-    const ops = store.getYear(entry.year)
-    if (ops) result.push(...ops)
-  })
-  return result.sort((a, b) => b.date.localeCompare(a.date))
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / perPage)))
+
+async function load() {
+  const res = await operationService.getList(key.value || undefined, page.value)
+  localOps.value = res.items
+  total.value = res.total
+  page.value = res.page
 }
 
-onMounted(async () => {
-  localOps.value = await operationService.getList()
-})
+onMounted(load)
 
 watch(
   () => store.version,
-  async () => {
-    // keep an active search: re-run it instead of falling back to the full list
-    localOps.value = key.value ? await operationService.getList(key.value) : allFromStore()
+  () => {
+    load()
   },
 )
 
 async function search() {
-  localOps.value = await operationService.getList(key.value || undefined)
+  page.value = 1
+  await load()
+}
+
+async function goTo(p: number) {
+  if (p < 1 || p > totalPages.value || p === page.value) return
+  page.value = p
+  await load()
 }
 
 async function destroy(id: number) {
   if (!confirm('Sei sicuro?')) return
   await operationService.destroy(id)
-  localOps.value = localOps.value.filter((o) => o.id !== id)
+  await load()
 }
 
-const sorted = computed(() =>
-  [...localOps.value].sort((a, b) => b.date.localeCompare(a.date)),
-)
+// the server already orders by date DESC; no client-side re-sort of the page
 </script>
 
 <template>
@@ -51,6 +57,7 @@ const sorted = computed(() =>
       <input v-model="key" type="search" class="form-control" placeholder="Ricerca" @keyup.enter="search" />
       <button class="btn btn-info" @click="search">Cerca</button>
     </div>
+    <PaginationBar :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <div class="table-responsive">
     <table class="table table-striped table-hover">
       <thead>
@@ -59,7 +66,7 @@ const sorted = computed(() =>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="op in sorted" :key="op.id">
+        <tr v-for="op in localOps" :key="op.id">
           <td>{{ op.date }}</td>
           <td>{{ op.type.name }}</td>
           <td>{{ op.user.name }}</td>
@@ -73,6 +80,7 @@ const sorted = computed(() =>
       </tbody>
     </table>
     </div>
+    <PaginationBar class="mt-2" :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <router-link to="/operations/new" class="btn btn-primary">Nuova operazione</router-link>
   </div>
 </template>

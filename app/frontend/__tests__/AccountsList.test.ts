@@ -1,20 +1,42 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import AccountsList from '../views/accounts/AccountsList.vue'
 
+const ACCOUNTS = [
+  { id: 1, name: 'Conto UniCredit', iban: 'IT60X0542811101000000123456', cash: false, description: 'Conto principale', created_at: '', updated_at: '', url: '' },
+  { id: 2, name: 'Contanti', iban: null, cash: true, description: null, created_at: '', updated_at: '', url: '' },
+  { id: 3, name: 'Conto Misterioso', iban: null, cash: false, description: null, created_at: '', updated_at: '', url: '' },
+]
+
+const mocks = vi.hoisted(() => ({ getPage: vi.fn(), destroy: vi.fn() }))
+
 vi.mock('../services/accountService', () => ({
   accountService: {
-    getList: () =>
-      Promise.resolve([
-        { id: 1, name: 'Conto UniCredit', iban: 'IT60X0542811101000000123456', cash: false, description: 'Conto principale', created_at: '', updated_at: '', url: '' },
-        { id: 2, name: 'Contanti', iban: null, cash: true, description: null, created_at: '', updated_at: '', url: '' },
-        { id: 3, name: 'Conto Misterioso', iban: null, cash: false, description: null, created_at: '', updated_at: '', url: '' },
-      ]),
-    destroy: vi.fn(),
+    getPage: mocks.getPage,
+    destroy: mocks.destroy,
   },
 }))
 
 describe('AccountsList', () => {
+  beforeEach(() => {
+    mocks.getPage.mockImplementation((page = 1) =>
+      Promise.resolve({ items: ACCOUNTS, page, per_page: 30, total: ACCOUNTS.length }),
+    )
+  })
+
+  it('paginates with the bar above and below the table', async () => {
+    mocks.getPage.mockImplementation((page = 1) =>
+      Promise.resolve({ items: [{ ...ACCOUNTS[0], id: page }], page, per_page: 30, total: 55 }),
+    )
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    expect(wrapper.findAll('.pagination-bar').length).toBe(2)
+    expect(mocks.getPage).toHaveBeenCalledWith(1)
+    await wrapper.findAll('[data-testid="page-next"]')[0].trigger('click')
+    await flushPromises()
+    expect(mocks.getPage).toHaveBeenLastCalledWith(2)
+  })
+
   it('lists all accounts with their IBAN', async () => {
     const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
     await flushPromises()

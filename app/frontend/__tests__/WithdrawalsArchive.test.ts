@@ -38,13 +38,17 @@ function wd(id: number): Withdrawal {
   } as Withdrawal
 }
 
+function pageOf(list: Withdrawal[]) {
+  return { items: list, page: 1, per_page: 30, total: list.length }
+}
+
 describe('WithdrawalsArchive', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
   it('marks rows as archiviato, not speso/spendibile', async () => {
-    mocks.getArchive.mockResolvedValue([wd(1), wd(2)])
+    mocks.getArchive.mockResolvedValue(pageOf([wd(1), wd(2)]))
     const wrapper = mount(WithdrawalsArchive, { global: GLOBAL_STUBS })
     await flushPromises()
 

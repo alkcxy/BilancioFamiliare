@@ -11,6 +11,22 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "index paginates with 30 per page by default and exposes total" do
+    35.times { |i| User.create!(name: "User #{i}", email: "user#{i}@example.com", password: 'password123') }
+    get users_path, headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal 1, json['page']
+    assert_equal 30, json['per_page']
+    assert_equal 30, json['users'].size
+    assert_equal User.count, json['total']
+
+    get users_path(page: 2), headers: @headers, as: :json
+    json2 = JSON.parse(response.body)
+    assert_equal 2, json2['page']
+    assert_equal json['total'] - 30, json2['users'].size
+  end
+
   test "should get new" do
     get new_user_path, headers: @headers, as: :json
     assert_response :success
@@ -66,7 +82,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     User.delete_all
     get users_path, as: :json
     assert_response :success
-    assert_equal [], JSON.parse(response.body)
+    assert_equal [], JSON.parse(response.body)['users']
   end
 
   test "should return 401 without auth token" do

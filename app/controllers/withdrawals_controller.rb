@@ -2,21 +2,41 @@ class WithdrawalsController < ApplicationController
   before_action :authorize
   before_action :set_withdrawal, only: [:show, :edit, :update, :destroy]
 
-  # GET /withdrawals.json — open withdrawals, optionally filtered by user_id
+  # GET /withdrawals.json?page=1&per_page=30 — open withdrawals, optionally filtered by user_id
   def index
-    base = Withdrawal.where(complete: false).includes(:operations, :account)
+    base = Withdrawal.where(complete: false).includes(:operations, :user, :account).order(date: :desc, id: :desc)
     base = base.where(user_id: params[:user_id]) if params[:user_id].present?
-    @withdrawals = base
+    @withdrawals = paginate_list(base)
   end
 
-  # GET /withdrawals/all.json
+  # GET /withdrawals/all.json?page=1&per_page=30
   def all
-    @withdrawals = Withdrawal.where(archive: false).includes(:operations, :account)
+    @withdrawals = paginate_list(Withdrawal.where(archive: false).includes(:operations, :user, :account).order(date: :desc, id: :desc))
   end
 
-  # GET /withdrawals/all.json
+  # GET /withdrawals/archive.json?page=1&per_page=30
   def archive
-    @withdrawals = Withdrawal.where(archive: true, complete: true).includes(:operations, :account)
+    @withdrawals = paginate_list(Withdrawal.where(archive: true, complete: true).includes(:operations, :user, :account).order(date: :desc, id: :desc))
+  end
+
+  # GET /withdrawals/income_candidates.json?user_id=1&amount=100[&operation_id=5]
+  # Open withdrawals matching the amount that no income operation is linked to yet.
+  def income_candidates
+    amount = begin
+      BigDecimal(params[:amount].to_s)
+    rescue ArgumentError, TypeError
+      nil
+    end
+    if amount.nil? || amount <= 0
+      return render json: { error: 'invalid amount' }, status: :unprocessable_content
+    end
+    user_id = params[:user_id].presence&.to_i || current_user.id
+    @withdrawals = Withdrawal.income_candidates(
+      user_id: user_id,
+      amount: amount,
+      except_operation_id: params[:operation_id].presence&.to_i,
+    )
+    render :income_candidates
   end
 
   # POST /withdrawals/check_duplicates.json

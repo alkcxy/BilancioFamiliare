@@ -184,6 +184,97 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "index paginates with 30 per page by default and exposes total" do
+    35.times { |i| Operation.create!(amount: 10 + i, date: Date.today, sign: '-', type: @operation.type, user: @user) }
+    get operations_path, headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal 1, json['page']
+    assert_equal 30, json['per_page']
+    assert_equal 30, json['operations'].size
+    assert_equal Operation.count, json['total']
+
+    get operations_path(page: 2), headers: @headers, as: :json
+    assert_response :success
+    json2 = JSON.parse(response.body)
+    assert_equal 2, json2['page']
+    assert_equal json['total'] - 30, json2['operations'].size
+  end
+
+  test "index caps per_page at 100" do
+    get operations_path(per_page: 500), headers: @headers, as: :json
+    assert_response :success
+    assert_equal 100, JSON.parse(response.body)['per_page']
+  end
+
+  test "index paginates filtered search results" do
+    5.times { |i| Operation.create!(amount: 10, date: Date.today, sign: '-', type: @operation.type, user: @user, note: "PAGINATEST #{i}") }
+    get operations_path(q: 'PAGINATEST', page: 1), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal 5, json['total']
+    assert_equal 5, json['operations'].size
+  end
+
+  test "calendar_year still returns a plain array" do
+    get calendar_year_operations_path(year: @operation.year), headers: @headers, as: :json
+    assert_response :success
+    assert_kind_of Array, JSON.parse(response.body)
+  end
+
+  test "calendar_month still returns a plain array" do
+    get calendar_month_operations_path(year: @operation.year, month: @operation.month), headers: @headers, as: :json
+    assert_response :success
+    assert_kind_of Array, JSON.parse(response.body)
+  end
+
+  test "index normalizes page and per_page edge values" do
+    get operations_path(page: 999), headers: @headers, as: :json
+    json = JSON.parse(response.body)
+    assert_equal 999, json['page']
+    assert_equal 0, json['operations'].size
+    assert_equal Operation.count, json['total']
+
+    get operations_path(page: 0, per_page: 0), headers: @headers, as: :json
+    json = JSON.parse(response.body)
+    assert_equal 1, json['page']
+    assert_equal 1, json['per_page']
+    assert_equal 1, json['operations'].size
+  end
+
+  test "index paginates correctly when an operation has multiple withdrawals" do
+    35.times { |i| Operation.create!(amount: 10 + i, date: Date.today, sign: '-', type: @operation.type, user: @user) }
+    w1 = Withdrawal.create!(amount: 500, date: Date.today, user: @user)
+    w2 = Withdrawal.create!(amount: 500, date: Date.today, user: @user)
+    Operation.create!(amount: 10, date: Date.today, sign: '-', type: @operation.type, user: @user, withdrawal_ids: [w1.id, w2.id])
+    get operations_path(page: 1, per_page: 30), headers: @headers, as: :json
+    json = JSON.parse(response.body)
+    assert_equal Operation.count, json['total']
+    assert_equal 30, json['operations'].size
+    ids = json['operations'].map { |o| o['id'] }
+    assert_equal 30, ids.uniq.size
+  end
+
+  test "should create income linked to an existing withdrawal without creating an auto withdrawal" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    cash = accounts(:cash)
+    assert_difference('Operation.count', 1) do
+      assert_no_difference('Withdrawal.count') do
+        post operations_path, params: { operation: { amount: 100, date: Date.today, sign: '+', type_id: @operation.type_id, user_id: @user.id, account_id: cash.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
+      end
+    end
+    assert_response :created
+    assert_includes Operation.order(:id).last.withdrawal_ids, w.id
+  end
+
+  test "should reject income linked to a withdrawal with a different amount" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    assert_no_difference('Operation.count') do
+      post operations_path, params: { operation: { amount: 50, date: Date.today, sign: '+', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+  end
+
   test "should return 401 without auth token" do
     get operations_path, as: :json
     assert_response :unauthorized

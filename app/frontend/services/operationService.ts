@@ -1,6 +1,7 @@
 import { api } from '../lib/api'
+import { PER_PAGE } from '../lib/cachedList'
 import { useOperationsStore } from '../stores/operations'
-import type { ChartDatasets, Operation, MaxEntry, OperationType, PeriodSummary, SpendingLimitStatus, SpendingVsIncome } from '../types'
+import type { ChartDatasets, ListPage, Operation, MaxEntry, OperationType, PeriodSummary, SpendingLimitStatus, SpendingVsIncome } from '../types'
 
 export interface OperationPayload {
   date: string
@@ -57,21 +58,11 @@ export const operationService = {
       `/operations/spending_limit_status.json?type_id=${params.type_id}&date=${params.date}&amount=${params.amount}&sign=${params.sign}${params.exclude_id != null ? `&exclude_id=${params.exclude_id}` : ''}`,
     ),
 
-  async getList(key?: string): Promise<Operation[]> {
-    const store = useOperationsStore()
-    await this.getMax()
-    const url = key ? `/operations.json?q=${encodeURIComponent(key)}` : '/operations.json'
-    const ops = await api.get<Operation[]>(url)
-    if (!key) {
-      const store = useOperationsStore()
-      const byYear = new Map<number, Operation[]>()
-      for (const op of ops) {
-        if (!byYear.has(op.year)) byYear.set(op.year, [])
-        byYear.get(op.year)!.push(op)
-      }
-      byYear.forEach((yearOps, year) => store.setYear(year, yearOps))
-    }
-    return ops
+  async getList(key?: string, page = 1): Promise<ListPage<Operation>> {
+    const params = new URLSearchParams({ page: String(page), per_page: String(PER_PAGE) })
+    if (key) params.set('q', key)
+    const res = await api.get<{ page: number; per_page: number; total: number; operations: Operation[] }>(`/operations.json?${params.toString()}`)
+    return { items: res.operations, page: res.page, per_page: res.per_page, total: res.total }
   },
 
   get: (id: number | string) => api.get<Operation>(`/operations/${id}.json`),

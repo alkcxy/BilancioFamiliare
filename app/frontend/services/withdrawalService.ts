@@ -1,5 +1,15 @@
 import { api } from '../lib/api'
-import type { Withdrawal } from '../types'
+import { fetchAllPages, PER_PAGE } from '../lib/cachedList'
+import type { IncomeCandidate, ListPage, Withdrawal } from '../types'
+
+function pageOf<T>(key: string, url: string): Promise<ListPage<T>> {
+  return api.get<{ page: number; per_page: number; total: number } & Record<string, T[]>>(url).then((res) => ({
+    items: res[key],
+    page: res.page,
+    per_page: res.per_page,
+    total: res.total,
+  }))
+}
 
 interface WithdrawalPayload {
   date: string
@@ -12,10 +22,21 @@ interface WithdrawalPayload {
 }
 
 export const withdrawalService = {
-  getList: (userId?: number) =>
-    api.get<Withdrawal[]>(userId != null ? `/withdrawals.json?user_id=${userId}` : '/withdrawals.json'),
-  getAll: () => api.get<Withdrawal[]>('/withdrawals/all.json'),
-  getArchive: () => api.get<Withdrawal[]>('/withdrawals/archive.json'),
+  getList: (userId?: number, page = 1): Promise<ListPage<Withdrawal>> => {
+    const params = new URLSearchParams({ page: String(page), per_page: String(PER_PAGE) })
+    if (userId != null) params.set('user_id', String(userId))
+    return pageOf<Withdrawal>('withdrawals', `/withdrawals.json?${params.toString()}`)
+  },
+  getAll: (page = 1) => pageOf<Withdrawal>('withdrawals', `/withdrawals/all.json?page=${page}&per_page=${PER_PAGE}`),
+  getArchive: (page = 1) => pageOf<Withdrawal>('withdrawals', `/withdrawals/archive.json?page=${page}&per_page=${PER_PAGE}`),
+  // every open withdrawal across all pages, for consumers that need the full
+  // list (the operation form's cash picker)
+  getListAllPages: (userId?: number): Promise<Withdrawal[]> => fetchAllPages((p) => withdrawalService.getList(userId, p)),
+  incomeCandidates: (userId: number, amount: number, operationId?: number | null) => {
+    const params = new URLSearchParams({ user_id: String(userId), amount: String(amount) })
+    if (operationId != null) params.set('operation_id', String(operationId))
+    return api.get<IncomeCandidate[]>(`/withdrawals/income_candidates.json?${params.toString()}`)
+  },
   get: (id: number | string) => api.get<Withdrawal>(`/withdrawals/${id}.json`),
   post: (w: WithdrawalPayload) => api.post<Withdrawal>('/withdrawals.json', { withdrawal: w }),
   put: (id: number | string, w: WithdrawalPayload) =>

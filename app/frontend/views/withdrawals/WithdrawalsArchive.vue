@@ -1,24 +1,43 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { withdrawalService } from '../../services/withdrawalService'
 import { currency } from '../../utils/format'
 import { accountBadge } from '../../utils/bankLogo'
+import PaginationBar from '../../components/PaginationBar.vue'
 import type { Withdrawal } from '../../types'
 
 const withdrawals = ref<Withdrawal[]>([])
+const page = ref(1)
+const perPage = 30
+const total = ref(0)
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / perPage)))
 
-onMounted(async () => { withdrawals.value = await withdrawalService.getArchive() })
+async function load() {
+  const res = await withdrawalService.getArchive(page.value)
+  withdrawals.value = res.items
+  total.value = res.total
+  page.value = res.page
+}
+
+onMounted(load)
+
+async function goTo(p: number) {
+  if (p < 1 || p > totalPages.value || p === page.value) return
+  page.value = p
+  await load()
+}
 
 async function destroy(id: number) {
   if (!confirm('Eliminare questo prelievo?')) return
   await withdrawalService.destroy(id)
-  withdrawals.value = withdrawals.value.filter((w) => w.id !== id)
+  await load()
 }
 </script>
 
 <template>
   <div>
     <h1>Prelievi Archiviati</h1>
+    <PaginationBar :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <div class="table-responsive">
     <table class="table table-striped table-hover">
       <thead>
@@ -44,6 +63,7 @@ async function destroy(id: number) {
       </tbody>
     </table>
     </div>
+    <PaginationBar class="mt-2" :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <router-link to="/withdrawals" class="d-block mb-1">Mostra solo i prelievi non spesi</router-link>
     <router-link to="/withdrawals/all" class="d-block mb-1">Mostra tutti i prelievi non archiviati</router-link>
     <router-link to="/withdrawals/new" class="btn btn-primary mt-2">Nuovo Prelievo</router-link>

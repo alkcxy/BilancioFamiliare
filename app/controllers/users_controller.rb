@@ -2,9 +2,9 @@ class UsersController < ApplicationController
   before_action :authorize
   before_action :set_user, only: [:show, :edit, :update, :destroy]
 
-  # GET /users.json
+  # GET /users.json?page=1&per_page=30
   def index
-    @users = User.all
+    @users = paginate_list(User.order(:id))
   end
 
   # GET /users/1.json

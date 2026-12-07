@@ -22,6 +22,7 @@ Rails.application.routes.draw do
     collection do
       get '/all' => 'withdrawals#all', :as => :all
       get '/archive' => 'withdrawals#archive', :as => :archive
+      get 'income_candidates'
       post 'check_duplicates'
       post 'check_contextual'
     end

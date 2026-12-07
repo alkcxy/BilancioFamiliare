@@ -45,6 +45,16 @@ class Withdrawal < ApplicationRecord
     update!(complete: true) if !complete? && remaining_amount <= 0
   end
 
+  # Open withdrawals matching the given amount that are not yet linked to any
+  # income operation (except_operation_id is excluded, for edit mode).
+  def self.income_candidates(user_id:, amount:, except_operation_id: nil)
+    linked_income_ids = OperationWithdrawal.linked_to_income(except_operation_id: except_operation_id || 0).select(:withdrawal_id)
+    where(user_id: user_id, amount: amount, complete: false, archive: false)
+      .where.not(id: linked_income_ids)
+      .includes(:account)
+      .order(date: :desc)
+  end
+
   before_save do
      self.year = date.year
      self.month = date.month

@@ -245,7 +245,26 @@ export interface Withdrawal {
   user: OperationUser
   operations?: WithdrawalOperation[]
   remaining?: number
+  income_linked?: boolean
   created_at: string
   updated_at: string
   url: string
+}
+
+export interface ListPage<T> {
+  items: T[]
+  page: number
+  per_page: number
+  total: number
+}
+
+export interface IncomeCandidate {
+  id: number
+  date: string
+  note: string | null
+  amount: number
+  user_id: number
+  account_id: number | null
+  auto: boolean
+  account?: { id: number; name: string; cash: boolean } | null
 }

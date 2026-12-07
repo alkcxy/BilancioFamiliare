@@ -2,6 +2,14 @@ class OperationWithdrawal < ApplicationRecord
   belongs_to :operation, touch: true
   belongs_to :withdrawal, touch: true
 
+  # Withdrawal ids already linked to an income operation ('+'), optionally
+  # excluding one operation (self, in edit mode).
+  scope :linked_to_income, lambda { |except_operation_id: nil|
+    q = joins(:operation).where(operations: { sign: '+' })
+    q = q.where.not(operation_id: except_operation_id) if except_operation_id
+    q
+  }
+
   after_create :touch_sibling_operations
   after_destroy :touch_sibling_operations
   after_create :sync_withdrawal_complete
