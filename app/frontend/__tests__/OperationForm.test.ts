@@ -581,6 +581,23 @@ describe('OperationForm', () => {
       expect(selectedIds(wrapper)).toEqual(['4']) // id 3 pruned: not in user 2's withdrawals
     })
 
+    it('clears the auto-selected withdrawals when the account is switched away from cash in create mode', async () => {
+      const wrapper = await mountForm()
+      await fillRequiredFields(wrapper)
+      await wrapper.find('#op-account').setValue('9')
+      await wrapper.find('#op-amount').setValue(40) // selects withdrawal id 4
+      await nextTick()
+      expect(selectedIds(wrapper)).toEqual(['4'])
+
+      await wrapper.find('#op-account').setValue('7')
+      await nextTick()
+      expect(wrapper.find('#op-withdrawals').exists()).toBe(false)
+
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ account_id: 7, withdrawal_ids: [] }))
+    })
+
     it('sends an empty withdrawal_ids array for income', async () => {
       const wrapper = await mountForm()
       await fillRequiredFields(wrapper)

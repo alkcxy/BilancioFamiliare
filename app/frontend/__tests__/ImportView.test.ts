@@ -583,7 +583,8 @@ describe('ImportView', () => {
         makeRow('Normal row'),
         makeRow('Linked row', { updateExisting: true, duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE }),
       )
-      vm.withdrawalRows.push(makeWdRow('ATM'))
+      const wdDuplicate = { ...DUPLICATE, id: 20 }
+      vm.withdrawalRows.push(makeWdRow('ATM'), makeWdRow('Existing ATM', { duplicates: [wdDuplicate], selectedDuplicate: wdDuplicate, updateExisting: true }))
       await vm.submit()
       await flushPromises()
       const bulkPayload: any[] = mocks.bulkCreate.mock.calls[0][0]
@@ -591,6 +592,7 @@ describe('ImportView', () => {
       expect(bulkPayload[0].note).toBe('Cassa contanti Normal row')
       expect(mocks.opPut).toHaveBeenCalledWith(77, expect.objectContaining({ account_id: 9, note: 'Cassa contanti Linked row' }))
       expect(mocks.wdPost).toHaveBeenCalledWith(expect.objectContaining({ account_id: 9, note: 'Cassa contanti ATM' }))
+      expect(mocks.wdPut).toHaveBeenCalledWith(20, expect.objectContaining({ account_id: 9, note: 'Cassa contanti Existing ATM' }))
     })
 
     it('sends account_id null and no note prefix when no source account is selected', async () => {

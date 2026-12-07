@@ -85,8 +85,9 @@ const filteredTypes = computed(() => {
 })
 
 const selectedAccount = computed(() => accounts.value.find((a) => a.id === accountId.value) ?? null)
+const isCashAccount = computed(() => selectedAccount.value?.cash === true)
 // On a cash account the withdrawal workflow is automatic, no extra flag
-const useCash = computed(() => selectedAccount.value?.cash === true)
+const useCash = computed(() => isCashAccount.value)
 
 // Auto-select open withdrawals FIFO (oldest first) until their remaining
 // amounts cover the expense; existing links are kept
@@ -132,7 +133,7 @@ const coverageHint = computed(() => {
 // A cash income can be linked to an existing withdrawal instead of creating
 // a new automatic one: candidates are open withdrawals with the same amount
 // and no income operation linked yet.
-const isCashIncome = computed(() => sign.value === '+' && selectedAccount.value?.cash === true)
+const isCashIncome = computed(() => sign.value === '+' && isCashAccount.value)
 const incomeCandidateOptions = computed<IncomeCandidate[]>(() => {
   const opts = [...incomeCandidates.value]
   const cur = existingIncomeWithdrawalId.value
@@ -347,16 +348,8 @@ async function submit() {
   if (!userId.value) errors.value.push('L\'utente è obbligatorio.')
   if (!sign.value) errors.value.push('Il segno è obbligatorio.')
   if (amount.value == null) errors.value.push('L\'importo è obbligatorio.')
-  if (
-    sign.value === '-' &&
-    useCash.value &&
-    withdrawalIds.value.length > 0 &&
-    amount.value != null &&
-    selectedRemaining.value < amount.value
-  ) {
-    errors.value.push(
-      `I prelievi selezionati non coprono l'importo: mancano ${currency(amount.value - selectedRemaining.value)}.`,
-    )
+  if (coverageHint.value && !coverageHint.value.ok) {
+    errors.value.push(coverageHint.value.text)
   }
   if (errors.value.length) return
 

@@ -24,8 +24,16 @@ class OperationCashExpenseFifoTest < ActiveSupport::TestCase
     new = Withdrawal.create!(amount: 100, date: Date.new(2026, 3, 1), user: @user)
     op = build_expense(amount: 70)
     assert op.save
-    assert_equal [old.id, mid.id], op.withdrawal_ids.sort_by { |id| [old.id, mid.id, new.id].index(id) }
+    assert_equal [old.id, mid.id], op.withdrawal_ids.sort
     assert_not_includes op.withdrawal_ids, new.id
+  end
+
+  test "withdrawals with the same date are linked in id order (tie-break)" do
+    w1 = Withdrawal.create!(amount: 30, date: Date.new(2026, 2, 1), user: @user)
+    w2 = Withdrawal.create!(amount: 30, date: Date.new(2026, 2, 1), user: @user)
+    op = build_expense(amount: 50)
+    assert op.save
+    assert_equal [w1.id, w2.id], op.withdrawal_ids.sort
   end
 
   test "cash expense auto-link stops as soon as the amount is covered" do
@@ -36,10 +44,13 @@ class OperationCashExpenseFifoTest < ActiveSupport::TestCase
     assert_equal [w1.id], op.withdrawal_ids
   end
 
-  test "cash expense that cannot be covered by open withdrawals is rejected" do
-    Withdrawal.create!(amount: 20, date: Date.new(2026, 2, 1), user: @user)
+  test "cash expense that cannot be covered by open withdrawals is rejected without persisting links" do
+    w = Withdrawal.create!(amount: 20, date: Date.new(2026, 2, 1), user: @user)
     op = build_expense(amount: 70)
-    assert_not op.save
+    assert_no_difference('OperationWithdrawal.count') do
+      assert_not op.save
+    end
+    assert_equal [w.id], op.withdrawal_ids
     assert_includes op.errors[:withdrawal_ids], "i prelievi selezionati non coprono l'importo"
   end
 

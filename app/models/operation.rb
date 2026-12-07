@@ -524,12 +524,12 @@ class Operation < ApplicationRecord
   # withdrawals FIFO (oldest first) until the amount is covered.
   def auto_link_cash_withdrawals_fifo
     return if sign != '-' || !account&.cash? || amount.blank? || withdrawal_ids.any?
-    open = Withdrawal.where(user_id: user_id, complete: false, archive: false)
-                     .includes(:operations).order(:date, :id)
-                     .select { |w| w.remaining_amount > 0 }
+    open_withdrawals = Withdrawal.where(user_id: user_id, complete: false, archive: false)
+                                 .includes(:operations).order(:date, :id)
+                                 .select { |w| w.remaining_amount > 0 }
     covered = 0.0
     selected = []
-    open.each do |w|
+    open_withdrawals.each do |w|
       break if covered >= amount.to_f
       selected << w.id
       covered += w.remaining_amount.to_f

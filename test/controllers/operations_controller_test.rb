@@ -398,8 +398,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
   test "bulk create with cash account on income creates and links the auto withdrawal" do
     cash = accounts(:cash)
-    OperationWithdrawal.delete_all
-    Withdrawal.delete_all
+    reset_withdrawals!
     assert_difference('Operation.count', 1) do
       assert_difference('Withdrawal.count', 1) do
         post bulk_operations_path, params: {
@@ -422,8 +421,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
   test "bulk create with cash account on expense auto-links open withdrawals FIFO" do
     cash = accounts(:cash)
-    OperationWithdrawal.delete_all
-    Withdrawal.delete_all
+    reset_withdrawals!
     w = Withdrawal.create!(amount: 100, date: Date.new(2024, 1, 10), user: @user)
     post bulk_operations_path, params: {
       operations: [
@@ -440,15 +438,37 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
   test "bulk create with cash account expense not covered by withdrawals rolls back with 422" do
     cash = accounts(:cash)
-    OperationWithdrawal.delete_all
-    Withdrawal.delete_all
+    reset_withdrawals!
+    w = Withdrawal.create!(amount: 20, date: Date.new(2024, 1, 10), user: @user)
+    assert_no_difference('Operation.count') do
+      assert_no_difference('OperationWithdrawal.count') do
+        post bulk_operations_path, params: {
+          operations: [
+            { date: '2024-01-15', sign: '-', amount: 70.00, type_id: types(:one).id, user_id: @user.id, account_id: cash.id }
+          ]
+        }, headers: @headers, as: :json
+      end
+    end
+    assert_response :unprocessable_content
+    assert_equal 'application/json', response.media_type
+    assert_match(/coprono/, response.body)
+    assert_equal 20, w.reload.remaining_amount.to_f
+  end
+
+  test "bulk create rolls back the whole batch when one cash expense is not covered" do
+    cash = accounts(:cash)
+    bank = accounts(:one)
+    reset_withdrawals!
     Withdrawal.create!(amount: 20, date: Date.new(2024, 1, 10), user: @user)
     assert_no_difference('Operation.count') do
-      post bulk_operations_path, params: {
-        operations: [
-          { date: '2024-01-15', sign: '-', amount: 70.00, type_id: types(:one).id, user_id: @user.id, account_id: cash.id }
-        ]
-      }, headers: @headers, as: :json
+      assert_no_difference('OperationWithdrawal.count') do
+        post bulk_operations_path, params: {
+          operations: [
+            { date: '2024-01-15', sign: '-', amount: 10.00, type_id: types(:one).id, user_id: @user.id, account_id: bank.id },
+            { date: '2024-01-16', sign: '-', amount: 70.00, type_id: types(:one).id, user_id: @user.id, account_id: cash.id }
+          ]
+        }, headers: @headers, as: :json
+      end
     end
     assert_response :unprocessable_content
   end
@@ -1269,5 +1289,12 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     json = JSON.parse(response.body)
     assert_equal false, json['account']['cash']
     assert_equal [], json['withdrawals']
+  end
+
+  private
+
+  def reset_withdrawals!
+    OperationWithdrawal.delete_all
+    Withdrawal.delete_all
   end
 end

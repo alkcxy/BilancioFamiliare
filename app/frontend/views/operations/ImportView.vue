@@ -503,6 +503,25 @@ async function submit() {
   submitting.value = true
   try {
     const prefix = sourceAccountName.value.trim() ? `${sourceAccountName.value.trim()} ` : ''
+    const opPayload = (r: Row) => ({
+      date: r.date,
+      sign: r.sign,
+      amount: parseFloat(r.amount),
+      type_id: r.typeId!,
+      user_id: r.userId!,
+      account_id: sourceAccountId.value,
+      note: prefix + (r.note || r.rawNote),
+      raw_note: r.rawNote,
+    })
+    const wdPayload = (r: WithdrawalRow) => ({
+      date: r.date,
+      amount: parseFloat(r.amount),
+      note: prefix + (r.note || r.rawNote),
+      user_id: r.userId!,
+      account_id: sourceAccountId.value,
+      complete: r.complete,
+      archive: r.archive,
+    })
     const allOps: SavedOperation[] = []
     const allWithdrawals: SavedWithdrawal[] = []
 
@@ -511,32 +530,13 @@ async function submit() {
     const toUpdateOps = selectedOps.filter(r => r.updateExisting && r.selectedDuplicate)
 
     if (toCreateOps.length) {
-      const ops = toCreateOps.map(r => ({
-        date: r.date,
-        sign: r.sign,
-        amount: parseFloat(r.amount),
-        type_id: r.typeId!,
-        user_id: r.userId!,
-        account_id: sourceAccountId.value,
-        note: prefix + (r.note || r.rawNote),
-        raw_note: r.rawNote,
-      }))
-      const res = await operationService.bulkCreate(ops)
+      const res = await operationService.bulkCreate(toCreateOps.map(opPayload))
       res.operations.forEach(op => allOps.push({ ...op, action: 'created' }))
     }
 
     if (toUpdateOps.length) {
       const results = await Promise.all(toUpdateOps.map(r =>
-        operationService.put(r.selectedDuplicate!.id, {
-          date: r.date,
-          sign: r.sign,
-          amount: parseFloat(r.amount),
-          type_id: r.typeId!,
-          user_id: r.userId!,
-          account_id: sourceAccountId.value,
-          note: prefix + (r.note || r.rawNote),
-          raw_note: r.rawNote,
-        })
+        operationService.put(r.selectedDuplicate!.id, opPayload(r))
       ))
       results.forEach(op => allOps.push({
         id: op.id,
@@ -556,15 +556,7 @@ async function submit() {
 
     if (toCreateW.length) {
       const results = await Promise.all(toCreateW.map(r =>
-        withdrawalService.post({
-          date: r.date,
-          amount: parseFloat(r.amount),
-          note: prefix + (r.note || r.rawNote),
-          user_id: r.userId!,
-          account_id: sourceAccountId.value,
-          complete: r.complete,
-          archive: r.archive,
-        })
+        withdrawalService.post(wdPayload(r))
       ))
       results.forEach(w => allWithdrawals.push({
         id: w.id,
@@ -577,15 +569,7 @@ async function submit() {
 
     if (toUpdateW.length) {
       const results = await Promise.all(toUpdateW.map(r =>
-        withdrawalService.put(r.selectedDuplicate!.id, {
-          date: r.date,
-          amount: parseFloat(r.amount),
-          note: prefix + (r.note || r.rawNote),
-          user_id: r.userId!,
-          account_id: sourceAccountId.value,
-          complete: r.complete,
-          archive: r.archive,
-        })
+        withdrawalService.put(r.selectedDuplicate!.id, wdPayload(r))
       ))
       results.forEach(w => allWithdrawals.push({
         id: w.id,
