@@ -34,10 +34,9 @@ describe('AccountsList', () => {
     expect(img.exists()).toBe(true)
     expect(img.attributes('src')).toBe('/logos/unicredit.svg')
     expect(uniRow.find('i.bi').exists()).toBe(false)
-    // logo in its own fixed-size column, name and badge in the next cell
-    expect(uniRow.find('td.col-icon .account-icon img.account-logo').exists()).toBe(true)
-    const cells = uniRow.findAll('td')
-    expect(cells[1].text()).toContain('Conto UniCredit')
+    // logo inside a fixed-size badge next to the name
+    expect(uniRow.find('td .account-badge img.account-logo').exists()).toBe(true)
+    expect(uniRow.find('td').text()).toContain('Conto UniCredit')
   })
 
   it('falls back to the cash icon for cash accounts and the bank icon otherwise when the name is not recognized', async () => {
