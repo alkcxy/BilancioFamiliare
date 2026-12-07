@@ -84,10 +84,13 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     op = operations(:one)
     op.update_column(:account_id, @account.id)
     old_updated_at = op.updated_at
-    assert_difference('Account.count', -1) do
-      delete account_path(@account), headers: @headers, as: :json
+    # travel forward so updated_at (second precision in the DB) is always greater
+    travel_to(1.minute.from_now) do
+      assert_difference('Account.count', -1) do
+        delete account_path(@account), headers: @headers, as: :json
+      end
+      assert_response :no_content
     end
-    assert_response :no_content
     assert_nil op.reload.account_id
     assert op.updated_at > old_updated_at
   end
