@@ -92,8 +92,7 @@ The Rails 5.2 → 8.1 upgrade and the AngularJS → Vue 3/Vite rewrite (PR #84) 
 
 ## Gotchas
 
-- **`app/javascript/` is dead code.** It still holds the old AngularJS app (`bilancio-familiare.js`, `*-directives.js`, `packs/application.js`, ...) and is tracked in git, but nothing loads it — the only layout in use (`vue.html.erb`) renders the Vite/Vue entry point. Don't edit it; the live frontend is entirely under `app/frontend/`.
-- **`config/shakapacker.yml`, `bin/webpack*`, `bin/shakapacker-dev-server` are orphaned leftovers** from the pre-Vite build setup. The active config is `config/vite.json` / `vite.config.ts` via the `vite_rails` gem — their presence isn't evidence the app still uses Shakapacker.
+- The old AngularJS app (`app/javascript/`) and the orphaned Shakapacker/Webpack files (`config/shakapacker.yml`, `bin/webpack*`) have been removed — they no longer exist in the repo. The live frontend is entirely under `app/frontend/`, built via `config/vite.json` / `vite.config.ts` (vite_rails gem); the only layout in use is `vue.html.erb`.
 
 ## Key Files
 
