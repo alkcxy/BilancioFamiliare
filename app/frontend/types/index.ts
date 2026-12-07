@@ -83,7 +83,7 @@ export interface SpendingVsIncome {
     over: boolean
     by_type: SpendingSegment[]
   }
-  current_year_by_user: { user_id: number; name: string; amount: number }[]
+  current_year_by_user: { user_id: number; name: string | null; amount: number }[]
 }
 
 export interface Account {
@@ -114,6 +114,7 @@ export interface PeriodSummary {
   }
   savings: SavingsSummary
   spending_top: SpendingTopSection
+  income_by_user: { user_id: number; name: string | null; amount: number }[]
 }
 
 export interface SavingsRow {

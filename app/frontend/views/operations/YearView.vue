@@ -77,6 +77,16 @@ watch(() => store.version, loadAll)
     <TitleYear :year="year" />
     <NavigationYear :year="year" />
     <template v-if="summary">
+      <div v-if="summary.income_by_user?.length" class="row">
+        <div v-for="u in summary.income_by_user" :key="u.user_id" class="col-md-6">
+          <div class="card mb-3">
+            <div class="card-header">
+              <h3 class="card-title mb-0 fs-6">Entrate {{ year }} — {{ u.name ?? '—' }}</h3>
+            </div>
+            <div class="card-body"><strong>{{ currency(u.amount) }}</strong></div>
+          </div>
+        </div>
+      </div>
       <SpendingVsIncomeBar
         :title="`Anno ${year} vs entrate ${year}`"
         :income-ref="summary.spending.income_ref"
