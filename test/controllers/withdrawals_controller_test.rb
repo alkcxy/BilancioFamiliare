@@ -108,6 +108,48 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "income_candidates returns open withdrawals matching amount with no income link" do
+    t = operations(:one).type
+    cash = accounts(:cash)
+    match = Withdrawal.create!(amount: 100, date: Date.today, user: @user, note: 'candidato')
+    other_amount = Withdrawal.create!(amount: 50, date: Date.today, user: @user)
+    complete_w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, complete: true)
+    other_user_w = Withdrawal.create!(amount: 100, date: Date.today, user: users(:two))
+    income_op = Operation.create!(amount: 100, date: Date.today, sign: '+', type: t, user: @user, account: cash)
+    auto_w = income_op.withdrawals.first
+
+    get income_candidates_withdrawals_path(user_id: @user.id, amount: 100), headers: @headers, as: :json
+    assert_response :success
+    ids = JSON.parse(response.body).map { |w| w['id'] }
+    assert_includes ids, match.id
+    assert_not_includes ids, other_amount.id
+    assert_not_includes ids, complete_w.id
+    assert_not_includes ids, other_user_w.id
+    assert_not_includes ids, auto_w.id
+  end
+
+  test "income_candidates includes the withdrawal linked to the given operation (edit self)" do
+    t = operations(:one).type
+    cash = accounts(:cash)
+    income_op = Operation.create!(amount: 100, date: Date.today, sign: '+', type: t, user: @user, account: cash)
+    auto_w = income_op.withdrawals.first
+
+    get income_candidates_withdrawals_path(user_id: @user.id, amount: 100, operation_id: income_op.id), headers: @headers, as: :json
+    assert_response :success
+    ids = JSON.parse(response.body).map { |w| w['id'] }
+    assert_includes ids, auto_w.id
+  end
+
+  test "income_candidates rejects invalid amount" do
+    get income_candidates_withdrawals_path(user_id: @user.id, amount: 0), headers: @headers, as: :json
+    assert_response :unprocessable_content
+  end
+
+  test "income_candidates returns 401 without auth token" do
+    get income_candidates_withdrawals_path(user_id: @user.id, amount: 100), as: :json
+    assert_response :unauthorized
+  end
+
   test "create with invalid params returns unprocessable entity" do
     post withdrawals_url, params: { withdrawal: { amount: nil, date: nil } }, headers: @headers, as: :json
     assert_response :unprocessable_content

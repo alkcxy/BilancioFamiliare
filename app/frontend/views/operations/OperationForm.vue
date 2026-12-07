@@ -10,7 +10,7 @@ import { api } from '../../lib/api'
 import { currency } from '../../utils/format'
 import FormRepeater from './FormRepeater.vue'
 import { useAuthStore } from '../../stores/auth'
-import type { Account, SpendingLimitStatus, Type, User, Withdrawal } from '../../types'
+import type { Account, IncomeCandidate, SpendingLimitStatus, Type, User, Withdrawal } from '../../types'
 
 type DuplicateMatch = {
   id: number; amount: number; date: string; note: string
@@ -34,6 +34,8 @@ const amount = ref<number | null>(null)
 const note = ref('')
 const useCash = ref(false)
 const existingWithdrawalIds = ref<number[]>([])
+const existingIncomeWithdrawalId = ref<number | null>(null)
+const incomeCandidates = ref<IncomeCandidate[]>([])
 
 // repeater fields (only on create)
 const repeat = ref(0)
@@ -124,6 +126,26 @@ const coverageHint = computed(() => {
     : { ok: false, text: `I prelievi selezionati non coprono l'importo: mancano ${currency(missing)}.` }
 })
 
+// A cash income can be linked to an existing withdrawal instead of creating
+// a new automatic one: candidates are open withdrawals with the same amount
+// and no income operation linked yet.
+const selectedAccount = computed(() => accounts.value.find((a) => a.id === accountId.value) ?? null)
+const isCashIncome = computed(() => sign.value === '+' && selectedAccount.value?.cash === true)
+const incomeCandidateOptions = computed<IncomeCandidate[]>(() => {
+  const opts = [...incomeCandidates.value]
+  const cur = existingIncomeWithdrawalId.value
+  if (cur != null && !opts.some((c) => c.id === cur)) {
+    const fromList = withdrawals.value.find((w) => w.id === cur)
+    if (fromList) {
+      opts.unshift({
+        id: fromList.id, date: fromList.date, note: fromList.note, amount: fromList.amount,
+        user_id: fromList.user_id, account_id: fromList.account_id, auto: fromList.auto,
+      })
+    }
+  }
+  return opts
+})
+
 function selectType(t: Type) {
   typeQuery.value = typeOptionLabel(t)
   showTypeSuggestions.value = false
@@ -190,6 +212,7 @@ onUnmounted(() => {
   mounted = false
   if (duplicateTimer !== null) clearTimeout(duplicateTimer)
   if (limitTimer !== null) clearTimeout(limitTimer)
+  if (incomeTimer !== null) clearTimeout(incomeTimer)
 })
 
 watch([date, amount, typeId, note], () => {
@@ -229,6 +252,24 @@ async function loadWithdrawals(userId: number | null) {
   withdrawals.value = await withdrawalService.getList(userId ?? undefined)
 }
 
+let incomeTimer: ReturnType<typeof setTimeout> | null = null
+
+async function loadIncomeCandidates() {
+  if (!isCashIncome.value || !userId.value || !amount.value || amount.value <= 0) {
+    incomeCandidates.value = []
+    return
+  }
+  const uid = userId.value
+  const amt = amount.value
+  const opId = isEdit.value ? Number(route.params.id) : null
+  incomeCandidates.value = await withdrawalService.incomeCandidates(uid, amt, opId)
+}
+
+watch([sign, accountId, amount, userId], () => {
+  if (incomeTimer !== null) clearTimeout(incomeTimer)
+  incomeTimer = setTimeout(loadIncomeCandidates, 300)
+})
+
 onMounted(async () => {
   const [ts, us, accs] = await Promise.all([typeService.getList(), userService.getList(), accountService.getList()])
   types.value = ts
@@ -246,6 +287,7 @@ onMounted(async () => {
     note.value = op.note
     existingWithdrawalIds.value = op.withdrawal_ids ?? []
     useCash.value = existingWithdrawalIds.value.length > 0
+    if (op.sign === '+') existingIncomeWithdrawalId.value = (op.withdrawal_ids ?? [])[0] ?? null
   } else {
     const q = route.query
     if (q.type_id) {
@@ -304,7 +346,7 @@ async function submit() {
     sign: sign.value as '+' | '-',
     amount: amount.value!,
     note: note.value,
-    withdrawal_ids: sign.value === '-' ? withdrawalIds.value : [],
+    withdrawal_ids: sign.value === '-' ? withdrawalIds.value : (existingIncomeWithdrawalId.value != null ? [existingIncomeWithdrawalId.value] : []),
   }
 
   if (!isEdit.value && repeat.value === 1) {
@@ -469,6 +511,21 @@ async function submit() {
             </li>
           </ul>
           <p v-else class="text-muted small mb-0">Nessun prelievo selezionato.</p>
+        </div>
+      </div>
+
+      <div v-if="isCashIncome" class="row mb-3">
+        <label for="op-income-withdrawal" class="col-sm-2 col-form-label">Prelievo esistente</label>
+        <div class="col-sm-10">
+          <select id="op-income-withdrawal" v-model.number="existingIncomeWithdrawalId" class="form-control">
+            <option :value="null">Nuovo prelievo automatico</option>
+            <option v-for="c in incomeCandidateOptions" :key="c.id" :value="c.id">
+              {{ c.date }} — {{ currency(c.amount) }}<template v-if="c.note"> ({{ c.note }})</template>
+            </option>
+          </select>
+          <div v-if="incomeCandidateOptions.length" class="form-text">
+            Prelievi aperti con lo stesso importo e senza un'entrata associata.
+          </div>
         </div>
       </div>
 

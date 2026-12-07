@@ -7,36 +7,43 @@ import type { Operation } from '../../types'
 const store = useOperationsStore()
 const localOps = ref<Operation[]>([])
 const key = ref('')
+const page = ref(1)
+const perPage = 30
+const total = ref(0)
 
-function allFromStore(): Operation[] {
-  const result: Operation[] = []
-  store.maxByYear.forEach((entry) => {
-    const ops = store.getYear(entry.year)
-    if (ops) result.push(...ops)
-  })
-  return result.sort((a, b) => b.date.localeCompare(a.date))
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / perPage)))
+
+async function load() {
+  const res = await operationService.getList(key.value || undefined, page.value)
+  localOps.value = res.operations
+  total.value = res.total
+  page.value = res.page
 }
 
-onMounted(async () => {
-  localOps.value = await operationService.getList()
-})
+onMounted(load)
 
 watch(
   () => store.version,
-  async () => {
-    // keep an active search: re-run it instead of falling back to the full list
-    localOps.value = key.value ? await operationService.getList(key.value) : allFromStore()
+  () => {
+    load()
   },
 )
 
 async function search() {
-  localOps.value = await operationService.getList(key.value || undefined)
+  page.value = 1
+  await load()
+}
+
+async function goTo(p: number) {
+  if (p < 1 || p > totalPages.value || p === page.value) return
+  page.value = p
+  await load()
 }
 
 async function destroy(id: number) {
   if (!confirm('Sei sicuro?')) return
   await operationService.destroy(id)
-  localOps.value = localOps.value.filter((o) => o.id !== id)
+  await load()
 }
 
 const sorted = computed(() =>
@@ -50,6 +57,13 @@ const sorted = computed(() =>
     <div class="d-flex gap-2 mb-3">
       <input v-model="key" type="search" class="form-control" placeholder="Ricerca" @keyup.enter="search" />
       <button class="btn btn-info" @click="search">Cerca</button>
+    </div>
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <div class="text-muted small">Pagina {{ page }} di {{ totalPages }} — {{ total }} risultati</div>
+      <div>
+        <button id="page-prev" class="btn btn-sm btn-outline-secondary me-1" :disabled="page <= 1" @click="goTo(page - 1)">« Indietro</button>
+        <button id="page-next" class="btn btn-sm btn-outline-secondary" :disabled="page >= totalPages" @click="goTo(page + 1)">Avanti »</button>
+      </div>
     </div>
     <div class="table-responsive">
     <table class="table table-striped table-hover">

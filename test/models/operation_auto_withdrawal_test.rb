@@ -129,4 +129,47 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
     end
     assert_nil w.reload.account_id
   end
+
+  test "cash income linked to an existing withdrawal does not create an auto withdrawal" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = build_income(account: @cash, amount: 100)
+    op.withdrawal_ids = [w.id]
+    assert_no_difference('Withdrawal.count') { op.save! }
+    assert_includes op.withdrawals.reload.map(&:id), w.id
+  end
+
+  test "income cannot link a withdrawal with a different amount" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    op = build_income(account: @cash, amount: 50)
+    op.withdrawal_ids = [w.id]
+    assert_not op.valid?
+    assert op.errors[:withdrawal_ids].any?
+  end
+
+  test "income cannot link a withdrawal already linked to another income" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    first = build_income(account: @cash, amount: 100)
+    first.withdrawal_ids = [w.id]
+    first.save!
+    second = build_income(account: @cash, amount: 100)
+    second.withdrawal_ids = [w.id]
+    assert_not second.valid?
+    assert second.errors[:withdrawal_ids].any?
+  end
+
+  test "income cannot link a complete withdrawal" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, complete: true)
+    op = build_income(account: @cash, amount: 100)
+    op.withdrawal_ids = [w.id]
+    assert_not op.valid?
+    assert op.errors[:withdrawal_ids].any?
+  end
+
+  test "income cannot link another user's withdrawal" do
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: users(:two))
+    op = build_income(account: @cash, amount: 100)
+    op.withdrawal_ids = [w.id]
+    assert_not op.valid?
+    assert op.errors[:withdrawal_ids].any?
+  end
 end

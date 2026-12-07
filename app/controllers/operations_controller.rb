@@ -2,9 +2,10 @@ class OperationsController < ApplicationController
   before_action :authorize
   before_action :set_operation, only: [:show, :edit, :update, :destroy]
 
-  # GET /operations.json
+  # GET /operations.json?page=1&per_page=30 — paginated list (default 30, max 100 per page)
   def index
-    @operations = Operation.joins(:type, :user).includes(:account, withdrawals: :operations).order('date DESC')
+    @operations = Operation.includes(:type, :user, :account, withdrawals: :operations)
+                           .references(:type, :user).order('operations.date DESC')
     if params[:year]
       @operations.where!(year: params[:year])
     end
@@ -17,6 +18,10 @@ class OperationsController < ApplicationController
     if params[:q]
       @operations.where!("operations.note like :key or operations.amount like :key or users.name like :key or types.name like :key", key: "%"+params[:q]+"%")
     end
+    @page = [params[:page].to_i, 1].max
+    @per_page = params[:per_page].present? ? [[params[:per_page].to_i, 1].max, 100].min : 30
+    @total = @operations.count
+    @operations = @operations.limit(@per_page).offset(@per_page * (@page - 1))
   end
 
   def max
@@ -82,7 +87,7 @@ class OperationsController < ApplicationController
     respond_to do |format|
       format.json do
         @operations = Operation.by_month(params[:year], params[:month]).includes(:type, :user, :account, withdrawals: :operations).order(:day)
-        render :index
+        render :list
       end
     end
   end
@@ -91,7 +96,7 @@ class OperationsController < ApplicationController
     respond_to do |format|
       format.json do
         @operations = Operation.where(year: params[:year]).includes(:type, :user, :account, withdrawals: :operations).order(:month)
-        render :index
+        render :list
       end
     end
   end

@@ -19,6 +19,22 @@ class WithdrawalsController < ApplicationController
     @withdrawals = Withdrawal.where(archive: true, complete: true).includes(:operations, :account)
   end
 
+  # GET /withdrawals/income_candidates.json?user_id=1&amount=100[&operation_id=5]
+  # Open withdrawals matching the amount that no income operation is linked to yet.
+  def income_candidates
+    amount = params[:amount].to_f
+    if params[:amount].blank? || amount <= 0
+      return render json: { error: 'invalid amount' }, status: :unprocessable_content
+    end
+    user_id = params[:user_id].presence || current_user.id
+    @withdrawals = Withdrawal.income_candidates(
+      user_id: user_id,
+      amount: amount,
+      except_operation_id: params[:operation_id].presence&.to_i,
+    )
+    render :income_candidates
+  end
+
   # POST /withdrawals/check_duplicates.json
   def check_duplicates
     rows = params.require(:rows).map { |r| r.permit(:date, :amount, :note) }

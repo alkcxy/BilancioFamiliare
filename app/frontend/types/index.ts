@@ -249,3 +249,14 @@ export interface Withdrawal {
   updated_at: string
   url: string
 }
+
+export interface IncomeCandidate {
+  id: number
+  date: string
+  note: string | null
+  amount: number
+  user_id: number
+  account_id: number | null
+  auto: boolean
+  account?: { id: number; name: string; cash: boolean } | null
+}

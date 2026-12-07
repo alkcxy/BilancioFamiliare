@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   opPut: vi.fn().mockResolvedValue({ id: 5 }),
   opGet: vi.fn(),
   wdGetList: vi.fn(),
+  wdIncomeCandidates: vi.fn(),
   apiPost: vi.fn(),
   route: { params: {} as Record<string, string>, query: {} as Record<string, string> },
 }))
@@ -67,12 +68,13 @@ const WITHDRAWALS = [
 ]
 
 vi.mock('../services/withdrawalService', () => ({
-  withdrawalService: { getList: mocks.wdGetList },
+  withdrawalService: { getList: mocks.wdGetList, incomeCandidates: mocks.wdIncomeCandidates },
 }))
 
 const ACCOUNTS = [
-  { id: 7, name: 'Conto UniCredit', kind: 'bank', created_at: '', updated_at: '', url: '' },
-  { id: 8, name: 'Carta Revolut', kind: 'card', created_at: '', updated_at: '', url: '' },
+  { id: 7, name: 'Conto UniCredit', cash: false, created_at: '', updated_at: '', url: '' },
+  { id: 8, name: 'Carta Revolut', cash: false, created_at: '', updated_at: '', url: '' },
+  { id: 9, name: 'Cassa contanti', cash: true, created_at: '', updated_at: '', url: '' },
 ]
 
 vi.mock('../services/accountService', () => ({
@@ -261,7 +263,7 @@ describe('OperationForm', () => {
       const select = wrapper.find('#op-account')
       expect(select.exists()).toBe(true)
       const options = select.findAll('option')
-      expect(options.map((o) => o.text())).toEqual(['Nessuno', 'Conto UniCredit', 'Carta Revolut'])
+      expect(options.map((o) => o.text())).toEqual(['Nessuno', 'Conto UniCredit', 'Carta Revolut', 'Cassa contanti'])
 
       await wrapper.find('#op-type').setValue('Alimentari')
       await nextTick()
@@ -572,6 +574,81 @@ describe('OperationForm', () => {
       await flushPromises()
 
       expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '+', withdrawal_ids: [] }))
+    })
+
+    it('offers existing withdrawals for a cash income and sends the chosen withdrawal_id', async () => {
+      mocks.wdIncomeCandidates.mockResolvedValue([
+        { id: 42, date: '2026-02-01', note: 'Prelievo bancomat', amount: 100, user_id: 1, account_id: 9, auto: false },
+      ])
+      const wrapper = await mountForm()
+      await fillRequiredFields(wrapper)
+      await wrapper.find('#op-sign').setValue('+')
+      await wrapper.find('#op-account').setValue('9')
+      await wrapper.find('#op-amount').setValue(100)
+      await new Promise((r) => setTimeout(r, 400))
+      await flushPromises()
+
+      expect(mocks.wdIncomeCandidates).toHaveBeenCalledWith(1, 100, null)
+      const select = wrapper.find('#op-income-withdrawal')
+      expect(select.exists()).toBe(true)
+
+      await select.setValue('42')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '+', withdrawal_ids: [42] }))
+    })
+
+    it('sends empty withdrawal_ids for a cash income when no existing withdrawal is chosen', async () => {
+      mocks.wdIncomeCandidates.mockResolvedValue([])
+      const wrapper = await mountForm()
+      await fillRequiredFields(wrapper)
+      await wrapper.find('#op-sign').setValue('+')
+      await wrapper.find('#op-account').setValue('9')
+      await wrapper.find('#op-amount').setValue(100)
+      await new Promise((r) => setTimeout(r, 400))
+      await flushPromises()
+
+      expect(wrapper.find('#op-income-withdrawal').exists()).toBe(true)
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '+', withdrawal_ids: [] }))
+    })
+
+    it('does not show the existing-withdrawal select for an income on a non-cash account', async () => {
+      const wrapper = await mountForm()
+      await fillRequiredFields(wrapper)
+      await wrapper.find('#op-sign').setValue('+')
+      await wrapper.find('#op-account').setValue('7')
+      await new Promise((r) => setTimeout(r, 400))
+      await flushPromises()
+
+      expect(wrapper.find('#op-income-withdrawal').exists()).toBe(false)
+    })
+
+    it('pre-selects the linked withdrawal in edit mode and passes operation_id to the candidates', async () => {
+      mocks.route.params = { id: '5' }
+      mocks.opGet.mockResolvedValue({
+        id: 5, note: 'Versamento', sign: '+', amount: 100, type_id: 1, user_id: 1, account_id: 9,
+        year: 2026, month: 1, day: 11, withdrawal_ids: [3],
+        withdrawals: [{ id: 3, date: '2026-01-10', amount: 100, remaining: 100 }],
+      })
+      mocks.wdIncomeCandidates.mockResolvedValue([
+        { id: 3, date: '2026-01-10', note: 'Contanti', amount: 100, user_id: 1, account_id: null, auto: true },
+      ])
+      const wrapper = await mountForm()
+      await new Promise((r) => setTimeout(r, 400))
+      await flushPromises()
+
+      const select = wrapper.find('#op-income-withdrawal')
+      expect(select.exists()).toBe(true)
+      expect((select.element as HTMLSelectElement).value).toBe('3')
+      expect(mocks.wdIncomeCandidates).toHaveBeenCalledWith(1, 100, 5)
+
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ sign: '+', withdrawal_ids: [3] }))
     })
 
     it('turns the flag on and pre-fills the existing links in edit mode', async () => {

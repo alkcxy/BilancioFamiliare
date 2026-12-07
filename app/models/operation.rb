@@ -63,22 +63,16 @@ class Operation < ApplicationRecord
     end
   end
 
-  # Only expenses can draw from a withdrawal. Each selected withdrawal must
-  # exist, belong to the same user and not be complete, and the sum of their
-  # remaining amounts must cover the operation amount. The rows are locked
-  # (ordered by id to avoid deadlocks) for the whole save transaction, so two
-  # concurrent operations cannot both spend the same remaining amount.
-  # except: self on update avoids counting the existing links twice.
+  # Expenses draw from withdrawals: each selected withdrawal must exist, belong
+  # to the same user and not be complete, and the sum of their remaining amounts
+  # must cover the operation amount. An income may instead be linked to one
+  # existing withdrawal (the cash deposit that was already withdrawn): the
+  # withdrawal must match the income amount and not be linked to another income.
+  # The rows are locked (ordered by id to avoid deadlocks) for the whole save
+  # transaction, so two concurrent operations cannot both spend the same
+  # remaining amount.
   def withdrawals_must_be_spendable
     all_ids = withdrawal_ids.uniq
-    # Auto withdrawals may also be linked to their '+' income operation, so the
-    # sign and (for incomes) the coverage checks apply to manual withdrawals only.
-    # The same-user and complete checks apply to every linked withdrawal.
-    manual_ids = all_ids - Withdrawal.where(id: all_ids, auto: true).ids
-    if manual_ids.present? && sign != '-'
-      errors.add(:withdrawal_ids, 'collegabili solo a operazioni di spesa')
-      return
-    end
     return if all_ids.blank?
     selected = Withdrawal.where(id: all_ids).lock.order(:id).to_a
     if selected.size != all_ids.size
@@ -92,15 +86,26 @@ class Operation < ApplicationRecord
       end
       # existing links may stay even if the withdrawal became complete in the meantime
       already_linked = persisted? && OperationWithdrawal.exists?(operation_id: id, withdrawal_id: w.id)
-      if w.complete? && !already_linked
+      next if already_linked
+      if w.complete?
         errors.add(:withdrawal_ids, "prelievo completo")
+      end
+      next unless sign == '+'
+      if w.amount.to_f != amount.to_f
+        errors.add(:withdrawal_ids, "il prelievo non corrisponde all'importo dell'entrata")
+      end
+      if OperationWithdrawal.joins(:operation)
+          .where(withdrawal_id: w.id, operations: { sign: '+' })
+          .where.not(operation_id: id || 0).exists?
+        errors.add(:withdrawal_ids, "prelievo già associato a un'altra entrata")
       end
     end
     return if errors[:withdrawal_ids].any?
-    coverage_ids = sign == '-' ? all_ids : manual_ids
-    remaining = selected.select { |w| coverage_ids.include?(w.id) }.sum { |w| w.remaining_amount(except: self).to_f }
-    if coverage_ids.present? && remaining < amount.to_f
-      errors.add(:withdrawal_ids, "i prelievi selezionati non coprono l'importo")
+    if sign == '-'
+      remaining = selected.sum { |w| w.remaining_amount(except: self).to_f }
+      if remaining < amount.to_f
+        errors.add(:withdrawal_ids, "i prelievi selezionati non coprono l'importo")
+      end
     end
   end
 
@@ -518,8 +523,10 @@ class Operation < ApplicationRecord
 
   # A cash income on a cash account automatically becomes a withdrawal
   # linked back to the operation, so the money is tracked from the start.
+  # Skipped when the income is linked to an existing withdrawal instead.
   def create_auto_withdrawal_for_cash_income
     return unless sign == '+' && account&.cash?
+    return if withdrawal_ids.any?
     withdrawal = Withdrawal.create!(user: user, amount: amount, date: date, note: note, account: account, auto: true)
     operation_withdrawals.create!(withdrawal: withdrawal)
   end
