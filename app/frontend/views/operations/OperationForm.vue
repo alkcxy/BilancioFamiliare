@@ -249,7 +249,8 @@ async function checkDuplicates() {
 }
 
 async function loadWithdrawals(userId: number | null) {
-  withdrawals.value = await withdrawalService.getList(userId ?? undefined)
+  // the picker needs every open withdrawal, not just the first page
+  withdrawals.value = await withdrawalService.getListAllPages(userId ?? undefined)
 }
 
 let incomeTimer: ReturnType<typeof setTimeout> | null = null

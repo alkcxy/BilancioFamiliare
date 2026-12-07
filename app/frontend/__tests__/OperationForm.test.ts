@@ -68,7 +68,7 @@ const WITHDRAWALS = [
 ]
 
 vi.mock('../services/withdrawalService', () => ({
-  withdrawalService: { getList: mocks.wdGetList, incomeCandidates: mocks.wdIncomeCandidates },
+  withdrawalService: { getListAllPages: mocks.wdGetList, incomeCandidates: mocks.wdIncomeCandidates },
 }))
 
 const ACCOUNTS = [

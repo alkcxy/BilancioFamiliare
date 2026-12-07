@@ -66,6 +66,15 @@ class ApplicationController < ActionController::Base
     false
   end
 
+  # Paginates a relation: sets @page/@per_page/@total and returns the limited
+  # relation. Default 30 per page, max 100.
+  def paginate_list(relation)
+    @page = [params[:page].to_i, 1].max
+    @per_page = params[:per_page].present? ? [[params[:per_page].to_i, 1].max, 100].min : 30
+    @total = relation.count
+    relation.limit(@per_page).offset(@per_page * (@page - 1))
+  end
+
   def years
     @years ||= Operation.distinct('year').pluck(:year)
   end

@@ -18,10 +18,7 @@ class OperationsController < ApplicationController
     if params[:q]
       @operations.where!("operations.note like :key or operations.amount like :key or users.name like :key or types.name like :key", key: "%"+params[:q]+"%")
     end
-    @page = [params[:page].to_i, 1].max
-    @per_page = params[:per_page].present? ? [[params[:per_page].to_i, 1].max, 100].min : 30
-    @total = @operations.count
-    @operations = @operations.limit(@per_page).offset(@per_page * (@page - 1))
+    @operations = paginate_list(@operations)
   end
 
   def max

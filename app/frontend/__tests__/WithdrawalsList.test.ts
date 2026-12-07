@@ -42,16 +42,20 @@ function wd(id: number, remaining: number, account: Withdrawal['account'] = null
   } as Withdrawal
 }
 
+function pageOf(list: Withdrawal[]) {
+  return { withdrawals: list, page: 1, per_page: 30, total: list.length }
+}
+
 describe('WithdrawalsList', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
   it('shows an Entrata column marking withdrawals linked to an income operation', async () => {
-    mocks.getList.mockResolvedValue([
+    mocks.getList.mockResolvedValue(pageOf([
       { ...wd(1, 70), income_linked: true },
       { ...wd(2, 12.5), income_linked: false },
-    ])
+    ]))
     const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })
     await flushPromises()
 
@@ -62,7 +66,7 @@ describe('WithdrawalsList', () => {
   })
 
   it('shows a Remaining column with the formatted remaining amount', async () => {
-    mocks.getList.mockResolvedValue([wd(1, 70), wd(2, 12.5)])
+    mocks.getList.mockResolvedValue(pageOf([wd(1, 70), wd(2, 12.5)]))
     const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })
     await flushPromises()
 
@@ -72,7 +76,7 @@ describe('WithdrawalsList', () => {
   })
 
   it('marks open withdrawals as spendibile and exhausted ones (remaining 0) as esaurito', async () => {
-    mocks.getList.mockResolvedValue([wd(1, 70), wd(2, 0)])
+    mocks.getList.mockResolvedValue(pageOf([wd(1, 70), wd(2, 0)]))
     const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })
     await flushPromises()
 
@@ -83,10 +87,10 @@ describe('WithdrawalsList', () => {
   })
 
   it('shows a Conto column with the account name and a badge distinguishing Contanti from Banca', async () => {
-    mocks.getList.mockResolvedValue([
+    mocks.getList.mockResolvedValue(pageOf([
       wd(1, 70, { id: 7, name: 'Contanti', iban: null, cash: true, description: null }),
       wd(2, 12.5, { id: 8, name: 'Conto UniCredit', iban: 'IT60', cash: false, description: null }),
-    ])
+    ]))
     const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })
     await flushPromises()
 
@@ -98,10 +102,27 @@ describe('WithdrawalsList', () => {
     expect(badges.some((b) => b.includes('Banca'))).toBe(true)
   })
 
+  it('paginates with the bar above and below the table', async () => {
+    mocks.getList.mockImplementation((userId: number | undefined, page = 1) =>
+      Promise.resolve({ withdrawals: [wd(page, 50)], page, per_page: 30, total: 55 }),
+    )
+    const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    expect(wrapper.findAll('.pagination-bar').length).toBe(2)
+    expect(mocks.getList).toHaveBeenCalledWith(undefined, 1)
+
+    await wrapper.findAll('#page-next')[0].trigger('click')
+    await flushPromises()
+    expect(mocks.getList).toHaveBeenLastCalledWith(undefined, 2)
+    expect(wrapper.text()).toContain('Pagina 2 di 2')
+  })
+
   it('shows the Archive button only on exhausted withdrawals and archives them', async () => {
     vi.stubGlobal('confirm', vi.fn(() => true))
     mocks.archive.mockResolvedValue({})
-    mocks.getList.mockResolvedValue([wd(1, 70), wd(2, 0)])
+    mocks.getList.mockResolvedValueOnce(pageOf([wd(1, 70), wd(2, 0)]))
+    mocks.getList.mockResolvedValue(pageOf([wd(1, 70)]))
     const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })
     await flushPromises()
 
