@@ -315,6 +315,9 @@ onMounted(async () => {
     await loadWithdrawals(uid)
     const ids = new Set(withdrawals.value.map((w) => w.id))
     existingWithdrawalIds.value = existingWithdrawalIds.value.filter((id) => ids.has(id))
+    if (existingIncomeWithdrawalId.value != null && !ids.has(existingIncomeWithdrawalId.value)) {
+      existingIncomeWithdrawalId.value = null
+    }
   })
 })
 

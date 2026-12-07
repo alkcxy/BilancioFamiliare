@@ -638,6 +638,33 @@ describe('OperationForm', () => {
       wrapper.unmount()
     })
 
+    it('clears the income withdrawal selection when the user changes to one that does not own it', async () => {
+      vi.useFakeTimers()
+      mocks.route.params = { id: '5' }
+      mocks.opGet.mockResolvedValue({
+        id: 5, note: 'Versamento', sign: '+', amount: 100, type_id: 1, user_id: 1, account_id: 9,
+        year: 2026, month: 1, day: 11, withdrawal_ids: [3],
+        withdrawals: [{ id: 3, date: '2026-01-10', amount: 100, remaining: 100 }],
+      })
+      mocks.wdIncomeCandidates.mockResolvedValue([])
+      const wrapper = await mountForm()
+      await flushPromises()
+      expect((wrapper.find('#op-income-withdrawal').element as HTMLSelectElement).value).toBe('3')
+
+      // user 2 owns only withdrawal id 4 in this mock: id 3 must be dropped
+      mocks.wdGetList.mockResolvedValue([WITHDRAWALS[1]])
+      await wrapper.find('#op-user').setValue('2')
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(400)
+      await flushPromises()
+
+      expect((wrapper.find('#op-income-withdrawal').element as HTMLSelectElement).selectedIndex).toBe(0)
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ user_id: 2, withdrawal_ids: [] }))
+      wrapper.unmount()
+    })
+
     it('pre-selects the linked withdrawal in edit mode and passes operation_id to the candidates', async () => {
       vi.useFakeTimers()
       mocks.route.params = { id: '5' }
