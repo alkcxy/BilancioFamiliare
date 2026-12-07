@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
+import PaginationBar from '../../components/PaginationBar.vue'
 import type { Operation } from '../../types'
 
 const store = useOperationsStore()
@@ -58,13 +59,7 @@ const sorted = computed(() =>
       <input v-model="key" type="search" class="form-control" placeholder="Ricerca" @keyup.enter="search" />
       <button class="btn btn-info" @click="search">Cerca</button>
     </div>
-    <div class="d-flex justify-content-between align-items-center mb-2">
-      <div class="text-muted small">Pagina {{ page }} di {{ totalPages }} — {{ total }} risultati</div>
-      <div>
-        <button id="page-prev" class="btn btn-sm btn-outline-secondary me-1" :disabled="page <= 1" @click="goTo(page - 1)">« Indietro</button>
-        <button id="page-next" class="btn btn-sm btn-outline-secondary" :disabled="page >= totalPages" @click="goTo(page + 1)">Avanti »</button>
-      </div>
-    </div>
+    <PaginationBar :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <div class="table-responsive">
     <table class="table table-striped table-hover">
       <thead>
@@ -87,6 +82,7 @@ const sorted = computed(() =>
       </tbody>
     </table>
     </div>
+    <PaginationBar class="mt-2" :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <router-link to="/operations/new" class="btn btn-primary">Nuova operazione</router-link>
   </div>
 </template>

@@ -42,13 +42,22 @@ describe('OperationsList pagination', () => {
     expect(wrapper.findAll('tbody tr').length).toBe(30)
   })
 
+  it('shows the pagination bar above and below the table', async () => {
+    mocks.getList.mockResolvedValue({ operations: ops(30), page: 1, per_page: 30, total: 55 })
+    const wrapper = mount(OperationsList, { global: GLOBAL_STUBS })
+    await flushPromises()
+    expect(wrapper.findAll('.pagination-bar').length).toBe(2)
+    expect(wrapper.findAll('#page-next').length).toBe(2)
+    expect(wrapper.findAll('#page-prev').length).toBe(2)
+  })
+
   it('loads the next page when clicking Avanti', async () => {
     mocks.getList.mockImplementation((key: string | undefined, page: number) =>
       Promise.resolve({ operations: ops(25), page, per_page: 30, total: 55 }),
     )
     const wrapper = mount(OperationsList, { global: GLOBAL_STUBS })
     await flushPromises()
-    await wrapper.find('#page-next').trigger('click')
+    await wrapper.findAll('#page-next')[0].trigger('click')
     await flushPromises()
     expect(mocks.getList).toHaveBeenLastCalledWith(undefined, 2)
     expect(wrapper.text()).toContain('Pagina 2 di 2')
@@ -60,7 +69,7 @@ describe('OperationsList pagination', () => {
     )
     const wrapper = mount(OperationsList, { global: GLOBAL_STUBS })
     await flushPromises()
-    await wrapper.find('#page-next').trigger('click')
+    await wrapper.findAll('#page-next')[0].trigger('click')
     await flushPromises()
     await wrapper.find('input[type="search"]').setValue('caffe')
     await wrapper.find('button.btn-info').trigger('click')
