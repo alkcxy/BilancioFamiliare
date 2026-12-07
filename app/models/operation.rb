@@ -171,7 +171,19 @@ class Operation < ApplicationRecord
       limits: period_limits(year, ref),
       savings: period_savings(year, month),
       spending_top: period_spending_top(year, month, today),
+      income_by_user: income_by_user(year),
     }
+  end
+
+  # Income operations (sign '+', income type) of a year grouped per user,
+  # sorted by amount desc. Disabled income types still count historically.
+  def self.income_by_user(year)
+    income_type_ids = Type.where(income: true).select(:id)
+    sums = where(sign: '+', year: year).where(type_id: income_type_ids)
+              .joins(:user).group('users.id').sum(:amount)
+    names = User.where(id: sums.keys).index_by(&:id)
+    sums.map { |uid, amount| { user_id: uid, name: names[uid]&.name, amount: amount.to_f } }
+        .sort_by { |row| -row[:amount] }
   end
 
   # Savings vs limits card: enabled master categories with a limit, spending
@@ -416,14 +428,7 @@ class Operation < ApplicationRecord
         by_type: spending_by_type(cy_ops, spending_type_ids),
       },
       limits: limits_vs_income(today, avg_monthly_income),
-      current_year_by_user: begin
-        salary_type_ids = Type.where(income: true).select(:id)
-        sums = where(sign: '+', year: today.year).where(type_id: salary_type_ids)
-                  .joins(:user).group('users.id').sum(:amount)
-        names = User.where(id: sums.keys).index_by(&:id)
-        sums.map { |uid, amount| { user_id: uid, name: names[uid]&.name, amount: amount.to_f } }
-            .sort_by { |row| -row[:amount] }
-      end,
+      current_year_by_user: income_by_user(today.year),
     }
   end
 

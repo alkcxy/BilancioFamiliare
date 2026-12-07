@@ -108,6 +108,7 @@ const summary2026: PeriodSummary = {
     year_with_roof: [],
     year_no_roof: [],
   },
+  income_by_user: [],
 }
 
 const stubs = { RouterLink: true, BarChart: true, LineChart: true }
@@ -264,6 +265,79 @@ describe('YearView cards', () => {
     expect(wrapper.text()).toContain('Top 5 per importo (anno)')
     expect(wrapper.text()).toContain('Casa')
     expect(wrapper.text()).not.toContain('Top 5 per importo (mese)')
+    wrapper.unmount()
+  })
+})
+
+describe('YearView income by user cards', () => {
+  const incomeByUser = [
+    { user_id: 2, name: 'User Two', amount: 3500 },
+    { user_id: 1, name: 'User One', amount: 1000 },
+  ]
+
+  it('shows one card per user with the page year in the title, from summary.income_by_user', async () => {
+    route.params = { year: '2026', month: '3' }
+    vi.mocked(operationService.periodSummary).mockResolvedValue({
+      ...summary2026,
+      month: null,
+      income_by_user: incomeByUser,
+    } as never)
+    const wrapper = mount(YearView, { global: { stubs } })
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Entrate 2026 — User Two')
+    expect(wrapper.text()).toContain('Entrate 2026 — User One')
+    expect(wrapper.text()).toContain('3500,00')
+    expect(wrapper.text()).toContain('1000,00')
+    wrapper.unmount()
+  })
+
+  it('uses the viewed year in the card title on a past year page', async () => {
+    route.params = { year: '2025', month: '3' }
+    vi.mocked(operationService.periodSummary).mockResolvedValue({
+      ...summary2026,
+      year: 2025,
+      month: null,
+      consolidated: true,
+      income_by_user: incomeByUser,
+    } as never)
+    const wrapper = mount(YearView, { global: { stubs } })
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Entrate 2025 — User Two')
+    expect(wrapper.text()).toContain('Entrate 2025 — User One')
+    wrapper.unmount()
+  })
+
+  it('renders no income card when income_by_user is empty', async () => {
+    route.params = { year: '2026', month: '3' }
+    vi.mocked(operationService.periodSummary).mockResolvedValue({
+      ...summary2026,
+      month: null,
+      income_by_user: [],
+    } as never)
+    const wrapper = mount(YearView, { global: { stubs } })
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).not.toContain('Entrate 2026 —')
+    wrapper.unmount()
+  })
+
+  it('falls back to a dash when the user name is null', async () => {
+    route.params = { year: '2026', month: '3' }
+    vi.mocked(operationService.periodSummary).mockResolvedValue({
+      ...summary2026,
+      month: null,
+      income_by_user: [{ user_id: 1, name: null, amount: 1200 }],
+    } as never)
+    const wrapper = mount(YearView, { global: { stubs } })
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Entrate 2026 — —')
     wrapper.unmount()
   })
 })

@@ -249,3 +249,124 @@ class OperationsPeriodSummaryCardsTest < ActionDispatch::IntegrationTest
     end
   end
 end
+
+class OperationsPeriodSummaryIncomeByUserTest < ActionDispatch::IntegrationTest
+  setup do
+    @user = users(:one)
+    @headers = auth_headers(@user)
+  end
+
+  def create_op(sign:, amount:, type:, date:, user: @user)
+    Operation.create!(sign: sign, amount: amount, type_id: type.id, user_id: user.id, date: date)
+  end
+
+  test "year summary income_by_user: aggregates income ops per user, amount desc, ignores non-income types, debit sign and other years" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      u1 = users(:one)
+      u2 = users(:two)
+      t_in = Type.create!(name: "Stipendio", income: true)
+      t_other = Type.create!(name: "Altro")
+      create_op(sign: '+', amount: 1000, type: t_in, date: Date.new(2026, 6, 1), user: u1)
+      create_op(sign: '+', amount: 3000, type: t_in, date: Date.new(2026, 6, 2), user: u2)
+      create_op(sign: '+', amount: 500, type: t_in, date: Date.new(2026, 5, 2), user: u2)
+      create_op(sign: '+', amount: 9999, type: t_other, date: Date.new(2026, 6, 2), user: u2) # non-income type
+      create_op(sign: '-', amount: 999, type: t_in, date: Date.new(2026, 6, 3), user: u1) # debit
+      create_op(sign: '+', amount: 7000, type: t_in, date: Date.new(2025, 6, 3), user: u1) # other year
+
+      get period_summary_year_operations_path(year: 2026), headers: @headers, as: :json
+      assert_response :success
+      by_user = JSON.parse(response.body)['income_by_user']
+      assert_equal 2, by_user.size
+      assert_equal u2.id, by_user[0]['user_id']
+      assert_equal u2.name, by_user[0]['name']
+      assert_equal 3500.0, by_user[0]['amount']
+      assert_equal u1.id, by_user[1]['user_id']
+      assert_equal u1.name, by_user[1]['name']
+      assert_equal 1000.0, by_user[1]['amount']
+    end
+  end
+
+  test "year summary income_by_user: past year populated, year without income returns []" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      t_in = Type.create!(name: "Stipendio", income: true)
+      create_op(sign: '+', amount: 2400, type: t_in, date: Date.new(2025, 3, 10))
+
+      get period_summary_year_operations_path(year: 2025), headers: @headers, as: :json
+      assert_response :success
+      by_user = JSON.parse(response.body)['income_by_user']
+      assert_equal 1, by_user.size
+      assert_equal 2400.0, by_user[0]['amount']
+
+      get period_summary_year_operations_path(year: 2027), headers: @headers, as: :json
+      assert_response :success
+      assert_equal [], JSON.parse(response.body)['income_by_user']
+    end
+  end
+
+  test "year summary income_by_user: year with no operations at all returns []" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      get period_summary_year_operations_path(year: 2026), headers: @headers, as: :json
+      assert_response :success
+      assert_equal [], JSON.parse(response.body)['income_by_user']
+    end
+  end
+
+  test "year summary income_by_user: user without a name is serialized with name null" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      t_in = Type.create!(name: "Stipendio", income: true)
+      create_op(sign: '+', amount: 1200, type: t_in, date: Date.new(2026, 6, 1))
+      nameless = Struct.new(:id, :name).new(@user.id, nil)
+      original_where = User.method(:where)
+      User.stub(:where, ->(*args, **kwargs) {
+        opts = args.first.is_a?(Hash) ? args.first : kwargs
+        if opts.key?(:id)
+          [nameless]
+        else
+          original_where.call(*args, **kwargs)
+        end
+      }) do
+        get period_summary_year_operations_path(year: 2026), headers: @headers, as: :json
+      end
+      assert_response :success
+      by_user = JSON.parse(response.body)['income_by_user']
+      assert_equal 1, by_user.size
+      assert_equal @user.id, by_user[0]['user_id']
+      assert_nil by_user[0]['name']
+      assert_equal 1200.0, by_user[0]['amount']
+    end
+  end
+
+  test "year summary income_by_user: disabled income types still count historically" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      t_in = Type.create!(name: "Stipendio", income: true)
+      create_op(sign: '+', amount: 5000, type: t_in, date: Date.new(2026, 6, 12))
+      t_in.update_column(:disabled, true)
+
+      get period_summary_year_operations_path(year: 2026), headers: @headers, as: :json
+      assert_response :success
+      by_user = JSON.parse(response.body)['income_by_user']
+      assert_equal 1, by_user.size
+      assert_equal 5000.0, by_user[0]['amount']
+    end
+  end
+
+  test "month summary carries income_by_user for the whole year, not just the month" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      t_in = Type.create!(name: "Stipendio", income: true)
+      create_op(sign: '+', amount: 1200, type: t_in, date: Date.new(2026, 6, 1))
+      create_op(sign: '+', amount: 800, type: t_in, date: Date.new(2026, 3, 1))
+
+      get period_summary_month_operations_path(year: 2026, month: 6), headers: @headers, as: :json
+      assert_response :success
+      by_user = JSON.parse(response.body)['income_by_user']
+      assert_equal 1, by_user.size
+      assert_equal 2000.0, by_user[0]['amount']
+    end
+  end
+end

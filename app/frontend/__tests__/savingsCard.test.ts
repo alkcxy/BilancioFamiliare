@@ -31,6 +31,7 @@ function summaryOf(year: number, month: number | null, savings: SavingsSummary):
     limits: { year, income_ref: 0, total_limit: 0, over: false, by_type: [] },
     savings,
     spending_top: { month: month ? emptyTop : null, year: emptyTop, year_with_roof: [], year_no_roof: [] },
+    income_by_user: [],
   }
 }
 
