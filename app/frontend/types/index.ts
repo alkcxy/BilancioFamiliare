@@ -245,6 +245,7 @@ export interface Withdrawal {
   user: OperationUser
   operations?: WithdrawalOperation[]
   remaining?: number
+  income_linked?: boolean
   created_at: string
   updated_at: string
   url: string

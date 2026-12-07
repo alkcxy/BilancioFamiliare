@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import OperationForm from '../views/operations/OperationForm.vue'
@@ -107,6 +107,11 @@ describe('OperationForm', () => {
     mocks.apiPost.mockResolvedValue([])
     mocks.route.params = {}
     mocks.route.query = {}
+  })
+
+  afterEach(() => {
+    // a failing test must not leak fake timers into the next ones
+    vi.useRealTimers()
   })
 
   describe('sign inference from negative amount', () => {
@@ -577,6 +582,7 @@ describe('OperationForm', () => {
     })
 
     it('offers existing withdrawals for a cash income and sends the chosen withdrawal_id', async () => {
+      vi.useFakeTimers()
       mocks.wdIncomeCandidates.mockResolvedValue([
         { id: 42, date: '2026-02-01', note: 'Prelievo bancomat', amount: 100, user_id: 1, account_id: 9, auto: false },
       ])
@@ -585,7 +591,7 @@ describe('OperationForm', () => {
       await wrapper.find('#op-sign').setValue('+')
       await wrapper.find('#op-account').setValue('9')
       await wrapper.find('#op-amount').setValue(100)
-      await new Promise((r) => setTimeout(r, 400))
+      await vi.advanceTimersByTimeAsync(400)
       await flushPromises()
 
       expect(mocks.wdIncomeCandidates).toHaveBeenCalledWith(1, 100, null)
@@ -597,16 +603,18 @@ describe('OperationForm', () => {
       await flushPromises()
 
       expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '+', withdrawal_ids: [42] }))
+      wrapper.unmount()
     })
 
     it('sends empty withdrawal_ids for a cash income when no existing withdrawal is chosen', async () => {
+      vi.useFakeTimers()
       mocks.wdIncomeCandidates.mockResolvedValue([])
       const wrapper = await mountForm()
       await fillRequiredFields(wrapper)
       await wrapper.find('#op-sign').setValue('+')
       await wrapper.find('#op-account').setValue('9')
       await wrapper.find('#op-amount').setValue(100)
-      await new Promise((r) => setTimeout(r, 400))
+      await vi.advanceTimersByTimeAsync(400)
       await flushPromises()
 
       expect(wrapper.find('#op-income-withdrawal').exists()).toBe(true)
@@ -614,20 +622,24 @@ describe('OperationForm', () => {
       await flushPromises()
 
       expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '+', withdrawal_ids: [] }))
+      wrapper.unmount()
     })
 
     it('does not show the existing-withdrawal select for an income on a non-cash account', async () => {
+      vi.useFakeTimers()
       const wrapper = await mountForm()
       await fillRequiredFields(wrapper)
       await wrapper.find('#op-sign').setValue('+')
       await wrapper.find('#op-account').setValue('7')
-      await new Promise((r) => setTimeout(r, 400))
+      await vi.advanceTimersByTimeAsync(400)
       await flushPromises()
 
       expect(wrapper.find('#op-income-withdrawal').exists()).toBe(false)
+      wrapper.unmount()
     })
 
     it('pre-selects the linked withdrawal in edit mode and passes operation_id to the candidates', async () => {
+      vi.useFakeTimers()
       mocks.route.params = { id: '5' }
       mocks.opGet.mockResolvedValue({
         id: 5, note: 'Versamento', sign: '+', amount: 100, type_id: 1, user_id: 1, account_id: 9,
@@ -638,7 +650,7 @@ describe('OperationForm', () => {
         { id: 3, date: '2026-01-10', note: 'Contanti', amount: 100, user_id: 1, account_id: null, auto: true },
       ])
       const wrapper = await mountForm()
-      await new Promise((r) => setTimeout(r, 400))
+      await vi.advanceTimersByTimeAsync(400)
       await flushPromises()
 
       const select = wrapper.find('#op-income-withdrawal')
@@ -649,6 +661,7 @@ describe('OperationForm', () => {
       await wrapper.find('form').trigger('submit')
       await flushPromises()
       expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ sign: '+', withdrawal_ids: [3] }))
+      wrapper.unmount()
     })
 
     it('turns the flag on and pre-fills the existing links in edit mode', async () => {

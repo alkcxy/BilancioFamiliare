@@ -47,6 +47,20 @@ describe('WithdrawalsList', () => {
     vi.clearAllMocks()
   })
 
+  it('shows an Entrata column marking withdrawals linked to an income operation', async () => {
+    mocks.getList.mockResolvedValue([
+      { ...wd(1, 70), income_linked: true },
+      { ...wd(2, 12.5), income_linked: false },
+    ])
+    const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    expect(wrapper.find('thead').text()).toContain('Entrata')
+    const badges = wrapper.findAll('tbody .badge').map((b) => b.text())
+    expect(badges).toContain('entrata collegata')
+    expect(badges.filter((b) => b === 'entrata collegata').length).toBe(1)
+  })
+
   it('shows a Remaining column with the formatted remaining amount', async () => {
     mocks.getList.mockResolvedValue([wd(1, 70), wd(2, 12.5)])
     const wrapper = mount(WithdrawalsList, { global: GLOBAL_STUBS })

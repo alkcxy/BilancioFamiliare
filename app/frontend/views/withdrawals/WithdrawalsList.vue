@@ -30,7 +30,7 @@ async function archive(id: number) {
     <h1>Prelievi</h1>
     <div class="table-responsive">
     <table class="table table-striped table-hover">
-      <thead><tr><th>Data</th><th>Note</th><th>Utente</th><th>Conto</th><th>Importo</th><th>Rimanenti</th><th colspan="4"></th></tr></thead>
+      <thead><tr><th>Data</th><th>Note</th><th>Utente</th><th>Conto</th><th>Importo</th><th>Rimanenti</th><th>Entrata</th><th colspan="4"></th></tr></thead>
       <tbody>
         <tr v-for="w in withdrawals" :key="w.id">
           <td>{{ w.date }}</td>
@@ -46,6 +46,10 @@ async function archive(id: number) {
           <td>
             <span v-if="(w.remaining ?? 0) <= 0" class="badge bg-danger">esaurito</span>
             <template v-else><span class="badge bg-success">spendibile</span> {{ currency(w.remaining ?? 0) }}</template>
+          </td>
+          <td>
+            <span v-if="w.income_linked" class="badge bg-info text-dark">entrata collegata</span>
+            <span v-else class="text-muted">—</span>
           </td>
           <td><router-link :to="`/withdrawals/${w.id}`" class="btn btn-sm btn-primary">&#9432;</router-link></td>
           <td><router-link :to="`/withdrawals/${w.id}/edit`" class="btn btn-sm btn-warning">✏</router-link></td>

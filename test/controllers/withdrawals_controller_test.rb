@@ -150,6 +150,20 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
+  test "index exposes income_linked true only for withdrawals linked to an income operation" do
+    t = operations(:one).type
+    cash = accounts(:cash)
+    income_op = Operation.create!(amount: 100, date: Date.today, sign: '+', type: t, user: @user, account: cash)
+    auto_w = income_op.withdrawals.first
+    plain = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+
+    get withdrawals_url, headers: @headers, as: :json
+    assert_response :success
+    by_id = JSON.parse(response.body).index_by { |w| w['id'] }
+    assert_equal true, by_id[auto_w.id]['income_linked']
+    assert_equal false, by_id[plain.id]['income_linked']
+  end
+
   test "create with invalid params returns unprocessable entity" do
     post withdrawals_url, params: { withdrawal: { amount: nil, date: nil } }, headers: @headers, as: :json
     assert_response :unprocessable_content
