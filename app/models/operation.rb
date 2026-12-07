@@ -56,6 +56,7 @@ class Operation < ApplicationRecord
 
   validate :type_must_be_enabled
   validate :withdrawals_must_be_spendable
+  before_validation :auto_link_cash_withdrawals_fifo, on: :create
 
   def type_must_be_enabled
     if will_save_change_to_type_id? && type && type.disabled == true
@@ -517,6 +518,23 @@ class Operation < ApplicationRecord
     names = Type.where(id: sums.keys).index_by(&:id)
     sums.map { |master_id, amount| { type_id: master_id, name: names[master_id]&.name || 'Altro', amount: amount.to_f } }
       .sort_by { |row| -row[:amount] }
+  end
+
+  # A cash expense with no explicit withdrawals draws from the user's open
+  # withdrawals FIFO (oldest first) until the amount is covered.
+  def auto_link_cash_withdrawals_fifo
+    return if sign != '-' || !account&.cash? || amount.blank? || withdrawal_ids.any?
+    open = Withdrawal.where(user_id: user_id, complete: false, archive: false)
+                     .includes(:operations).order(:date, :id)
+                     .select { |w| w.remaining_amount > 0 }
+    covered = 0.0
+    selected = []
+    open.each do |w|
+      break if covered >= amount.to_f
+      selected << w.id
+      covered += w.remaining_amount.to_f
+    end
+    self.withdrawal_ids = selected
   end
 
   # A cash income on a cash account automatically becomes a withdrawal

@@ -32,7 +32,6 @@ const accountId = ref<number | null>(null)
 const sign = ref<'+' | '-' | ''>('')
 const amount = ref<number | null>(null)
 const note = ref('')
-const useCash = ref(false)
 const existingWithdrawalIds = ref<number[]>([])
 const existingIncomeWithdrawalId = ref<number | null>(null)
 const incomeCandidates = ref<IncomeCandidate[]>([])
@@ -85,8 +84,12 @@ const filteredTypes = computed(() => {
   return selectableTypes.value.filter((t) => typeOptionLabel(t).toLowerCase().includes(q))
 })
 
-// With the cash flag on, auto-select open withdrawals FIFO (oldest first)
-// until their remaining amounts cover the expense; existing links are kept
+const selectedAccount = computed(() => accounts.value.find((a) => a.id === accountId.value) ?? null)
+// On a cash account the withdrawal workflow is automatic, no extra flag
+const useCash = computed(() => selectedAccount.value?.cash === true)
+
+// Auto-select open withdrawals FIFO (oldest first) until their remaining
+// amounts cover the expense; existing links are kept
 const withdrawalIds = computed<number[]>(() => {
   if (sign.value !== '-' || !useCash.value) return []
   const selected = new Set(existingWithdrawalIds.value)
@@ -129,7 +132,6 @@ const coverageHint = computed(() => {
 // A cash income can be linked to an existing withdrawal instead of creating
 // a new automatic one: candidates are open withdrawals with the same amount
 // and no income operation linked yet.
-const selectedAccount = computed(() => accounts.value.find((a) => a.id === accountId.value) ?? null)
 const isCashIncome = computed(() => sign.value === '+' && selectedAccount.value?.cash === true)
 const incomeCandidateOptions = computed<IncomeCandidate[]>(() => {
   const opts = [...incomeCandidates.value]
@@ -297,7 +299,6 @@ onMounted(async () => {
     amount.value = op.amount
     note.value = op.note
     existingWithdrawalIds.value = op.withdrawal_ids ?? []
-    useCash.value = existingWithdrawalIds.value.length > 0
     if (op.sign === '+') existingIncomeWithdrawalId.value = (op.withdrawal_ids ?? [])[0] ?? null
   } else {
     const q = route.query
@@ -506,15 +507,6 @@ async function submit() {
               <br />Media mensile: {{ currency(avgAmount) }}
             </div>
           </template>
-        </div>
-      </div>
-
-      <div v-if="sign === '-'" class="row mb-3">
-        <div class="col-sm-10 offset-sm-2">
-          <div class="form-check">
-            <input id="op-use-cash" v-model="useCash" type="checkbox" class="form-check-input" />
-            <label for="op-use-cash" class="form-check-label">Usa contanti (prelievi)</label>
-          </div>
         </div>
       </div>
 

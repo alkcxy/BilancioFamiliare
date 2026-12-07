@@ -396,6 +396,63 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 'ESSELUNGA ROMA 12345', op.raw_note
   end
 
+  test "bulk create with cash account on income creates and links the auto withdrawal" do
+    cash = accounts(:cash)
+    OperationWithdrawal.delete_all
+    Withdrawal.delete_all
+    assert_difference('Operation.count', 1) do
+      assert_difference('Withdrawal.count', 1) do
+        post bulk_operations_path, params: {
+          operations: [
+            { date: '2024-01-20', sign: '+', amount: 100.00, type_id: types(:two).id, user_id: @user.id, account_id: cash.id }
+          ]
+        }, headers: @headers, as: :json
+      end
+    end
+    assert_response :created
+    op = Operation.order(:id).last
+    w = Withdrawal.order(:id).last
+    assert_equal true, w.auto
+    assert_equal cash.id, w.account_id
+    assert_includes op.withdrawal_ids, w.id
+    json = JSON.parse(response.body)
+    assert_equal cash.id, json['operations'][0]['account_id']
+    assert_includes json['operations'][0]['withdrawal_ids'], w.id
+  end
+
+  test "bulk create with cash account on expense auto-links open withdrawals FIFO" do
+    cash = accounts(:cash)
+    OperationWithdrawal.delete_all
+    Withdrawal.delete_all
+    w = Withdrawal.create!(amount: 100, date: Date.new(2024, 1, 10), user: @user)
+    post bulk_operations_path, params: {
+      operations: [
+        { date: '2024-01-15', sign: '-', amount: 70.00, type_id: types(:one).id, user_id: @user.id, account_id: cash.id }
+      ]
+    }, headers: @headers, as: :json
+    assert_response :created
+    op = Operation.order(:id).last
+    assert_equal [w.id], op.withdrawal_ids
+    json = JSON.parse(response.body)
+    assert_equal cash.id, json['operations'][0]['account_id']
+    assert_equal [w.id], json['operations'][0]['withdrawal_ids']
+  end
+
+  test "bulk create with cash account expense not covered by withdrawals rolls back with 422" do
+    cash = accounts(:cash)
+    OperationWithdrawal.delete_all
+    Withdrawal.delete_all
+    Withdrawal.create!(amount: 20, date: Date.new(2024, 1, 10), user: @user)
+    assert_no_difference('Operation.count') do
+      post bulk_operations_path, params: {
+        operations: [
+          { date: '2024-01-15', sign: '-', amount: 70.00, type_id: types(:one).id, user_id: @user.id, account_id: cash.id }
+        ]
+      }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+  end
+
   test "bulk create rolls back all operations on validation error" do
     assert_no_difference('Operation.count') do
       post bulk_operations_path, params: {

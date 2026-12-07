@@ -150,4 +150,27 @@ class Api::V1::OperationsControllerTest < ActionDispatch::IntegrationTest
     post '/api/v1/operations', params: { amount: 999, type: @type.name, withdrawal_ids: [w.id] }, headers: @headers, as: :json
     assert_response :unprocessable_content
   end
+
+  test "expense on the cash account auto-links open withdrawals FIFO" do
+    OperationWithdrawal.delete_all
+    Withdrawal.delete_all
+    cash = accounts(:cash)
+    w = Withdrawal.create!(amount: 100, date: Date.current, user: @user)
+    post '/api/v1/operations', params: { amount: 30, type: @type.name, account: cash.name }, headers: @headers, as: :json
+    assert_response :created
+    op = Operation.order(:id).last
+    assert_equal cash.id, op.account_id
+    assert_equal [w.id], op.withdrawal_ids
+  end
+
+  test "income on the cash account creates and links the auto withdrawal" do
+    cash = accounts(:cash)
+    assert_difference('Withdrawal.count', 1) do
+      post '/api/v1/operations', params: { amount: 50, type: @type.name, sign: '+', account: cash.id }, headers: @headers, as: :json
+    end
+    assert_response :created
+    op = Operation.order(:id).last
+    assert_equal cash.id, op.account_id
+    assert_equal 1, op.reload.withdrawal_ids.size
+  end
 end

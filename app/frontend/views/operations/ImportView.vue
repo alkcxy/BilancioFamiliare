@@ -6,18 +6,20 @@ import { operationService } from '../../services/operationService'
 import { withdrawalService } from '../../services/withdrawalService'
 import { typeService } from '../../services/typeService'
 import { userService } from '../../services/userService'
+import { accountService } from '../../services/accountService'
 import { api } from '../../lib/api'
 import { useAuthStore } from '../../stores/auth'
-import type { Type, User } from '../../types'
+import type { Account, Type, User } from '../../types'
 
 const router = useRouter()
 const auth = useAuthStore()
 
 const types = ref<Type[]>([])
 const users = ref<User[]>([])
+const accounts = ref<Account[]>([])
 
 onMounted(async () => {
-  ;[types.value, users.value] = await Promise.all([typeService.getList(), userService.getList()])
+  ;[types.value, users.value, accounts.value] = await Promise.all([typeService.getList(), userService.getList(), accountService.getList()])
   globalUserId.value = auth.currentUser?.id ?? null
 })
 
@@ -106,7 +108,8 @@ function closeDuplicateModal() { modalEntry.value = null }
 // Global fill-all defaults
 const globalTypeId = ref<number | null>(null)
 const globalUserId = ref<number | null>(null)
-const sourceAccount = ref('')
+const sourceAccountId = ref<number | null>(null)
+const sourceAccountName = computed(() => accounts.value.find(a => a.id === sourceAccountId.value)?.name ?? '')
 
 function applyGlobalType() {
   if (globalTypeId.value) rows.value.forEach(r => { if (!r.typeId) r.typeId = globalTypeId.value })
@@ -499,7 +502,7 @@ async function submit() {
 
   submitting.value = true
   try {
-    const prefix = sourceAccount.value.trim() ? `${sourceAccount.value.trim()} ` : ''
+    const prefix = sourceAccountName.value.trim() ? `${sourceAccountName.value.trim()} ` : ''
     const allOps: SavedOperation[] = []
     const allWithdrawals: SavedWithdrawal[] = []
 
@@ -514,6 +517,7 @@ async function submit() {
         amount: parseFloat(r.amount),
         type_id: r.typeId!,
         user_id: r.userId!,
+        account_id: sourceAccountId.value,
         note: prefix + (r.note || r.rawNote),
         raw_note: r.rawNote,
       }))
@@ -529,6 +533,7 @@ async function submit() {
           amount: parseFloat(r.amount),
           type_id: r.typeId!,
           user_id: r.userId!,
+          account_id: sourceAccountId.value,
           note: prefix + (r.note || r.rawNote),
           raw_note: r.rawNote,
         })
@@ -556,6 +561,7 @@ async function submit() {
           amount: parseFloat(r.amount),
           note: prefix + (r.note || r.rawNote),
           user_id: r.userId!,
+          account_id: sourceAccountId.value,
           complete: r.complete,
           archive: r.archive,
         })
@@ -576,6 +582,7 @@ async function submit() {
           amount: parseFloat(r.amount),
           note: prefix + (r.note || r.rawNote),
           user_id: r.userId!,
+          account_id: sourceAccountId.value,
           complete: r.complete,
           archive: r.archive,
         })
@@ -733,8 +740,10 @@ defineExpose({
           <div class="row g-2 align-items-center">
             <div class="col-auto"><small class="text-muted fw-semibold">Applica a tutte:</small></div>
             <div class="col-sm-2">
-              <input v-model="sourceAccount" type="text" class="form-control form-control-sm"
-                placeholder="Conto (es. BancaSella)" />
+              <select id="import-account" v-model.number="sourceAccountId" class="form-control form-control-sm">
+                <option :value="null">— conto —</option>
+                <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+              </select>
             </div>
             <div class="col-sm-3">
               <select v-model.number="globalTypeId" class="form-control form-control-sm" @change="applyGlobalType">
