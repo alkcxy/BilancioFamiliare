@@ -24,6 +24,7 @@ export interface OperationAccount {
   name: string
   iban: string | null
   cash?: boolean
+  description?: string | null
 }
 
 export interface Operation {

@@ -232,7 +232,7 @@ describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', (
     const WRAPPER_H = 22
     const cx = WRAPPER_W - 1.5 - 3.5 / 2
     const positions = sats.map((s) => {
-      const style = s.attributes('style')
+      const style = s.attributes('style') ?? ''
       const l = Number(/left: ([\d.-]+)rem/.exec(style)![1])
       const t = Number(/top: ([\d.-]+)rem/.exec(style)![1])
       expect(l).toBeGreaterThanOrEqual(0)
@@ -389,7 +389,7 @@ describe('FrequentOperationsFab (FAB-only hover, pointer-events passthrough)', (
     expect(sats[0].attributes('title')).toContain(longName)
     expect(fabSource).toMatch(/\.satellite[^{]*\{[^}]*max-width:\s*18rem/)
     // anchor stays inside the 20rem wrapper (the pill grows leftwards)
-    const style = sats[0].attributes('style')
+    const style = sats[0].attributes('style') ?? ''
     const l = Number(/left: ([\d.-]+)rem/.exec(style)![1])
     expect(l).toBeLessThanOrEqual(20)
   })

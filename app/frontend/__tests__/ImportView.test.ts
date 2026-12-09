@@ -53,7 +53,7 @@ type DuplicateMatch = {
   sign?: string; type_name?: string | null; user_name?: string | null
 }
 type Row = {
-  date: string; note: string; sign: '+' | '-'; amount: string
+  date: string; note: string; rawNote: string; sign: '+' | '-'; amount: string
   typeId: number | null; userId: number | null; selected: boolean
   duplicates: DuplicateMatch[] | null; selectedDuplicate: DuplicateMatch | null
   updateExisting: boolean; checkingDuplicates: boolean

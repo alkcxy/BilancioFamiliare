@@ -178,7 +178,7 @@ describe('OperationForm', () => {
       mocks.route.query = { sign: 'foo' }
       const wrapper = await mountForm()
 
-      expect((wrapper.vm.$.setupState as any).sign).toBe('')
+      expect((wrapper.vm.$ as any).setupState.sign).toBe('')
       expect((wrapper.find('#op-sign').element as HTMLSelectElement).value).toBe('')
     })
 

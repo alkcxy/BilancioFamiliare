@@ -40,10 +40,10 @@ export function filterByOr(operations: Operation[], field: string, filters: unkn
       const match = field.match(/([^.]*)\.(.*)/);
       if (match) {
         const [, parent, child] = match
-        return (elem as Record<string, Record<string, unknown>>)[parent]?.[child] ===
-          (filter as Record<string, unknown>)[child]
+        return (elem as unknown as Record<string, Record<string, unknown>>)[parent]?.[child] ===
+          (filter as unknown as Record<string, unknown>)[child]
       }
-      return (elem as Record<string, unknown>)[field] === filter
+      return (elem as unknown as Record<string, unknown>)[field] === filter
     }),
   )
 }

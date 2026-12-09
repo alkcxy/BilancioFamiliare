@@ -20,7 +20,7 @@ describe('makePagedList', () => {
   })
 
   it('getList fetches the full list and caches it within the TTL, invalidate forces a refetch', async () => {
-    const list = makePagedList<{ id: number }>('/things.json', 'things')
+    const list = makePagedList<{ id: number }, 'things'>('/things.json', 'things')
     const a = await list.getList()
     expect(a).toEqual([{ id: 1 }, { id: 2 }])
     await list.getList()
@@ -36,7 +36,7 @@ describe('makePagedList', () => {
         return Promise.resolve({ page: 1, per_page: 30, total: 35, things: Array.from({ length: 30 }, (_, i) => ({ id: i + 1 })) })
       return Promise.resolve({ page: 2, per_page: 30, total: 35, things: [{ id: 31 }, { id: 32 }, { id: 33 }, { id: 34 }, { id: 35 }] })
     })
-    const list = makePagedList<{ id: number }>('/things.json', 'things')
+    const list = makePagedList<{ id: number }, 'things'>('/things.json', 'things')
     const a = await list.getList()
     expect(a.length).toBe(35)
   })
@@ -48,7 +48,7 @@ describe('makePagedList', () => {
   })
 
   it('getPage fetches a single page without touching the full-list cache', async () => {
-    const list = makePagedList<{ id: number }>('/things.json', 'things')
+    const list = makePagedList<{ id: number }, 'things'>('/things.json', 'things')
     const p = await list.getPage(2)
     expect(p).toEqual({ items: [], page: 2, per_page: 30, total: 2 })
     expect(String(vi.mocked(api.get).mock.calls[0][0])).toContain('page=2')

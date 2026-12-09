@@ -1,33 +1,17 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { accountService } from '../../services/accountService'
 import { bankLogoPath, accountIcon, accountBadge } from '../../utils/bankLogo'
 import PaginationBar from '../../components/PaginationBar.vue'
+import { usePagedList } from '../../composables/usePagedList'
 import type { Account } from '../../types'
 
-const accounts = ref<Account[]>([])
+const { items: accounts, page, total, totalPages, load, goTo } = usePagedList(accountService.getPage)
 const brokenLogos = ref<Set<string>>(new Set())
-const page = ref(1)
-const perPage = 30
-const total = ref(0)
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / perPage)))
 
-async function load() {
-  const res = await accountService.getPage(page.value)
-  accounts.value = res.items
-  total.value = res.total
-  page.value = res.page
-}
-
-async function goTo(p: number) {
-  if (p < 1 || p > totalPages.value || p === page.value) return
-  page.value = p
-  await load()
-}
-
-function logoFor(account: Account): string | null {
+function logoFor(account: Account): string | undefined {
   const logo = bankLogoPath(account.name)
-  return logo && !brokenLogos.value.has(logo) ? logo : null
+  return logo && !brokenLogos.value.has(logo) ? logo : undefined
 }
 
 function onLogoError(account: Account) {

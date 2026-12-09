@@ -1,25 +1,13 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, watch, onMounted } from 'vue'
 import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
 import PaginationBar from '../../components/PaginationBar.vue'
-import type { Operation } from '../../types'
+import { usePagedList } from '../../composables/usePagedList'
 
 const store = useOperationsStore()
-const localOps = ref<Operation[]>([])
 const key = ref('')
-const page = ref(1)
-const perPage = 30
-const total = ref(0)
-
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / perPage)))
-
-async function load() {
-  const res = await operationService.getList(key.value || undefined, page.value)
-  localOps.value = res.items
-  total.value = res.total
-  page.value = res.page
-}
+const { items: localOps, page, total, totalPages, load, goTo } = usePagedList((p) => operationService.getList(key.value || undefined, p))
 
 onMounted(load)
 
@@ -32,12 +20,6 @@ watch(
 
 async function search() {
   page.value = 1
-  await load()
-}
-
-async function goTo(p: number) {
-  if (p < 1 || p > totalPages.value || p === page.value) return
-  page.value = p
   await load()
 }
 

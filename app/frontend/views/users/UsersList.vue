@@ -1,29 +1,13 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { onMounted } from 'vue'
 import { userService } from '../../services/userService'
 import PaginationBar from '../../components/PaginationBar.vue'
+import { usePagedList } from '../../composables/usePagedList'
 import type { User } from '../../types'
 
-const users = ref<User[]>([])
-const page = ref(1)
-const perPage = 30
-const total = ref(0)
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / perPage)))
-
-async function load() {
-  const res = await userService.getPage(page.value)
-  users.value = res.items
-  total.value = res.total
-  page.value = res.page
-}
+const { items: users, page, total, totalPages, load, goTo } = usePagedList(userService.getPage)
 
 onMounted(load)
-
-async function goTo(p: number) {
-  if (p < 1 || p > totalPages.value || p === page.value) return
-  page.value = p
-  await load()
-}
 </script>
 
 <template>
