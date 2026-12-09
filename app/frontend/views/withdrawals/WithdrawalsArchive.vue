@@ -1,31 +1,15 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { onMounted } from 'vue'
 import { withdrawalService } from '../../services/withdrawalService'
 import { currency } from '../../utils/format'
 import { accountBadge } from '../../utils/bankLogo'
 import PaginationBar from '../../components/PaginationBar.vue'
+import { usePagedList } from '../../composables/usePagedList'
 import type { Withdrawal } from '../../types'
 
-const withdrawals = ref<Withdrawal[]>([])
-const page = ref(1)
-const perPage = 30
-const total = ref(0)
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / perPage)))
-
-async function load() {
-  const res = await withdrawalService.getArchive(page.value)
-  withdrawals.value = res.items
-  total.value = res.total
-  page.value = res.page
-}
+const { items: withdrawals, page, total, totalPages, load, goTo } = usePagedList(withdrawalService.getArchive)
 
 onMounted(load)
-
-async function goTo(p: number) {
-  if (p < 1 || p > totalPages.value || p === page.value) return
-  page.value = p
-  await load()
-}
 
 async function destroy(id: number) {
   if (!confirm('Eliminare questo prelievo?')) return

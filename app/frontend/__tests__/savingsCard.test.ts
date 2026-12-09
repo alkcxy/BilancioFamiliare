@@ -161,7 +161,7 @@ describe('MonthView savings card', () => {
 
 describe('HomeView savings cards', () => {
   it('shows the current-year and current-month savings cards', async () => {
-    route.params = {}
+    route.params = {} as any
     const wrapper = mount(HomeView, { global: { stubs: { ...stubs, FilterYears: true, FilterTypes: true } } })
     await flush()
     await wrapper.vm.$nextTick()

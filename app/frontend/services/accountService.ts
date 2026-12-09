@@ -2,7 +2,7 @@ import { api } from '../lib/api'
 import { makePagedList } from '../lib/cachedList'
 import type { Account } from '../types'
 
-const listCache = makePagedList<Account>('/accounts.json', 'accounts')
+const listCache = makePagedList<Account, 'accounts'>('/accounts.json', 'accounts')
 
 export const accountService = {
   getList: listCache.getList,

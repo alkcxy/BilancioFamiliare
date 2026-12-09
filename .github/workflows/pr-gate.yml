@@ -69,6 +69,25 @@ jobs:
         run: yarn test
         timeout-minutes: 15
 
+  typescript:
+    name: Type-check frontend
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'yarn'
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Run vue-tsc
+        run: yarn typecheck
+        timeout-minutes: 10
+
   check-dockerfile-base:
     name: Verify Dockerfile and Dockerfile.prod base images match
     runs-on: ubuntu-latest

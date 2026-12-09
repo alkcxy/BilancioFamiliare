@@ -65,6 +65,7 @@ type WithdrawalRow = {
   selectedDuplicate: DuplicateMatch | null
   updateExisting: boolean
   checkingDuplicates: boolean
+  rawNote?: string
 }
 
 const rows = ref<Row[]>([])
@@ -197,6 +198,7 @@ async function extractWithAI(file: File) {
         selectedDuplicate: null,
         updateExisting: false,
         checkingDuplicates: false,
+        rawNote: r.note,
       }))
 
     withdrawalRows.value = extracted
@@ -285,7 +287,7 @@ function buildRowsFromCsv() {
 watch([dateCol, noteCol, amountCol], buildRowsFromCsv)
 
 // ── Duplicate detection ─────────────────────────────────────────────────────
-const _dupTimers = new WeakMap<object, ReturnType<typeof setTimeout>>()
+const _dupTimers = new Map<object, ReturnType<typeof setTimeout>>()
 
 function scheduleDuplicatesCheck(row: Row) {
   const existing = _dupTimers.get(row)

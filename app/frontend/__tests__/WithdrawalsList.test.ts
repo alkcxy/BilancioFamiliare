@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import WithdrawalsList from '../views/withdrawals/WithdrawalsList.vue'
 import type { Withdrawal } from '../types'
+import { pageOf } from './helpers'
 
 const mocks = vi.hoisted(() => ({
   getList: vi.fn(),
@@ -40,10 +41,6 @@ function wd(id: number, remaining: number, account: Withdrawal['account'] = null
     updated_at: '',
     url: `/withdrawals/${id}.json`,
   } as Withdrawal
-}
-
-function pageOf(list: Withdrawal[]) {
-  return { items: list, page: 1, per_page: 30, total: list.length }
 }
 
 describe('WithdrawalsList', () => {

@@ -1,30 +1,14 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { onMounted } from 'vue'
 import { typeService } from '../../services/typeService'
 import { currency } from '../../utils/format'
 import PaginationBar from '../../components/PaginationBar.vue'
+import { usePagedList } from '../../composables/usePagedList'
 import type { Type } from '../../types'
 
-const types = ref<Type[]>([])
-const page = ref(1)
-const perPage = 30
-const total = ref(0)
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / perPage)))
-
-async function load() {
-  const res = await typeService.getPage(page.value)
-  types.value = res.items
-  total.value = res.total
-  page.value = res.page
-}
+const { items: types, page, total, totalPages, load, goTo } = usePagedList(typeService.getPage)
 
 onMounted(load)
-
-async function goTo(p: number) {
-  if (p < 1 || p > totalPages.value || p === page.value) return
-  page.value = p
-  await load()
-}
 
 async function destroy(id: number) {
   if (!confirm('Eliminare questa categoria?')) return

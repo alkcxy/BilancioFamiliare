@@ -42,8 +42,8 @@ describe('api error handling', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(mockResponse(422, { errors: ['first problem', 'second problem'] })))
     const err = await api.post('/operations.json', {}).catch((e: Error) => e)
     expect(err).toBeInstanceOf(Error)
-    expect(err.message).toContain('first problem')
-    expect(err.message).toContain('second problem')
+    expect((err as Error).message).toContain('first problem')
+    expect((err as Error).message).toContain('second problem')
   })
 
   it('uses body.error string when present', async () => {
