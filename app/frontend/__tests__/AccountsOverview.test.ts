@@ -14,10 +14,7 @@ const SUMMARY = {
 
 describe('AccountsOverview', () => {
   it('shows a card per account plus total and cash', () => {
-    const wrapper = mount(AccountsOverview, {
-      props: { summary: SUMMARY },
-      global: { stubs: { DoughnutChart: true } },
-    })
+    const wrapper = mount(AccountsOverview, { props: { summary: SUMMARY } })
     const text = wrapper.text()
     expect(text).toContain('Conto UniCredit')
     expect(text).toContain('Contanti')
@@ -29,25 +26,5 @@ describe('AccountsOverview', () => {
     expect(text).toContain('🏦 Banca')
     expect(text).toContain('💵 Contanti')
     expect(text).toContain('📈 Investimento')
-  })
-
-  it('passes only non-zero accounts to the pie chart', () => {
-    const wrapper = mount(AccountsOverview, {
-      props: { summary: SUMMARY },
-      global: { stubs: { DoughnutChart: { name: 'DoughnutChart', template: '<div />', props: ['data'] } } },
-    })
-    const chart = wrapper.findComponent({ name: 'DoughnutChart' })
-    expect(chart.exists()).toBe(true)
-    const data = chart.props('data')
-    expect(data.labels).toEqual(['Conto UniCredit', 'Contanti'])
-    expect(data.datasets[0].data).toEqual([800, 200])
-  })
-
-  it('shows a placeholder when every balance is zero', () => {
-    const wrapper = mount(AccountsOverview, {
-      props: { summary: { accounts: [{ id: 1, name: 'Vuoto', kind: 'bank' as const, balance: 0 }], total_balance: 0, cash_balance: 0 } },
-      global: { stubs: { DoughnutChart: true } },
-    })
-    expect(wrapper.text()).toContain('Nessun saldo da mostrare nel grafico.')
   })
 })

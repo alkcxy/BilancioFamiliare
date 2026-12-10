@@ -52,7 +52,12 @@ vi.mock('../services/transferService', () => ({
 }))
 
 vi.mock('../services/accountService', () => ({
-  accountService: { getPage: mocks.accGetPage, getList: mocks.getList, destroy: vi.fn() },
+  accountService: {
+    getPage: mocks.accGetPage,
+    getList: mocks.getList,
+    destroy: vi.fn(),
+    summary: vi.fn().mockResolvedValue({ accounts: [], total_balance: 0, cash_balance: 0 }),
+  },
 }))
 
 const routerLinkStub = { template: '<a><slot /></a>' }

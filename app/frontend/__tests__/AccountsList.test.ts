@@ -8,13 +8,28 @@ const ACCOUNTS = [
   { id: 3, name: 'Conto Misterioso', iban: null, kind: 'bank', allow_negative: true, opening_balance: -50, opening_date: '2027-01-01', user_id: null, user: null, balance: -50, description: null, created_at: '', updated_at: '', url: '' },
 ]
 
-const mocks = vi.hoisted(() => ({ getPage: vi.fn(), destroy: vi.fn() }))
+const SUMMARY = {
+  accounts: [
+    { id: 1, name: 'Conto UniCredit', kind: 'bank', balance: 800 },
+    { id: 2, name: 'Contanti', kind: 'cash', balance: 200 },
+    { id: 4, name: 'Altro conto fuori pagina', kind: 'bank', balance: 500 },
+  ],
+  total_balance: 1500,
+  cash_balance: 200,
+}
+
+const mocks = vi.hoisted(() => ({ getPage: vi.fn(), destroy: vi.fn(), summary: vi.fn() }))
 
 vi.mock('../services/accountService', () => ({
   accountService: {
     getPage: mocks.getPage,
     destroy: mocks.destroy,
+    summary: mocks.summary,
   },
+}))
+
+vi.mock('../components/charts/DoughnutChart.vue', () => ({
+  default: { name: 'DoughnutChart', props: ['data'], template: '<div class="doughnut-stub" />' },
 }))
 
 describe('AccountsList', () => {
@@ -22,6 +37,7 @@ describe('AccountsList', () => {
     mocks.getPage.mockImplementation((page = 1) =>
       Promise.resolve({ items: ACCOUNTS, page, per_page: 30, total: ACCOUNTS.length }),
     )
+    mocks.summary.mockResolvedValue(SUMMARY)
   })
 
   it('paginates with the bar above and below the table', async () => {
@@ -62,6 +78,17 @@ describe('AccountsList', () => {
     expect(text).toContain('1000,00')
     expect(text).toContain('800,00')
     expect(text).toContain('consente negativo')
+  })
+
+  it('shows the balance pie chart above the table using all accounts from the summary', async () => {
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
+    await flushPromises()
+    const chart = wrapper.findComponent({ name: 'DoughnutChart' })
+    expect(chart.exists()).toBe(true)
+    expect(chart.props('data').labels).toEqual(['Conto UniCredit', 'Contanti', 'Altro conto fuori pagina'])
+    // the chart card is rendered before the table
+    const html = wrapper.html()
+    expect(html.indexOf('Distribuzione dei saldi')).toBeLessThan(html.indexOf('<table'))
   })
 
   it('shows the bank logo image for recognized bank names', async () => {

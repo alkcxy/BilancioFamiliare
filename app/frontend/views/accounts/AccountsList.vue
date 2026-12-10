@@ -1,14 +1,24 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { accountService } from '../../services/accountService'
 import { bankLogoPath, accountIcon } from '../../utils/bankLogo'
 import PaginationBar from '../../components/PaginationBar.vue'
+import DoughnutChart from '../../components/charts/DoughnutChart.vue'
 import { usePagedList } from '../../composables/usePagedList'
 import { currency } from '../../utils/format'
-import type { Account } from '../../types'
+import { accountsPieData } from '../../utils/accountPie'
+import type { Account, AccountSummary } from '../../types'
 
 const { items: accounts, page, total, totalPages, load, goTo } = usePagedList(accountService.getPage)
 const brokenLogos = ref<Set<string>>(new Set())
+const summary = ref<AccountSummary | null>(null)
+
+const pieData = computed(() => (summary.value ? accountsPieData(summary.value.accounts) : null))
+
+onMounted(async () => {
+  await load()
+  accountService.summary().then((s) => (summary.value = s)).catch(() => (summary.value = null))
+})
 
 function logoFor(account: Account): string | undefined {
   const logo = bankLogoPath(account.name)
@@ -19,8 +29,6 @@ function onLogoError(account: Account) {
   const logo = bankLogoPath(account.name)
   if (logo) brokenLogos.value.add(logo)
 }
-
-onMounted(load)
 
 async function destroy(id: number) {
   if (!confirm('Eliminare questo conto? Le operazioni collegate resteranno senza conto.')) return
@@ -35,6 +43,14 @@ async function destroy(id: number) {
     <p class="text-muted">
       Carte, banche e conti usati per i pagamenti (uscite) o per ricevere i soldi (entrate).
     </p>
+    <div v-if="pieData && pieData.labels.length" class="card mb-3">
+      <div class="card-header">
+        <h3 class="card-title mb-0 fs-6">Distribuzione dei saldi sui conti</h3>
+      </div>
+      <div class="card-body accounts-pie">
+        <DoughnutChart :data="pieData" />
+      </div>
+    </div>
     <PaginationBar :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <div class="table-responsive">
     <table class="table table-striped table-hover">
@@ -106,5 +122,9 @@ async function destroy(id: number) {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+.accounts-pie {
+  max-width: 32rem;
+  margin: 0 auto;
 }
 </style>
