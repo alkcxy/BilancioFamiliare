@@ -3,18 +3,33 @@ import { mount, flushPromises } from '@vue/test-utils'
 import AccountsList from '../views/accounts/AccountsList.vue'
 
 const ACCOUNTS = [
-  { id: 1, name: 'Conto UniCredit', iban: 'IT60X0542811101000000123456', cash: false, description: 'Conto principale', created_at: '', updated_at: '', url: '' },
-  { id: 2, name: 'Contanti', iban: null, cash: true, description: null, created_at: '', updated_at: '', url: '' },
-  { id: 3, name: 'Conto Misterioso', iban: null, cash: false, description: null, created_at: '', updated_at: '', url: '' },
+  { id: 1, name: 'Conto UniCredit', iban: 'IT60X0542811101000000123456', kind: 'bank', allow_negative: false, opening_balance: 1000, opening_date: '2027-01-01', user_id: 1, user: { id: 1, name: 'User One' }, balance: 800, description: 'Conto principale', created_at: '', updated_at: '', url: '' },
+  { id: 2, name: 'Contanti', iban: null, kind: 'cash', allow_negative: false, opening_balance: 0, opening_date: '2027-01-01', user_id: null, user: null, balance: 200, description: null, created_at: '', updated_at: '', url: '' },
+  { id: 3, name: 'Conto Misterioso', iban: null, kind: 'bank', allow_negative: true, opening_balance: -50, opening_date: '2027-01-01', user_id: null, user: null, balance: -50, description: null, created_at: '', updated_at: '', url: '' },
 ]
 
-const mocks = vi.hoisted(() => ({ getPage: vi.fn(), destroy: vi.fn() }))
+const SUMMARY = {
+  accounts: [
+    { id: 1, name: 'Conto UniCredit', kind: 'bank', balance: 800 },
+    { id: 2, name: 'Contanti', kind: 'cash', balance: 200 },
+    { id: 4, name: 'Altro conto fuori pagina', kind: 'bank', balance: 500 },
+  ],
+  total_balance: 1500,
+  cash_balance: 200,
+}
+
+const mocks = vi.hoisted(() => ({ getPage: vi.fn(), destroy: vi.fn(), summary: vi.fn() }))
 
 vi.mock('../services/accountService', () => ({
   accountService: {
     getPage: mocks.getPage,
     destroy: mocks.destroy,
+    summary: mocks.summary,
   },
+}))
+
+vi.mock('../components/charts/DoughnutChart.vue', () => ({
+  default: { name: 'DoughnutChart', props: ['data'], template: '<div class="doughnut-stub" />' },
 }))
 
 describe('AccountsList', () => {
@@ -22,13 +37,14 @@ describe('AccountsList', () => {
     mocks.getPage.mockImplementation((page = 1) =>
       Promise.resolve({ items: ACCOUNTS, page, per_page: 30, total: ACCOUNTS.length }),
     )
+    mocks.summary.mockResolvedValue(SUMMARY)
   })
 
   it('paginates with the bar above and below the table', async () => {
     mocks.getPage.mockImplementation((page = 1) =>
       Promise.resolve({ items: [{ ...ACCOUNTS[0], id: page }], page, per_page: 30, total: 55 }),
     )
-    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     expect(wrapper.findAll('.pagination-bar').length).toBe(2)
     expect(mocks.getPage).toHaveBeenCalledWith(1)
@@ -38,7 +54,7 @@ describe('AccountsList', () => {
   })
 
   it('lists all accounts with their IBAN', async () => {
-    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     const rows = wrapper.findAll('tbody tr')
     expect(rows).toHaveLength(3)
@@ -48,8 +64,35 @@ describe('AccountsList', () => {
     expect(wrapper.text()).toContain('IBAN')
   })
 
+  it('shows type, owner, opening balance and current balance columns', async () => {
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
+    await flushPromises()
+    const text = wrapper.text()
+    expect(text).toContain('Tipo')
+    expect(text).toContain('Appartiene a')
+    expect(text).toContain('Saldo iniziale')
+    expect(text).toContain('💵 Contanti')
+    expect(text).toContain('🏦 Banca')
+    expect(text).toContain('User One')
+    expect(text).toContain('Nessuno')
+    expect(text).toContain('1000,00')
+    expect(text).toContain('800,00')
+    expect(text).toContain('consente negativo')
+  })
+
+  it('shows the balance pie chart above the table using all accounts from the summary', async () => {
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
+    await flushPromises()
+    const chart = wrapper.findComponent({ name: 'DoughnutChart' })
+    expect(chart.exists()).toBe(true)
+    expect(chart.props('data').labels).toEqual(['Conto UniCredit', 'Contanti', 'Altro conto fuori pagina'])
+    // the chart card is rendered before the table
+    const html = wrapper.html()
+    expect(html.indexOf('Distribuzione dei saldi')).toBeLessThan(html.indexOf('<table'))
+  })
+
   it('shows the bank logo image for recognized bank names', async () => {
-    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     const uniRow = wrapper.findAll('tbody tr').find((r) => r.text().includes('Conto UniCredit'))!
     const img = uniRow.find('img.account-logo')
@@ -63,7 +106,7 @@ describe('AccountsList', () => {
   })
 
   it('falls back to the cash icon for cash accounts and the bank icon otherwise when the name is not recognized', async () => {
-    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     const rows = wrapper.findAll('tbody tr')
     const cashRow = rows.find((r) => r.text().includes('Contanti'))!
@@ -74,7 +117,7 @@ describe('AccountsList', () => {
   })
 
   it('falls back to the icon when the logo file fails to load', async () => {
-    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     const uniRow = wrapper.findAll('tbody tr').find((r) => r.text().includes('Conto UniCredit'))!
     const img = uniRow.find('img.account-logo')
@@ -85,13 +128,13 @@ describe('AccountsList', () => {
   })
 
   it('shows the optional description under the account name', async () => {
-    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     expect(wrapper.text()).toContain('Conto principale')
   })
 
   it('shows a Contanti badge on cash accounts and a Banca badge on the others', async () => {
-    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     const rows = wrapper.findAll('tbody tr')
     const cashRow = rows.find((r) => r.text().includes('Contanti'))!

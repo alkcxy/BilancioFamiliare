@@ -27,7 +27,7 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   end
 
   test "without withdrawals:read, GET /withdrawals/income_candidates.json is 403" do
-    get income_candidates_withdrawals_path(user_id: @user.id, amount: 100), headers: @t_headers, as: :json
+    get income_candidates_withdrawals_path(user_id: @user.id, account_id: accounts(:one).id, amount: 100), headers: @t_headers, as: :json
     assert_response :forbidden
     assert_equal 'application/json', response.media_type
   end
@@ -47,7 +47,7 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   end
 
   test "session JWT keeps write access without scopes" do
-    post withdrawals_path, params: { withdrawal: { amount: 100, date: Date.current, user_id: @user.id } }, headers: auth_headers(@user), as: :json
+    post withdrawals_path, params: { withdrawal: { amount: 100, date: Date.current, user_id: @user.id, account_id: accounts(:one).id } }, headers: auth_headers(@user), as: :json
     assert_response :created
     post types_path, params: { type: { name: "JWT Cat" } }, headers: auth_headers(@user), as: :json
     assert_response :created
@@ -63,8 +63,8 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   end
 
   test "an API token cannot mutate users, operations, types or withdrawals" do
-    op = Operation.create!(amount: 10, date: Date.current, sign: '-', type: types(:one), user: @user)
-    w = Withdrawal.create!(amount: 50, date: Date.current, user: @user)
+    op = Operation.create!(amount: 10, date: Date.current, sign: '-', type: types(:one), user: @user, account: accounts(:one))
+    w = Withdrawal.create!(amount: 50, date: Date.current, user: @user, account: accounts(:one))
     t = Type.create!(name: "ToDelete")
 
     patch user_path(@user), params: { user: { name: "Hacked" } }, headers: @r_headers, as: :json
@@ -93,8 +93,8 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   test "operations:update allows PATCH but never DELETE; types:update and withdrawals:update likewise" do
     _r, upd_token = ApiToken.create_with_token!(@user, name: "upd", scopes: ["operations:update", "types:update", "withdrawals:update"])
     h = { authorization: "Bearer #{upd_token}" }
-    op = Operation.create!(amount: 10, date: Date.current, sign: '-', type: types(:one), user: @user)
-    w = Withdrawal.create!(amount: 50, date: Date.current, user: @user)
+    op = Operation.create!(amount: 10, date: Date.current, sign: '-', type: types(:one), user: @user, account: accounts(:one))
+    w = Withdrawal.create!(amount: 50, date: Date.current, user: @user, account: accounts(:one))
     t = Type.create!(name: "UpdCat")
 
     patch operation_path(op), params: { operation: { amount: 12 } }, headers: h, as: :json
@@ -148,7 +148,7 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
     assert_response :created
     assert_equal @user.id, Withdrawal.order(:id).last.user_id
 
-    op = Operation.create!(amount: 10, date: Date.current, sign: '-', type: types(:one), user: @user)
+    op = Operation.create!(amount: 10, date: Date.current, sign: '-', type: types(:one), user: @user, account: accounts(:one))
     patch operation_path(op), params: { operation: { amount: 12, user_id: users(:two).id } }, headers: h, as: :json
     assert_response :success
     assert_equal @user.id, op.reload.user_id

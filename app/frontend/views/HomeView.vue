@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useOperationsStore } from '../stores/operations'
 import { operationService } from '../services/operationService'
+import { accountService } from '../services/accountService'
 import { MONTHS } from '../utils/months'
 import { currency } from '../utils/format'
 import FilterYears from './FilterYears.vue'
@@ -9,9 +10,10 @@ import FilterTypes from './FilterTypes.vue'
 import MonthSpendingTop from '../components/MonthSpendingTop.vue'
 import SpendingVsIncomeBar from '../components/SpendingVsIncomeBar.vue'
 import SavingsVsLimitsCard from '../components/SavingsVsLimitsCard.vue'
+import AccountsOverview from '../components/AccountsOverview.vue'
 import BarChart from '../components/charts/BarChart.vue'
 import LineChart from '../components/charts/LineChart.vue'
-import type { ChartDatasets, PeriodSummary, Type, SpendingVsIncome } from '../types'
+import type { ChartDatasets, PeriodSummary, Type, SpendingVsIncome, AccountSummary } from '../types'
 
 const store = useOperationsStore()
 
@@ -22,6 +24,7 @@ const spendingVsIncome = ref<SpendingVsIncome | null>(null)
 const yearSummary = ref<PeriodSummary | null>(null)
 const monthSummary = ref<PeriodSummary | null>(null)
 const charts = ref<ChartDatasets | null>(null)
+const accountsSummary = ref<AccountSummary | null>(null)
 const summaryFailed = ref(false)
 const loading = ref(true)
 
@@ -58,11 +61,20 @@ async function loadCharts() {
   charts.value = await operationService.chartData(years, typeIds.length ? typeIds : undefined)
 }
 
+async function loadAccountsSummary() {
+  try {
+    accountsSummary.value = await accountService.summary()
+  } catch {
+    accountsSummary.value = null
+  }
+}
+
 onMounted(async () => {
   try {
     await Promise.all([
       loadSummary(),
       loadCharts().catch(() => (failed.value = true)),
+      loadAccountsSummary(),
       operationService.year(currentYear).catch(() => (failed.value = true)),
     ])
   } finally {
@@ -74,6 +86,7 @@ onMounted(async () => {
 watch(() => store.version, () => {
   loadSummary()
   loadCharts().catch(() => (failed.value = true))
+  loadAccountsSummary()
 })
 
 onUnmounted(() => {
@@ -127,6 +140,8 @@ watch(selectedTypes, () => {
     <div v-if="summaryFailed" class="alert alert-warning mt-3">
       Impossibile caricare il riepilogo spese vs entrate.
     </div>
+
+    <AccountsOverview v-if="accountsSummary" :summary="accountsSummary" />
 
     <template v-if="spendingVsIncome">
       <SpendingVsIncomeBar

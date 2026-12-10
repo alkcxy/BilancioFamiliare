@@ -1,13 +1,24 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { accountService } from '../../services/accountService'
-import { bankLogoPath, accountIcon, accountBadge } from '../../utils/bankLogo'
+import { bankLogoPath, accountIcon } from '../../utils/bankLogo'
 import PaginationBar from '../../components/PaginationBar.vue'
+import DoughnutChart from '../../components/charts/DoughnutChart.vue'
 import { usePagedList } from '../../composables/usePagedList'
-import type { Account } from '../../types'
+import { currency } from '../../utils/format'
+import { accountsPieData } from '../../utils/accountPie'
+import type { Account, AccountSummary } from '../../types'
 
 const { items: accounts, page, total, totalPages, load, goTo } = usePagedList(accountService.getPage)
 const brokenLogos = ref<Set<string>>(new Set())
+const summary = ref<AccountSummary | null>(null)
+
+const pieData = computed(() => (summary.value ? accountsPieData(summary.value.accounts) : null))
+
+onMounted(async () => {
+  await load()
+  accountService.summary().then((s) => (summary.value = s)).catch(() => (summary.value = null))
+})
 
 function logoFor(account: Account): string | undefined {
   const logo = bankLogoPath(account.name)
@@ -18,8 +29,6 @@ function onLogoError(account: Account) {
   const logo = bankLogoPath(account.name)
   if (logo) brokenLogos.value.add(logo)
 }
-
-onMounted(load)
 
 async function destroy(id: number) {
   if (!confirm('Eliminare questo conto? Le operazioni collegate resteranno senza conto.')) return
@@ -34,6 +43,14 @@ async function destroy(id: number) {
     <p class="text-muted">
       Carte, banche e conti usati per i pagamenti (uscite) o per ricevere i soldi (entrate).
     </p>
+    <div v-if="pieData && pieData.labels.length" class="card mb-3">
+      <div class="card-header">
+        <h3 class="card-title mb-0 fs-6">Distribuzione dei saldi sui conti</h3>
+      </div>
+      <div class="card-body accounts-pie">
+        <DoughnutChart :data="pieData" />
+      </div>
+    </div>
     <PaginationBar :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <div class="table-responsive">
     <table class="table table-striped table-hover">
@@ -41,7 +58,11 @@ async function destroy(id: number) {
         <tr>
           <th class="col-icon"></th>
           <th>Nome</th>
+          <th>Tipo</th>
           <th>IBAN</th>
+          <th>Appartiene a</th>
+          <th>Saldo iniziale</th>
+          <th>Saldo</th>
           <th colspan="2"></th>
         </tr>
       </thead>
@@ -50,15 +71,28 @@ async function destroy(id: number) {
           <td class="col-icon">
             <span class="account-badge">
               <img v-if="logoFor(account)" :src="logoFor(account)" class="account-logo" :alt="account.name" @error="onLogoError(account)" />
-              <i v-else :class="['bi', accountIcon(account.cash)]" aria-hidden="true"></i>
+              <i v-else :class="['bi', accountIcon(account.kind === 'cash')]" aria-hidden="true"></i>
             </span>
           </td>
           <td>
-            {{ account.name }}
-            <span v-if="accountBadge(account.cash)" class="badge ms-1" :class="accountBadge(account.cash)!.class">{{ accountBadge(account.cash)!.label }}</span>
+            <router-link :to="`/accounts/${account.id}`">{{ account.name }}</router-link>
             <div v-if="account.description" class="text-muted small">{{ account.description }}</div>
           </td>
+          <td>
+            <span v-if="account.kind === 'cash'" class="badge bg-info">💵 Contanti</span>
+            <span v-else-if="account.kind === 'investment'" class="badge text-bg-secondary">📈 Investimento</span>
+            <span v-else class="badge bg-secondary">🏦 Banca</span>
+          </td>
           <td>{{ account.iban ?? '' }}</td>
+          <td>{{ account.user?.name ?? 'Nessuno' }}</td>
+          <td>
+            {{ currency(account.opening_balance) }}
+            <span class="text-muted small">({{ account.opening_date }})</span>
+          </td>
+          <td>
+            {{ currency(account.balance ?? 0) }}
+            <span v-if="account.allow_negative" class="badge text-bg-warning ms-1">consente negativo</span>
+          </td>
           <td><router-link :to="`/accounts/${account.id}/edit`" class="btn btn-sm btn-warning">✏</router-link></td>
           <td><button type="button" class="btn btn-sm btn-danger" @click="destroy(account.id)">🗑</button></td>
         </tr>
@@ -88,5 +122,9 @@ async function destroy(id: number) {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+.accounts-pie {
+  max-width: 32rem;
+  margin: 0 auto;
 }
 </style>

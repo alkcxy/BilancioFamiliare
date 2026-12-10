@@ -34,8 +34,8 @@ vi.mock('../services/accountService', () => ({
   accountService: {
     getList: () =>
       Promise.resolve([
-        { id: 7, name: 'Contanti', iban: null, cash: true, created_at: '', updated_at: '', url: '' },
-        { id: 8, name: 'Conto UniCredit', iban: 'IT60', cash: false, created_at: '', updated_at: '', url: '' },
+        { id: 7, name: 'Contanti', iban: null, kind: 'cash', created_at: '', updated_at: '', url: '' },
+        { id: 8, name: 'Conto UniCredit', iban: 'IT60', kind: 'bank', created_at: '', updated_at: '', url: '' },
       ]),
   },
 }))
@@ -53,7 +53,7 @@ const EXISTING_WITHDRAWAL = {
   archive: false,
   auto: false,
   account_id: 7,
-  account: { id: 7, name: 'Contanti', iban: null, cash: true },
+  account: { id: 7, name: 'Contanti', iban: null, kind: 'cash' },
   user: { id: 1, name: 'Tester' },
   operations: [],
   remaining: 120,

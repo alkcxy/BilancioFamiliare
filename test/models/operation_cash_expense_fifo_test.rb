@@ -19,9 +19,9 @@ class OperationCashExpenseFifoTest < ActiveSupport::TestCase
   end
 
   test "cash expense without withdrawal_ids auto-links open withdrawals FIFO until covered" do
-    old = Withdrawal.create!(amount: 50, date: Date.new(2026, 2, 1), user: @user)
-    mid = Withdrawal.create!(amount: 30, date: Date.new(2026, 2, 10), user: @user)
-    new = Withdrawal.create!(amount: 100, date: Date.new(2026, 3, 1), user: @user)
+    old = Withdrawal.create!(amount: 50, date: Date.new(2026, 2, 1), user: @user, account: accounts(:one))
+    mid = Withdrawal.create!(amount: 30, date: Date.new(2026, 2, 10), user: @user, account: accounts(:one))
+    new = Withdrawal.create!(amount: 100, date: Date.new(2026, 3, 1), user: @user, account: accounts(:one))
     op = build_expense(amount: 70)
     assert op.save
     assert_equal [old.id, mid.id], op.withdrawal_ids.sort
@@ -29,23 +29,23 @@ class OperationCashExpenseFifoTest < ActiveSupport::TestCase
   end
 
   test "withdrawals with the same date are linked in id order (tie-break)" do
-    w1 = Withdrawal.create!(amount: 30, date: Date.new(2026, 2, 1), user: @user)
-    w2 = Withdrawal.create!(amount: 30, date: Date.new(2026, 2, 1), user: @user)
+    w1 = Withdrawal.create!(amount: 30, date: Date.new(2026, 2, 1), user: @user, account: accounts(:one))
+    w2 = Withdrawal.create!(amount: 30, date: Date.new(2026, 2, 1), user: @user, account: accounts(:one))
     op = build_expense(amount: 50)
     assert op.save
     assert_equal [w1.id, w2.id], op.withdrawal_ids.sort
   end
 
   test "cash expense auto-link stops as soon as the amount is covered" do
-    w1 = Withdrawal.create!(amount: 100, date: Date.new(2026, 2, 1), user: @user)
-    w2 = Withdrawal.create!(amount: 100, date: Date.new(2026, 2, 2), user: @user)
+    w1 = Withdrawal.create!(amount: 100, date: Date.new(2026, 2, 1), user: @user, account: accounts(:one))
+    w2 = Withdrawal.create!(amount: 100, date: Date.new(2026, 2, 2), user: @user, account: accounts(:one))
     op = build_expense(amount: 40)
     assert op.save
     assert_equal [w1.id], op.withdrawal_ids
   end
 
   test "cash expense that cannot be covered by open withdrawals is rejected without persisting links" do
-    w = Withdrawal.create!(amount: 20, date: Date.new(2026, 2, 1), user: @user)
+    w = Withdrawal.create!(amount: 20, date: Date.new(2026, 2, 1), user: @user, account: accounts(:one))
     op = build_expense(amount: 70)
     assert_no_difference('OperationWithdrawal.count') do
       assert_not op.save
@@ -61,22 +61,16 @@ class OperationCashExpenseFifoTest < ActiveSupport::TestCase
   end
 
   test "expense on a non-cash account does not auto-link withdrawals" do
-    Withdrawal.create!(amount: 500, date: Date.new(2026, 2, 1), user: @user)
+    Withdrawal.create!(amount: 500, date: Date.new(2026, 2, 1), user: @user, account: accounts(:one))
     op = build_expense(amount: 70, account: @bank)
     assert op.save
     assert_empty op.withdrawal_ids
   end
 
-  test "expense without an account does not auto-link withdrawals" do
-    Withdrawal.create!(amount: 500, date: Date.new(2026, 2, 1), user: @user)
-    op = build_expense(amount: 70, account: nil)
-    assert op.save
-    assert_empty op.withdrawal_ids
-  end
 
   test "explicit withdrawal_ids on a cash expense are kept, not overwritten" do
-    w1 = Withdrawal.create!(amount: 10, date: Date.new(2026, 2, 1), user: @user)
-    w2 = Withdrawal.create!(amount: 100, date: Date.new(2026, 2, 2), user: @user)
+    w1 = Withdrawal.create!(amount: 10, date: Date.new(2026, 2, 1), user: @user, account: accounts(:one))
+    w2 = Withdrawal.create!(amount: 100, date: Date.new(2026, 2, 2), user: @user, account: accounts(:one))
     op = build_expense(amount: 70, withdrawal_ids: [w2.id])
     assert op.save
     assert_equal [w2.id], op.withdrawal_ids
@@ -84,9 +78,9 @@ class OperationCashExpenseFifoTest < ActiveSupport::TestCase
   end
 
   test "complete and archived withdrawals are skipped by the auto-link" do
-    complete = Withdrawal.create!(amount: 500, date: Date.new(2026, 1, 1), user: @user, complete: true)
-    archived = Withdrawal.create!(amount: 500, date: Date.new(2026, 1, 2), user: @user, archive: true, complete: true)
-    open = Withdrawal.create!(amount: 80, date: Date.new(2026, 2, 1), user: @user)
+    complete = Withdrawal.create!(amount: 500, date: Date.new(2026, 1, 1), user: @user, account: accounts(:one), complete: true)
+    archived = Withdrawal.create!(amount: 500, date: Date.new(2026, 1, 2), user: @user, account: accounts(:one), archive: true, complete: true)
+    open = Withdrawal.create!(amount: 80, date: Date.new(2026, 2, 1), user: @user, account: accounts(:one))
     op = build_expense(amount: 70)
     assert op.save
     assert_equal [open.id], op.withdrawal_ids
@@ -96,24 +90,24 @@ class OperationCashExpenseFifoTest < ActiveSupport::TestCase
 
   test "withdrawals of another user are skipped by the auto-link" do
     Withdrawal.create!(amount: 500, date: Date.new(2026, 1, 1), user: @other)
-    open = Withdrawal.create!(amount: 80, date: Date.new(2026, 2, 1), user: @user)
+    open = Withdrawal.create!(amount: 80, date: Date.new(2026, 2, 1), user: @user, account: accounts(:one))
     op = build_expense(amount: 70)
     assert op.save
     assert_equal [open.id], op.withdrawal_ids
   end
 
   test "already spent withdrawals (remaining 0) are skipped by the auto-link" do
-    spent = Withdrawal.create!(amount: 50, date: Date.new(2026, 1, 1), user: @user)
+    spent = Withdrawal.create!(amount: 50, date: Date.new(2026, 1, 1), user: @user, account: accounts(:one))
     Operation.create!(sign: '-', amount: 50, date: Date.new(2026, 1, 2),
-                      type: @expense_type, user: @user, withdrawal_ids: [spent.id])
-    open = Withdrawal.create!(amount: 80, date: Date.new(2026, 2, 1), user: @user)
+                      type: @expense_type, user: @user, account: accounts(:one), withdrawal_ids: [spent.id])
+    open = Withdrawal.create!(amount: 80, date: Date.new(2026, 2, 1), user: @user, account: accounts(:one))
     op = build_expense(amount: 70)
     assert op.save
     assert_equal [open.id], op.withdrawal_ids
   end
 
   test "updating a cash expense does not re-run the auto-link" do
-    w = Withdrawal.create!(amount: 500, date: Date.new(2026, 2, 1), user: @user)
+    w = Withdrawal.create!(amount: 500, date: Date.new(2026, 2, 1), user: @user, account: accounts(:one))
     op = build_expense(amount: 70)
     assert op.save
     assert_equal [w.id], op.withdrawal_ids

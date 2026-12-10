@@ -11,11 +11,11 @@ class OperationsChartDataTest < ActionDispatch::IntegrationTest
       Operation.delete_all
       t_a = Type.create!(name: "Spesa A")
       t_in = Type.create!(name: "Stipendio")
-      Operation.create!(sign: '-', amount: 100, type_id: t_a.id, user_id: @user.id, date: Date.new(2025, 3, 10))
-      Operation.create!(sign: '-', amount: 300, type_id: t_a.id, user_id: @user.id, date: Date.new(2026, 6, 10))
-      Operation.create!(sign: '-', amount: 200, type_id: t_a.id, user_id: @user.id, date: Date.new(2026, 6, 12))
-      Operation.create!(sign: '+', amount: 1000, type_id: t_in.id, user_id: @user.id, date: Date.new(2026, 6, 1))
-      Operation.create!(sign: '+', amount: 900, type_id: t_in.id, user_id: @user.id, date: Date.new(2026, 6, 20)) # future: not in saldo_today
+      Operation.create!(sign: '-', amount: 100, type_id: t_a.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2025, 3, 10))
+      Operation.create!(sign: '-', amount: 300, type_id: t_a.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 10))
+      Operation.create!(sign: '-', amount: 200, type_id: t_a.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 12))
+      Operation.create!(sign: '+', amount: 1000, type_id: t_in.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 900, type_id: t_in.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 20)) # future: not in saldo_today
 
       get chart_data_operations_path(years: '2025,2026'), headers: @headers, as: :json
       assert_response :success

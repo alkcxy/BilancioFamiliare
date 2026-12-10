@@ -23,6 +23,7 @@ export interface OperationAccount {
   id: number
   name: string
   iban: string | null
+  kind?: AccountKind
   cash?: boolean
   description?: string | null
 }
@@ -88,15 +89,64 @@ export interface SpendingVsIncome {
   current_year_by_user: { user_id: number; name: string | null; amount: number }[]
 }
 
+export type AccountKind = 'bank' | 'cash' | 'investment'
+
 export interface Account {
   id: number
   name: string
   iban: string | null
-  cash: boolean
+  kind: AccountKind
+  allow_negative: boolean
+  opening_balance: number
+  opening_date: string
+  user_id: number | null
+  user?: { id: number; name: string } | null
+  balance?: number
   description: string | null
   created_at: string
   updated_at: string
   url: string
+}
+
+export interface Transfer {
+  id: number
+  from_account_id: number | null
+  to_account_id: number | null
+  adjustment: boolean
+  amount: number
+  date: string
+  year: number
+  month: number
+  day: number
+  note: string | null
+  from_account: { id: number; name: string; kind: AccountKind } | null
+  to_account: { id: number; name: string; kind: AccountKind } | null
+  user: { id: number; name: string } | null
+  created_at: string
+  updated_at: string
+}
+
+export interface AccountSummaryRow {
+  id: number
+  name: string
+  kind: AccountKind
+  balance: number
+}
+
+export interface AccountSummary {
+  accounts: AccountSummaryRow[]
+  total_balance: number
+  cash_balance: number
+}
+
+export interface AccountMovement {
+  kind: 'operation' | 'transfer' | 'adjustment'
+  id: number
+  date: string
+  amount: number
+  sign: '+' | '-'
+  note: string | null
+  type_name?: string | null
 }
 
 export interface PeriodSummary {
@@ -267,5 +317,5 @@ export interface IncomeCandidate {
   user_id: number
   account_id: number | null
   auto: boolean
-  account?: { id: number; name: string; cash: boolean } | null
+  account?: { id: number; name: string; kind?: string; cash?: boolean } | null
 }

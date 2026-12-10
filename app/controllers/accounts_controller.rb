@@ -5,10 +5,34 @@ class AccountsController < ApplicationController
   # GET /accounts.json
   def index
     @accounts = paginate_list(Account.order("name ASC"))
+    @balances = Account.all.to_h { |a| [a.id, a.balance] }
   end
 
   # GET /accounts/1.json
   def show
+  end
+
+  # GET /accounts/summary.json — per-account balances, total and cash balance
+  def summary
+    accounts = Account.order(:name).to_a
+    @rows = accounts.map { |a| { account: a, balance: a.balance } }
+    @total_balance = @rows.sum { |r| r[:balance] }
+    cash = accounts.find { |a| a.cash? }
+    @cash_balance = cash ? cash.balance : 0
+  end
+
+  # GET /accounts/1/movements.json — operations and transfers on the account since opening_date
+  def movements
+    @account = Account.find(params[:id])
+    from = @account.opening_date
+    ops = Operation.where(account_id: @account.id).where('date >= ?', from).includes(:type, :user).order(date: :desc, id: :desc).limit(50).map do |o|
+      { kind: 'operation', id: o.id, date: o.date, amount: (o.sign == '+' ? o.amount : -o.amount), note: o.note, type_name: o.type&.name, sign: o.sign }
+    end
+    trs = Transfer.where('(from_account_id = ? OR to_account_id = ?) AND date >= ?', @account.id, @account.id, from).includes(:from_account, :to_account, :user).order(date: :desc, id: :desc).limit(50).map do |t|
+      amount = t.to_account_id == @account.id ? t.amount : -t.amount
+      { kind: t.adjustment? ? 'adjustment' : 'transfer', id: t.id, date: t.date, amount: amount, note: t.note, sign: amount >= 0 ? '+' : '-' }
+    end
+    @movements = (ops + trs).sort_by { |m| [m[:date], m[:id]] }.reverse.first(100)
   end
 
   # POST /accounts.json
@@ -42,7 +66,7 @@ class AccountsController < ApplicationController
     ops.each { |o| o.update_column(:updated_at, updated_at) }
     ops.group_by(&:year).each do |year, year_ops|
       payload = year_ops.map do |o|
-        o.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name] }, account: { only: [:id, :name, :iban, :cash, :description] } })
+        o.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name] }, account: { only: [:id, :name, :iban, :kind, :user_id, :description] } })
       end
       ActionCable.server.broadcast 'operations', { method: 'update', message: payload, max: updated_at.to_i, year: year }
     end
@@ -57,6 +81,6 @@ class AccountsController < ApplicationController
     end
 
     def account_params
-      params.require(:account).permit(:name, :iban, :cash, :description)
+      params.require(:account).permit(:name, :iban, :kind, :allow_negative, :opening_balance, :opening_date, :user_id, :description)
     end
 end

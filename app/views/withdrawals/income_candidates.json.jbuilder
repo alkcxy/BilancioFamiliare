@@ -5,7 +5,7 @@ json.array! @withdrawals do |w|
     json.account do
       json.id w.account.id
       json.name w.account.name
-      json.cash w.account.cash
+      json.cash w.account&.cash?
     end
   end
 end

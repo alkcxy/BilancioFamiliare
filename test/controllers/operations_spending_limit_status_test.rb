@@ -11,12 +11,12 @@ class OperationsSpendingLimitStatusTest < ActionDispatch::IntegrationTest
       Operation.delete_all
       t = Type.create!(name: "Spesa A", spending_roof: 100)
       t.update_column(:spending_limit, { '1' => { 'year' => 2026, 'month' => 7, 'amount' => 400 } })
-      Operation.create!(sign: '-', amount: 60, type_id: t.id, user_id: @user.id, date: Date.new(2026, 6, 3))
-      Operation.create!(sign: '-', amount: 40, type_id: t.id, user_id: @user.id, date: Date.new(2026, 6, 10))
-      Operation.create!(sign: '-', amount: 200, type_id: t.id, user_id: @user.id, date: Date.new(2026, 2, 10))
+      Operation.create!(sign: '-', amount: 60, type_id: t.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 3))
+      Operation.create!(sign: '-', amount: 40, type_id: t.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 10))
+      Operation.create!(sign: '-', amount: 200, type_id: t.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 2, 10))
       # another type's june spending must not count
       t2 = Type.create!(name: "Altro")
-      Operation.create!(sign: '-', amount: 999, type_id: t2.id, user_id: @user.id, date: Date.new(2026, 6, 5))
+      Operation.create!(sign: '-', amount: 999, type_id: t2.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 5))
 
       get spending_limit_status_operations_path(type_id: t.id, date: '2026-06-12', amount: 50, sign: '-'), headers: @headers, as: :json
       assert_response :success
@@ -35,7 +35,7 @@ class OperationsSpendingLimitStatusTest < ActionDispatch::IntegrationTest
       Operation.delete_all
       t = Type.create!(name: "Spesa A", spending_roof: 500)
       t.update_column(:spending_limit, { '1' => { 'year' => 2026, 'month' => 6, 'amount' => 100 } })
-      Operation.create!(sign: '-', amount: 120, type_id: t.id, user_id: @user.id, date: Date.new(2026, 6, 10))
+      Operation.create!(sign: '-', amount: 120, type_id: t.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 10))
 
       get spending_limit_status_operations_path(type_id: t.id, date: '2026-06-12', amount: 50, sign: '-'), headers: @headers, as: :json
       json = JSON.parse(response.body)

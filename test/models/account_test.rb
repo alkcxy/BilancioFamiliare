@@ -40,11 +40,11 @@ class AccountTest < ActiveSupport::TestCase
     assert_nil op.reload.account_id
   end
   test "cash defaults to false" do
-    assert_equal false, Account.new(name: "Conto nuovo").cash
+    assert_equal false, Account.new(name: "Conto nuovo").cash?
   end
 
   test "destroying an account nullifies its withdrawals" do
-    a = Account.create!(name: "Contanti tmp", cash: true)
+    a = Account.create!(name: "Contanti tmp", kind: "cash")
     w = Withdrawal.create!(amount: 10, date: Date.today, user: users(:one), account: a)
     assert_no_difference('Withdrawal.count') do
       a.destroy

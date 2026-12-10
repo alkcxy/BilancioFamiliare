@@ -1,0 +1,30 @@
+import { describe, it, expect } from 'vitest'
+import { mount } from '@vue/test-utils'
+import AccountsOverview from '../components/AccountsOverview.vue'
+
+const SUMMARY = {
+  accounts: [
+    { id: 1, name: 'Conto UniCredit', kind: 'bank' as const, balance: 800 },
+    { id: 2, name: 'Contanti', kind: 'cash' as const, balance: 200 },
+    { id: 3, name: 'Vuoto', kind: 'investment' as const, balance: 0 },
+  ],
+  total_balance: 1000,
+  cash_balance: 200,
+}
+
+describe('AccountsOverview', () => {
+  it('shows a card per account plus total and cash', () => {
+    const wrapper = mount(AccountsOverview, { props: { summary: SUMMARY } })
+    const text = wrapper.text()
+    expect(text).toContain('Conto UniCredit')
+    expect(text).toContain('Contanti')
+    expect(text).toContain('Vuoto')
+    expect(text).toContain('800,00')
+    expect(text).toContain('200,00')
+    expect(text).toContain('Totale')
+    expect(text).toContain('1000,00')
+    expect(text).toContain('🏦 Banca')
+    expect(text).toContain('💵 Contanti')
+    expect(text).toContain('📈 Investimento')
+  })
+})

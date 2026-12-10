@@ -19,7 +19,7 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
 
   test "should create withdrawal" do
     assert_difference('Withdrawal.count') do
-      post withdrawals_url, params: { withdrawal: { amount: @withdrawal.amount, date: @withdrawal.date, user_id: @user.id } }, headers: @headers, as: :json
+      post withdrawals_url, params: { withdrawal: { amount: @withdrawal.amount, date: @withdrawal.date, user_id: @user.id, account_id: accounts(:one).id } }, headers: @headers, as: :json
     end
 
     assert_response :created
@@ -39,8 +39,8 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "show exposes the remaining amount" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
-    Operation.create!(amount: 30, date: Date.today, sign: '-', type: types(:one), user: @user, withdrawal_ids: [w.id])
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
+    Operation.create!(amount: 30, date: Date.today, sign: '-', type: types(:one), user: @user, account: accounts(:one), withdrawal_ids: [w.id])
     get withdrawal_url(w), headers: @headers, as: :json
     assert_response :success
     json = JSON.parse(response.body)
@@ -58,7 +58,7 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should archive a withdrawal via update with archive and complete params" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
     patch withdrawal_url(w), params: { withdrawal: { archive: true, complete: true } }, headers: @headers, as: :json
     assert_response :success
     assert_equal true, w.reload.archive
@@ -88,7 +88,7 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index with user_id excludes complete withdrawals" do
-    w = Withdrawal.create!(amount: 50, date: Date.today, user: @user, complete: true)
+    w = Withdrawal.create!(amount: 50, date: Date.today, user: @user, account: accounts(:one), complete: true)
     get withdrawals_url(user_id: @user.id), headers: @headers, as: :json
     assert_response :success
     ids = JSON.parse(response.body)['withdrawals'].map { |w| w['id'] }
@@ -111,14 +111,14 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
   test "income_candidates returns open withdrawals matching amount with no income link" do
     t = operations(:one).type
     cash = accounts(:cash)
-    match = Withdrawal.create!(amount: 100, date: Date.today, user: @user, note: 'candidato')
-    other_amount = Withdrawal.create!(amount: 50, date: Date.today, user: @user)
-    complete_w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, complete: true)
+    match = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one), note: 'candidato')
+    other_amount = Withdrawal.create!(amount: 50, date: Date.today, user: @user, account: accounts(:one))
+    complete_w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one), complete: true)
     other_user_w = Withdrawal.create!(amount: 100, date: Date.today, user: users(:two))
     income_op = Operation.create!(amount: 100, date: Date.today, sign: '+', type: t, user: @user, account: cash)
     auto_w = income_op.withdrawals.first
 
-    get income_candidates_withdrawals_path(user_id: @user.id, amount: 100), headers: @headers, as: :json
+    get income_candidates_withdrawals_path(user_id: @user.id, account_id: accounts(:one).id, amount: 100), headers: @headers, as: :json
     assert_response :success
     ids = JSON.parse(response.body).map { |w| w['id'] }
     assert_includes ids, match.id
@@ -134,7 +134,7 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
     income_op = Operation.create!(amount: 100, date: Date.today, sign: '+', type: t, user: @user, account: cash)
     auto_w = income_op.withdrawals.first
 
-    get income_candidates_withdrawals_path(user_id: @user.id, amount: 100, operation_id: income_op.id), headers: @headers, as: :json
+    get income_candidates_withdrawals_path(user_id: @user.id, account_id: accounts(:one).id, amount: 100, operation_id: income_op.id), headers: @headers, as: :json
     assert_response :success
     ids = JSON.parse(response.body).map { |w| w['id'] }
     assert_includes ids, auto_w.id
@@ -142,7 +142,7 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
 
   test "income_candidates rejects invalid amount" do
     [0, 'abc', ''].each do |bad|
-      get income_candidates_withdrawals_path(user_id: @user.id, amount: bad), headers: @headers, as: :json
+      get income_candidates_withdrawals_path(user_id: @user.id, account_id: accounts(:one).id, amount: bad), headers: @headers, as: :json
       assert_response :unprocessable_content
       assert_equal 'application/json', response.media_type
       assert_equal 'invalid amount', JSON.parse(response.body)['error']
@@ -150,8 +150,8 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "income_candidates excludes archived withdrawals and defaults to the current user" do
-    archived = Withdrawal.create!(amount: 100, date: Date.today, user: @user, archive: true, complete: true)
-    match = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    archived = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one), archive: true, complete: true)
+    match = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
     other = Withdrawal.create!(amount: 100, date: Date.today, user: users(:two))
 
     get income_candidates_withdrawals_path(amount: 100), headers: @headers, as: :json
@@ -163,7 +163,7 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "income_candidates returns 401 without auth token" do
-    get income_candidates_withdrawals_path(user_id: @user.id, amount: 100), as: :json
+    get income_candidates_withdrawals_path(user_id: @user.id, account_id: accounts(:one).id, amount: 100), as: :json
     assert_response :unauthorized
   end
 
@@ -172,7 +172,7 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
     cash = accounts(:cash)
     income_op = Operation.create!(amount: 100, date: Date.today, sign: '+', type: t, user: @user, account: cash)
     auto_w = income_op.withdrawals.first
-    plain = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    plain = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
 
     get withdrawals_url, headers: @headers, as: :json
     assert_response :success
@@ -182,7 +182,7 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index paginates with 30 per page by default and exposes total" do
-    35.times { |i| Withdrawal.create!(amount: 10 + i, date: Date.today, user: @user) }
+    35.times { |i| Withdrawal.create!(amount: 10 + i, date: Date.today, user: @user, account: accounts(:one)) }
     get withdrawals_url, headers: @headers, as: :json
     assert_response :success
     json = JSON.parse(response.body)
@@ -200,9 +200,9 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
 
   test "index caps per_page at 100 and keeps the user_id filter while paginating" do
     other = users(:two)
-    35.times { Withdrawal.create!(amount: 10, date: Date.today, user: @user) }
+    35.times { Withdrawal.create!(amount: 10, date: Date.today, user: @user, account: accounts(:one)) }
     5.times { Withdrawal.create!(amount: 10, date: Date.today, user: other) }
-    get withdrawals_url(user_id: @user.id, per_page: 500), headers: @headers, as: :json
+    get withdrawals_url(user_id: @user.id, account_id: accounts(:one).id, per_page: 500), headers: @headers, as: :json
     assert_response :success
     json = JSON.parse(response.body)
     assert_equal 100, json['per_page']
@@ -381,7 +381,7 @@ class WithdrawalsControllerTest < ActionDispatch::IntegrationTest
     assert_equal false, json['auto']
     assert_equal account.id, json['account']['id']
     assert_equal account.name, json['account']['name']
-    assert_equal account.cash, json['account']['cash']
+    assert_equal account.cash?, json['account']['cash']
   end
 
   test "create with a nonexistent account_id returns 422 with an account_id error" do

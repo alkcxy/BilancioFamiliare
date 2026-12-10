@@ -36,7 +36,7 @@ async function archive() {
     <p><strong>Data del ritiro:</strong> {{ w.date }}</p>
     <p><strong>Utente:</strong> {{ w.user.name }}</p>
     <p v-if="w.account"><strong>Conto:</strong> {{ w.account.name }}
-      <span v-if="accountBadge(w.account.cash)" class="badge ms-1" :class="accountBadge(w.account.cash)!.class">{{ accountBadge(w.account.cash)!.label }}</span>
+      <span v-if="accountBadge(w.account?.kind === 'cash')" class="badge ms-1" :class="accountBadge(w.account?.kind === 'cash')!.class">{{ accountBadge(w.account?.kind === 'cash')!.label }}</span>
     </p>
     <p><strong>Prelevati:</strong> {{ currency(w.amount) }}</p>
     <p><strong>Spesi in operazioni collegate:</strong> {{ currency(spent) }}</p>

@@ -6,7 +6,7 @@ json.cache! [withdrawal, withdrawal.account].compact do
       json.id withdrawal.account.id
       json.name withdrawal.account.name
       json.iban withdrawal.account.iban
-      json.cash withdrawal.account.cash
+      json.cash withdrawal.account&.cash?
     end
   else
     json.account nil

@@ -1,0 +1,45 @@
+<script setup lang="ts">
+import { currency } from '../utils/format'
+import type { AccountSummary } from '../types'
+
+defineProps<{ summary: AccountSummary }>()
+
+function kindLabel(kind: string): string {
+  if (kind === 'cash') return '💵 Contanti'
+  if (kind === 'investment') return '📈 Investimento'
+  return '🏦 Banca'
+}
+</script>
+
+<template>
+  <div class="card mb-3">
+    <div class="card-header">
+      <h3 class="card-title mb-0 fs-6">Conti e saldi</h3>
+    </div>
+    <div class="card-body">
+      <div class="row g-2 mb-3">
+        <div v-for="a in summary.accounts" :key="a.id" class="col-6 col-md-4 col-lg-3">
+          <div class="border rounded p-2 h-100">
+            <div class="d-flex justify-content-between align-items-center">
+              <strong>{{ a.name }}</strong>
+              <span class="badge bg-secondary">{{ kindLabel(a.kind) }}</span>
+            </div>
+            <div class="fs-5">{{ currency(a.balance) }}</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-4 col-lg-3">
+          <div class="border rounded p-2 h-100 bg-light">
+            <div><strong>Totale</strong></div>
+            <div class="fs-5">{{ currency(summary.total_balance) }}</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-4 col-lg-3">
+          <div class="border rounded p-2 h-100 bg-light">
+            <div><strong>Contante</strong></div>
+            <div class="fs-5">{{ currency(summary.cash_balance) }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

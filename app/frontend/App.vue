@@ -103,6 +103,9 @@ watch(
             <div class="dropdown-menu" :class="{ show: openMenu === 'accounts' }">
               <router-link to="/accounts" class="dropdown-item" @click="close">Lista</router-link>
               <router-link to="/accounts/new" class="dropdown-item" @click="close">Nuovo conto</router-link>
+              <div class="dropdown-divider"></div>
+              <router-link to="/transfers" class="dropdown-item" @click="close">Trasferimenti</router-link>
+              <router-link to="/transfers/new" class="dropdown-item" @click="close">Nuovo trasferimento</router-link>
             </div>
           </div>
 

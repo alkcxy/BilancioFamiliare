@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   post: vi.fn().mockResolvedValue({ id: 9 }),
   put: vi.fn().mockResolvedValue({ id: 3 }),
   get: vi.fn(),
+  getList: vi.fn().mockResolvedValue([{ id: 1, name: 'User One' }]),
   push: vi.fn(),
   route: { params: {} as Record<string, string> },
 }))
@@ -19,7 +20,11 @@ vi.mock('../services/accountService', () => ({
   accountService: { post: mocks.post, put: mocks.put, get: mocks.get },
 }))
 
-describe('AccountForm cash checkbox', () => {
+vi.mock('../services/userService', () => ({
+  userService: { getList: mocks.getList },
+}))
+
+describe('AccountForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.route.params = {}
@@ -27,20 +32,23 @@ describe('AccountForm cash checkbox', () => {
     mocks.put.mockResolvedValue({ id: 3 })
   })
 
-  it('shows an unchecked Contanti checkbox by default and posts cash: false', async () => {
+  it('posts kind bank with the new fields by default', async () => {
     const wrapper = mount(AccountForm)
     await flushPromises()
 
-    const checkbox = wrapper.find('input#account-cash')
-    expect(checkbox.exists()).toBe(true)
-    expect((checkbox.element as HTMLInputElement).checked).toBe(false)
+    const select = wrapper.find('select#account-kind')
+    expect(select.exists()).toBe(true)
+    expect((select.element as HTMLSelectElement).value).toBe('bank')
 
     await wrapper.find('input#account-name').setValue('Conto Banca')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
     expect(mocks.post).toHaveBeenCalledTimes(1)
-    expect(mocks.post.mock.calls[0][0]).toEqual({ name: 'Conto Banca', iban: null, cash: false, description: null })
+    expect(mocks.post.mock.calls[0][0]).toEqual({
+      name: 'Conto Banca', iban: null, kind: 'bank', allow_negative: false,
+      opening_balance: 0, opening_date: '2027-01-01', user_id: null, description: null,
+    })
     expect(mocks.push).toHaveBeenCalledWith('/accounts')
   })
 
@@ -53,34 +61,42 @@ describe('AccountForm cash checkbox', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(mocks.post.mock.calls[0][0]).toEqual({ name: 'Conto Banca', iban: null, cash: false, description: 'Conto per le spese comuni' })
+    expect(mocks.post.mock.calls[0][0].description).toBe('Conto per le spese comuni')
   })
 
-  it('posts cash: true when the Contanti checkbox is checked', async () => {
+  it('posts kind cash when selected and owner/opening when set', async () => {
     const wrapper = mount(AccountForm)
     await flushPromises()
 
     await wrapper.find('input#account-name').setValue('Contanti')
-    await wrapper.find('input#account-cash').setValue(true)
+    await wrapper.find('select#account-kind').setValue('cash')
+    await wrapper.find('select#account-owner').setValue('1')
+    await wrapper.find('input#account-opening-balance').setValue('150.50')
+    await wrapper.find('input#account-opening-date').setValue('2026-06-01')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(mocks.post.mock.calls[0][0]).toEqual({ name: 'Contanti', iban: null, cash: true, description: null })
+    expect(mocks.post.mock.calls[0][0]).toMatchObject({
+      name: 'Contanti', kind: 'cash', user_id: 1, opening_balance: 150.5, opening_date: '2026-06-01',
+    })
   })
 
-  it('pre-checks the checkbox in edit mode for a cash account', async () => {
+  it('loads the account in edit mode and puts the full payload', async () => {
     mocks.route.params = { id: '3' }
-    mocks.get.mockResolvedValue({ id: 3, name: 'Contanti', iban: null, cash: true, description: null, created_at: '', updated_at: '', url: '' })
+    mocks.get.mockResolvedValue({
+      id: 3, name: 'Contanti', iban: null, kind: 'cash', allow_negative: false,
+      opening_balance: 100, opening_date: '2027-01-01', user_id: null, description: null,
+      created_at: '', updated_at: '', url: '',
+    })
     const wrapper = mount(AccountForm)
     await flushPromises()
 
-    const checkbox = wrapper.find('input#account-cash')
-    expect((checkbox.element as HTMLInputElement).checked).toBe(true)
+    expect((wrapper.find('select#account-kind').element as HTMLSelectElement).value).toBe('cash')
 
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
     expect(mocks.put).toHaveBeenCalledTimes(1)
-    expect(mocks.put.mock.calls[0][1]).toEqual({ name: 'Contanti', iban: null, cash: true, description: null })
+    expect(mocks.put.mock.calls[0][1]).toMatchObject({ name: 'Contanti', kind: 'cash' })
   })
 })

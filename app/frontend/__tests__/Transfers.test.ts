@@ -1,0 +1,174 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import TransfersList from '../views/transfers/TransfersList.vue'
+import TransferForm from '../views/transfers/TransferForm.vue'
+import AccountsList from '../views/accounts/AccountsList.vue'
+import AccountMovements from '../views/accounts/AccountMovements.vue'
+
+const TRANSFERS = [
+  {
+    id: 1, from_account_id: 1, to_account_id: 2, adjustment: false, amount: 200, date: '2027-01-05',
+    year: 2027, month: 1, day: 5, note: 'prelievo bancomat',
+    from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
+    to_account: { id: 2, name: 'Contanti', kind: 'cash' },
+    user: { id: 1, name: 'User One' }, created_at: '', updated_at: '',
+  },
+  {
+    id: 2, from_account_id: null, to_account_id: 1, adjustment: true, amount: 50, date: '2027-01-06',
+    year: 2027, month: 1, day: 6, note: 'aggiustamento saldo reale',
+    from_account: null,
+    to_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
+    user: { id: 1, name: 'User One' }, created_at: '', updated_at: '',
+  },
+]
+
+const ACCOUNTS = vi.hoisted(() => [
+  { id: 1, name: 'Conto UniCredit', iban: 'IT60', kind: 'bank', allow_negative: false, opening_balance: 1000, opening_date: '2027-01-01', user_id: null, balance: 800, description: null, created_at: '', updated_at: '', url: '' },
+  { id: 2, name: 'Contanti', iban: null, kind: 'cash', allow_negative: false, opening_balance: 0, opening_date: '2027-01-01', user_id: null, balance: 200, description: null, created_at: '', updated_at: '', url: '' },
+])
+
+const mocks = vi.hoisted(() => ({
+  getPage: vi.fn(),
+  destroy: vi.fn(),
+  post: vi.fn().mockResolvedValue({ id: 9 }),
+  put: vi.fn().mockResolvedValue({ id: 1 }),
+  get: vi.fn(),
+  getList: vi.fn().mockResolvedValue(ACCOUNTS),
+  accGetPage: vi.fn(),
+  accGet: vi.fn(),
+  accMovements: vi.fn(),
+  push: vi.fn(),
+  route: { params: {} as Record<string, string> },
+}))
+
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>()
+  return {
+    ...actual,
+    useRouter: () => ({ push: mocks.push }),
+    useRoute: () => mocks.route,
+  }
+})
+
+vi.mock('../services/transferService', () => ({
+  transferService: { getPage: mocks.getPage, destroy: mocks.destroy, post: mocks.post, put: mocks.put, get: mocks.get },
+}))
+
+vi.mock('../services/accountService', () => ({
+  accountService: {
+    getPage: mocks.accGetPage,
+    getList: mocks.getList,
+    destroy: vi.fn(),
+    summary: vi.fn().mockResolvedValue({ accounts: [], total_balance: 0, cash_balance: 0 }),
+    get: mocks.accGet,
+    movements: mocks.accMovements,
+  },
+}))
+
+const routerLinkStub = { template: '<a><slot /></a>' }
+
+describe('TransfersList', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.getPage.mockImplementation((page = 1) =>
+      Promise.resolve({ items: TRANSFERS, page, per_page: 30, total: TRANSFERS.length }),
+    )
+  })
+
+  it('lists transfers with from/to, amount and adjustment marker', async () => {
+    const wrapper = mount(TransfersList, { global: { stubs: { RouterLink: routerLinkStub } } })
+    await flushPromises()
+    const text = wrapper.text()
+    expect(text).toContain('Conto UniCredit')
+    expect(text).toContain('Contanti')
+    expect(text).toContain('prelievo bancomat')
+    expect(text).toContain('200,00')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+  })
+})
+
+describe('TransferForm', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.route.params = {}
+    mocks.post.mockResolvedValue({ id: 9 })
+  })
+
+  it('rejects from == to', async () => {
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('select#transfer-from').setValue('1')
+    await wrapper.find('select#transfer-to').setValue('1')
+    await wrapper.find('input#transfer-amount').setValue('10')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.post).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('coincidono')
+  })
+
+  it('posts a normal transfer', async () => {
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('select#transfer-from').setValue('1')
+    await wrapper.find('select#transfer-to').setValue('2')
+    await wrapper.find('input#transfer-amount').setValue('200')
+    await wrapper.find('input#transfer-note').setValue('prelievo')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.post).toHaveBeenCalledTimes(1)
+    expect(mocks.post.mock.calls[0][0]).toMatchObject({ from_account_id: 1, to_account_id: 2, amount: 200, note: 'prelievo' })
+    expect(mocks.push).toHaveBeenCalledWith('/transfers')
+  })
+
+  it('adjustment requires a note and posts one-sided transfer', async () => {
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('input#transfer-adjustment').setValue(true)
+    await wrapper.find('select#transfer-adjust-account').setValue('1')
+    await wrapper.find('input#transfer-amount').setValue('50')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.post).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('obbligatoria')
+
+    await wrapper.find('input#transfer-note').setValue('aggiustamento')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.post.mock.calls[0][0]).toMatchObject({ from_account_id: null, to_account_id: 1, amount: 50, note: 'aggiustamento' })
+  })
+})
+
+describe('AccountMovements', () => {
+  it('links operation rows to the operation detail, transfers stay plain text', async () => {
+    mocks.route.params = { id: '1' }
+    mocks.accGet.mockResolvedValue({ id: 1, name: 'Conto UniCredit', kind: 'bank', balance: 800 })
+    mocks.accMovements.mockResolvedValue([
+      { kind: 'operation', id: 42, date: '2027-01-05', amount: -30, sign: '-', note: 'spesa', type_name: 'Alimentari' },
+      { kind: 'transfer', id: 7, date: '2027-01-06', amount: 100, sign: '+', note: 'da banca' },
+    ])
+    const wrapper = mount(AccountMovements, { global: { stubs: { RouterLink: routerLinkStub } } })
+    await flushPromises()
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows).toHaveLength(2)
+    const link = rows[0].find('a')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('to')).toBe('/operations/42')
+    expect(link.text()).toContain('Alimentari')
+    expect(rows[1].find('a').exists()).toBe(false)
+    mocks.route.params = {}
+  })
+})
+
+describe('AccountsList balance column', () => {
+  it('shows the per-account balance', async () => {
+    mocks.accGetPage.mockImplementation((page = 1) =>
+      Promise.resolve({ items: ACCOUNTS, page, per_page: 30, total: ACCOUNTS.length }),
+    )
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: routerLinkStub } } })
+    await flushPromises()
+    const text = wrapper.text()
+    expect(text).toContain('Saldo')
+    expect(text).toContain('800,00')
+    expect(text).toContain('200,00')
+  })
+})

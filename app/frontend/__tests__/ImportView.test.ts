@@ -30,8 +30,8 @@ vi.mock('../services/userService', () => ({
 vi.mock('../services/accountService', () => ({
   accountService: {
     getList: () => Promise.resolve([
-      { id: 7, name: 'Conto UniCredit', cash: false },
-      { id: 9, name: 'Cassa contanti', cash: true },
+      { id: 7, name: 'Conto UniCredit', kind: 'bank' },
+      { id: 9, name: 'Cassa contanti', kind: 'cash' },
     ]),
   },
 }))
