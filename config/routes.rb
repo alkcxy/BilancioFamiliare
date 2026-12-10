@@ -28,7 +28,15 @@ Rails.application.routes.draw do
     end
   end
   resources :types
-  resources :accounts, only: [:index, :show, :create, :update, :destroy]
+  resources :accounts, only: [:index, :show, :create, :update, :destroy] do
+    collection do
+      get 'summary'
+    end
+    member do
+      get 'movements'
+    end
+  end
+  resources :transfers, only: [:index, :show, :create, :update, :destroy]
   resources :operations do
     collection do
       get '/:year/:month' => 'operations#calendar_month', :as => :calendar_month, :constraints => { :year => /\d{4}/, :month => /\d{1,2}/ }

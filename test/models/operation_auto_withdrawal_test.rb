@@ -38,7 +38,7 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
 
   test "income on a non-cash account (cash false) creates no withdrawal" do
     non_cash = accounts(:two)
-    assert_equal false, non_cash.cash
+    assert_equal false, non_cash.cash?
     assert_no_difference('Withdrawal.count') do
       build_income(account: non_cash).save!
     end
@@ -50,11 +50,6 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
     end
   end
 
-  test "income without an account creates no withdrawal" do
-    assert_no_difference('Withdrawal.count') do
-      build_income(account: nil).save!
-    end
-  end
 
   test "updating the operation does not duplicate the auto withdrawal" do
     op = build_income(account: @cash)
@@ -80,7 +75,7 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
   test "destroying the operation never removes manual withdrawals" do
     op = build_income(account: @cash)
     op.save!
-    manual = Withdrawal.create!(amount: 50, date: op.date, user: @user)
+    manual = Withdrawal.create!(amount: 50, date: op.date, user: @user, account: accounts(:one))
     assert_difference('Withdrawal.count', -1) do
       op.destroy
     end
@@ -92,7 +87,7 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
     op.save!
     w = Withdrawal.order(:id).last
     Operation.create!(sign: '-', amount: 20, date: Date.new(2026, 2, 11),
-                      type: @expense_type, user: @user, withdrawal_ids: [w.id])
+                      type: @expense_type, user: @user, account: accounts(:one), withdrawal_ids: [w.id])
     assert_no_difference('Withdrawal.count') do
       op.destroy
     end
@@ -115,7 +110,7 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
     op.save!
     w = Withdrawal.order(:id).last
     expense = Operation.new(sign: '-', amount: 150, date: Date.new(2026, 2, 12),
-                            type: @expense_type, user: @user, withdrawal_ids: [w.id])
+                            type: @expense_type, user: @user, account: accounts(:one), withdrawal_ids: [w.id])
     assert_not expense.save
     assert_includes expense.errors[:withdrawal_ids], "i prelievi selezionati non coprono l'importo"
   end
@@ -131,7 +126,7 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
   end
 
   test "cash income linked to an existing withdrawal does not create an auto withdrawal" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
     op = build_income(account: @cash, amount: 100)
     op.withdrawal_ids = [w.id]
     assert_no_difference('Withdrawal.count') { op.save! }
@@ -139,7 +134,7 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
   end
 
   test "income cannot link a withdrawal with a different amount" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
     op = build_income(account: @cash, amount: 50)
     op.withdrawal_ids = [w.id]
     assert_not op.valid?
@@ -147,7 +142,7 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
   end
 
   test "income cannot link a withdrawal already linked to another income" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
     first = build_income(account: @cash, amount: 100)
     first.withdrawal_ids = [w.id]
     first.save!
@@ -158,7 +153,7 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
   end
 
   test "income cannot link a complete withdrawal" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, complete: true)
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one), complete: true)
     op = build_income(account: @cash, amount: 100)
     op.withdrawal_ids = [w.id]
     assert_not op.valid?
@@ -174,7 +169,7 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
   end
 
   test "an existing income link stays valid on update even if the withdrawal became complete" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
     op = build_income(account: @cash, amount: 100)
     op.withdrawal_ids = [w.id]
     op.save!
@@ -185,8 +180,8 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
   end
 
   test "income cannot link two withdrawals" do
-    w1 = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
-    w2 = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    w1 = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
+    w2 = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
     op = build_income(account: @cash, amount: 100)
     op.withdrawal_ids = [w1.id, w2.id]
     assert_not op.valid?
@@ -194,7 +189,7 @@ class OperationAutoWithdrawalTest < ActiveSupport::TestCase
   end
 
   test "changing the amount of a linked income is rejected (withdrawal amount must match)" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
     op = build_income(account: @cash, amount: 100)
     op.withdrawal_ids = [w.id]
     op.save!

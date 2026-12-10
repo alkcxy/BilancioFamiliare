@@ -10,15 +10,20 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_211500) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_220249) do
   create_table "accounts", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.string "name", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "iban"
-    t.boolean "cash", default: false, null: false
     t.text "description"
+    t.bigint "user_id"
+    t.string "kind", default: "bank", null: false
+    t.boolean "allow_negative", default: false, null: false
+    t.decimal "opening_balance", precision: 12, scale: 2, default: "0.0", null: false
+    t.date "opening_date", default: "2027-01-01", null: false
     t.index ["name"], name: "index_accounts_on_name", unique: true
+    t.index ["user_id"], name: "index_accounts_on_user_id"
   end
 
   create_table "api_tokens", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
@@ -87,6 +92,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_211500) do
     t.index ["key_hash"], name: "index_solid_cache_entries_on_key_hash", unique: true
   end
 
+  create_table "transfers", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+    t.bigint "from_account_id"
+    t.bigint "to_account_id"
+    t.decimal "amount", precision: 12, scale: 2, null: false
+    t.date "date", null: false
+    t.integer "year", null: false
+    t.integer "month", null: false
+    t.integer "day", null: false
+    t.bigint "user_id", null: false
+    t.string "note"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["date"], name: "index_transfers_on_date"
+    t.index ["from_account_id"], name: "index_transfers_on_from_account_id"
+    t.index ["month"], name: "index_transfers_on_month"
+    t.index ["to_account_id"], name: "index_transfers_on_to_account_id"
+    t.index ["user_id"], name: "index_transfers_on_user_id"
+    t.index ["year"], name: "index_transfers_on_year"
+  end
+
   create_table "types", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.string "name", null: false
     t.string "description"
@@ -134,11 +159,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_211500) do
     t.index ["year"], name: "index_withdrawals_on_year"
   end
 
+  add_foreign_key "accounts", "users"
   add_foreign_key "api_tokens", "users", on_delete: :cascade
   add_foreign_key "operation_withdrawals", "operations", on_delete: :cascade
   add_foreign_key "operation_withdrawals", "withdrawals", on_delete: :cascade
   add_foreign_key "operations", "accounts"
   add_foreign_key "operations", "types"
   add_foreign_key "operations", "users"
+  add_foreign_key "transfers", "accounts", column: "from_account_id"
+  add_foreign_key "transfers", "accounts", column: "to_account_id"
+  add_foreign_key "transfers", "users"
   add_foreign_key "withdrawals", "accounts", on_delete: :nullify
 end

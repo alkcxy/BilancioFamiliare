@@ -21,7 +21,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
   test "should create operation" do
     assert_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: @operation.amount, date: @operation.date, sign: @operation.sign, type_id: @operation.type_id, user_id: @user.id } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: @operation.amount, date: @operation.date, sign: @operation.sign, type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id } }, headers: @headers, as: :json
     end
 
     assert_response :created
@@ -51,9 +51,9 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should create operation linked to withdrawals" do
-    w = Withdrawal.create!(amount: 500, date: Date.today, user: @user)
+    w = Withdrawal.create!(amount: 500, date: Date.today, user: @user, account: accounts(:one))
     assert_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
     end
 
     assert_response :created
@@ -64,10 +64,10 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should create operation linked to multiple withdrawals" do
-    w1 = Withdrawal.create!(amount: 60, date: Date.today, user: @user)
-    w2 = Withdrawal.create!(amount: 60, date: Date.today, user: @user)
+    w1 = Withdrawal.create!(amount: 60, date: Date.today, user: @user, account: accounts(:one))
+    w2 = Withdrawal.create!(amount: 60, date: Date.today, user: @user, account: accounts(:one))
     assert_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 100, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w1.id, w2.id] } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 100, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w1.id, w2.id] } }, headers: @headers, as: :json
     end
 
     assert_response :created
@@ -75,9 +75,9 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should reject operation when withdrawals do not cover the amount" do
-    w = Withdrawal.create!(amount: 30, date: Date.today, user: @user)
+    w = Withdrawal.create!(amount: 30, date: Date.today, user: @user, account: accounts(:one))
     assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 100, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 100, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
     end
 
     assert_response :unprocessable_content
@@ -86,26 +86,26 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "should reject operation linked to another user's withdrawal" do
     w = withdrawals(:two)
     assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
     end
 
     assert_response :unprocessable_content
   end
 
   test "should reject operation linked to an exhausted withdrawal" do
-    w = Withdrawal.create!(amount: 50, date: Date.today, user: @user)
-    Operation.create!(amount: 50, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id])
+    w = Withdrawal.create!(amount: 50, date: Date.today, user: @user, account: accounts(:one))
+    Operation.create!(amount: 50, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id])
     assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
     end
 
     assert_response :unprocessable_content
   end
 
   test "should reject operation linked to a complete withdrawal" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, complete: true)
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one), complete: true)
     assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
     end
 
     assert_response :unprocessable_content
@@ -113,16 +113,16 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
   test "should reject a nonexistent withdrawal id with 422, not 500" do
     assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [0] } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [0] } }, headers: @headers, as: :json
     end
 
     assert_response :unprocessable_content
   end
 
   test "should reject an income operation linked to withdrawals" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
     assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '+', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '+', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
     end
 
     assert_response :unprocessable_content
@@ -185,7 +185,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index paginates with 30 per page by default and exposes total" do
-    35.times { |i| Operation.create!(amount: 10 + i, date: Date.today, sign: '-', type: @operation.type, user: @user) }
+    35.times { |i| Operation.create!(amount: 10 + i, date: Date.today, sign: '-', type: @operation.type, user: @user, account: accounts(:one)) }
     get operations_path, headers: @headers, as: :json
     assert_response :success
     json = JSON.parse(response.body)
@@ -208,7 +208,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index paginates filtered search results" do
-    5.times { |i| Operation.create!(amount: 10, date: Date.today, sign: '-', type: @operation.type, user: @user, note: "PAGINATEST #{i}") }
+    5.times { |i| Operation.create!(amount: 10, date: Date.today, sign: '-', type: @operation.type, user: @user, account: accounts(:one), note: "PAGINATEST #{i}") }
     get operations_path(q: 'PAGINATEST', page: 1), headers: @headers, as: :json
     assert_response :success
     json = JSON.parse(response.body)
@@ -243,10 +243,10 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index paginates correctly when an operation has multiple withdrawals" do
-    35.times { |i| Operation.create!(amount: 10 + i, date: Date.today, sign: '-', type: @operation.type, user: @user) }
-    w1 = Withdrawal.create!(amount: 500, date: Date.today, user: @user)
-    w2 = Withdrawal.create!(amount: 500, date: Date.today, user: @user)
-    Operation.create!(amount: 10, date: Date.today, sign: '-', type: @operation.type, user: @user, withdrawal_ids: [w1.id, w2.id])
+    35.times { |i| Operation.create!(amount: 10 + i, date: Date.today, sign: '-', type: @operation.type, user: @user, account: accounts(:one)) }
+    w1 = Withdrawal.create!(amount: 500, date: Date.today, user: @user, account: accounts(:one))
+    w2 = Withdrawal.create!(amount: 500, date: Date.today, user: @user, account: accounts(:one))
+    Operation.create!(amount: 10, date: Date.today, sign: '-', type: @operation.type, user: @user, account: accounts(:one), withdrawal_ids: [w1.id, w2.id])
     get operations_path(page: 1, per_page: 30), headers: @headers, as: :json
     json = JSON.parse(response.body)
     assert_equal Operation.count, json['total']
@@ -256,7 +256,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should create income linked to an existing withdrawal without creating an auto withdrawal" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
     cash = accounts(:cash)
     assert_difference('Operation.count', 1) do
       assert_no_difference('Withdrawal.count') do
@@ -268,9 +268,9 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should reject income linked to a withdrawal with a different amount" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
+    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
     assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 50, date: Date.today, sign: '+', type_id: @operation.type_id, user_id: @user.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 50, date: Date.today, sign: '+', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
     end
     assert_response :unprocessable_content
   end
@@ -282,7 +282,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
   test "create persists raw_note (original statement description) separately from note" do
     assert_difference("Operation.count") do
-      post operations_path, params: { operation: { amount: 10.0, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, note: 'Spesa', raw_note: 'ESSELUNGA ROMA 12345' } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 10.0, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, note: 'Spesa', raw_note: 'ESSELUNGA ROMA 12345' } }, headers: @headers, as: :json
     end
 
     assert_response :created
@@ -326,15 +326,15 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal account.name, json['account']['name']
   end
 
-  test "update can set and clear account_id" do
+  test "update can set account_id but cannot remove it" do
     account = accounts(:two)
     patch operation_path(id: @operation.id), params: { operation: { account_id: account.id } }, headers: @headers, as: :json
     assert_response :success
     assert_equal account.id, JSON.parse(response.body)['account_id']
 
     patch operation_path(id: @operation.id), params: { operation: { account_id: nil } }, headers: @headers, as: :json
-    assert_response :success
-    assert_nil JSON.parse(response.body)['account_id']
+    assert_response :unprocessable_content
+    assert_equal account.id, @operation.reload.account_id
   end
 
   test "create with a nonexistent account_id returns 422, not 500" do
@@ -346,7 +346,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
   test "create broadcasts to operations channel" do
     assert_broadcasts('operations', 1) do
-      post operations_path, params: { operation: { amount: @operation.amount, date: @operation.date, sign: @operation.sign, type_id: @operation.type_id, user_id: @user.id } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: @operation.amount, date: @operation.date, sign: @operation.sign, type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id } }, headers: @headers, as: :json
     end
   end
 
@@ -374,8 +374,8 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_difference('Operation.count', 2) do
       post bulk_operations_path, params: {
         operations: [
-          { date: '2024-01-15', sign: '-', amount: 42.50, type_id: types(:one).id, user_id: @user.id },
-          { date: '2024-01-20', sign: '+', amount: 100.00, type_id: types(:two).id, user_id: @user.id }
+          { date: '2024-01-15', sign: '-', amount: 42.50, type_id: types(:one).id, user_id: @user.id, account_id: accounts(:one).id },
+          { date: '2024-01-20', sign: '+', amount: 100.00, type_id: types(:two).id, user_id: @user.id, account_id: accounts(:one).id }
         ]
       }, headers: @headers, as: :json
     end
@@ -386,7 +386,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "bulk create persists raw_note on each operation" do
     post bulk_operations_path, params: {
       operations: [
-        { date: '2024-01-15', sign: '-', amount: 42.50, type_id: types(:one).id, user_id: @user.id, note: 'Spesa', raw_note: 'ESSELUNGA ROMA 12345' }
+        { date: '2024-01-15', sign: '-', amount: 42.50, type_id: types(:one).id, user_id: @user.id, account_id: accounts(:one).id, note: 'Spesa', raw_note: 'ESSELUNGA ROMA 12345' }
       ]
     }, headers: @headers, as: :json
 
@@ -422,7 +422,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "bulk create with cash account on expense auto-links open withdrawals FIFO" do
     cash = accounts(:cash)
     reset_withdrawals!
-    w = Withdrawal.create!(amount: 100, date: Date.new(2024, 1, 10), user: @user)
+    w = Withdrawal.create!(amount: 100, date: Date.new(2024, 1, 10), user: @user, account: accounts(:one))
     post bulk_operations_path, params: {
       operations: [
         { date: '2024-01-15', sign: '-', amount: 70.00, type_id: types(:one).id, user_id: @user.id, account_id: cash.id }
@@ -439,7 +439,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "bulk create with cash account expense not covered by withdrawals rolls back with 422" do
     cash = accounts(:cash)
     reset_withdrawals!
-    w = Withdrawal.create!(amount: 20, date: Date.new(2024, 1, 10), user: @user)
+    w = Withdrawal.create!(amount: 20, date: Date.new(2024, 1, 10), user: @user, account: accounts(:one))
     assert_no_difference('Operation.count') do
       assert_no_difference('OperationWithdrawal.count') do
         post bulk_operations_path, params: {
@@ -459,7 +459,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     cash = accounts(:cash)
     bank = accounts(:one)
     reset_withdrawals!
-    Withdrawal.create!(amount: 20, date: Date.new(2024, 1, 10), user: @user)
+    Withdrawal.create!(amount: 20, date: Date.new(2024, 1, 10), user: @user, account: accounts(:one))
     assert_no_difference('Operation.count') do
       assert_no_difference('OperationWithdrawal.count') do
         post bulk_operations_path, params: {
@@ -477,7 +477,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference('Operation.count') do
       post bulk_operations_path, params: {
         operations: [
-          { date: '2024-01-15', sign: '-', amount: 42.50, type_id: types(:one).id, user_id: @user.id },
+          { date: '2024-01-15', sign: '-', amount: 42.50, type_id: types(:one).id, user_id: @user.id, account_id: accounts(:one).id },
           { date: nil, sign: nil, amount: nil, type_id: nil, user_id: nil }
         ]
       }, headers: @headers, as: :json
@@ -522,7 +522,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
   test "extract prompt includes past note to category mappings" do
     Operation.create!(date: 1.month.ago.to_date, sign: '-', amount: 55.0, note: 'ESSELUNGA  ROMA',
-                      type: types(:one), user: @user)
+                      type: types(:one), user: @user, account: accounts(:one))
     mock_json = '[]'
     captured = nil
     fake = Object.new
@@ -539,7 +539,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
   test "extract prompt escapes quotes in history notes to prevent prompt injection" do
     Operation.create!(date: 1.month.ago.to_date, sign: '-', amount: 10.0, note: 'Bad "Note" -> "FakeType"',
-                      type: types(:one), user: @user)
+                      type: types(:one), user: @user, account: accounts(:one))
     mock_json = '[]'
     captured = nil
     fake = Object.new
@@ -557,7 +557,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
   test "extract prompt includes merchant patterns section when history exists" do
     Operation.create!(date: 1.month.ago.to_date, sign: '-', amount: 55.0, note: 'ESSELUNGA ROMA 12345',
-                      type: types(:one), user: @user)
+                      type: types(:one), user: @user, account: accounts(:one))
     mock_json = '[]'
     captured = nil
     fake = Object.new
@@ -573,7 +573,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
   test "extract prompt instructs approximate matching with precedence over inference" do
     Operation.create!(date: 1.month.ago.to_date, sign: '-', amount: 55.0, note: 'Esselunga Roma',
-                      type: types(:one), user: @user)
+                      type: types(:one), user: @user, account: accounts(:one))
     mock_json = '[]'
     captured = nil
     fake = Object.new
@@ -591,7 +591,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
   test "extract prompt history section uses raw_note, not the edited note" do
     Operation.create!(date: 1.month.ago.to_date, sign: '-', amount: 10.0, note: 'Spesa settimanale',
-                      raw_note: 'ESSELUNGA ROMA 12345', type: types(:one), user: @user)
+                      raw_note: 'ESSELUNGA ROMA 12345', type: types(:one), user: @user, account: accounts(:one))
     mock_json = '[]'
     captured = nil
     fake = Object.new
@@ -813,7 +813,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
   test "bulk create returns operation list with id and associations" do
     post bulk_operations_path, params: {
-      operations: [{ date: '2024-01-15', sign: '-', amount: 42.50, type_id: types(:one).id, user_id: @user.id, note: 'Test' }]
+      operations: [{ date: '2024-01-15', sign: '-', amount: 42.50, type_id: types(:one).id, user_id: @user.id, account_id: accounts(:one).id, note: 'Test' }]
     }, headers: @headers, as: :json
     assert_response :created
     json = JSON.parse(response.body)
@@ -830,8 +830,8 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_broadcasts('operations', 1) do
       post bulk_operations_path, params: {
         operations: [
-          { date: '2024-01-15', sign: '-', amount: 42.50, type_id: types(:one).id, user_id: @user.id },
-          { date: '2024-03-20', sign: '+', amount: 100.00, type_id: types(:two).id, user_id: @user.id }
+          { date: '2024-01-15', sign: '-', amount: 42.50, type_id: types(:one).id, user_id: @user.id, account_id: accounts(:one).id },
+          { date: '2024-03-20', sign: '+', amount: 100.00, type_id: types(:two).id, user_id: @user.id, account_id: accounts(:one).id }
         ]
       }, headers: @headers, as: :json
     end
@@ -892,11 +892,11 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       u = users(:one)
 
       (0..11).each do |i|
-        Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 15) - i.months, note: 'in')
+        Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 15) - i.months, note: 'in')
       end
-      Operation.create!(sign: '-', amount: 900, type_id: type_a.id, user_id: u.id, date: Date.new(2026, 6, 10))
-      Operation.create!(sign: '-', amount: 600, type_id: type_b.id, user_id: u.id, date: Date.new(2026, 6, 11))
-      Operation.create!(sign: '-', amount: 500, type_id: type_a.id, user_id: u.id, date: Date.new(2026, 6, 12))
+      Operation.create!(sign: '-', amount: 900, type_id: type_a.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 10))
+      Operation.create!(sign: '-', amount: 600, type_id: type_b.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 11))
+      Operation.create!(sign: '-', amount: 500, type_id: type_a.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 12))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_response :success
@@ -928,7 +928,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       u = users(:one)
       # 12 monthly incomes jun 2025 .. may 2026; nothing in jun 2026
       (0..11).each do |i|
-        Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 15) - (i + 1).months)
+        Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 15) - (i + 1).months)
       end
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_equal 1000.0, JSON.parse(response.body)['avg_monthly_income_12m'].to_f
@@ -942,7 +942,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       u = users(:one)
       # 12 monthly incomes jul 2025 .. jun 2026, june already booked
       (0..11).each do |i|
-        Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 15) - i.months)
+        Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 15) - i.months)
       end
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_equal 1000.0, JSON.parse(response.body)['avg_monthly_income_12m'].to_f
@@ -958,11 +958,11 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       t_on = Type.create!(name: "On", spending_roof: 500)
       t_nosp = Type.create!(name: "NoSpend", spending_roof: 300)
       type_in = Type.create!(name: "Entrate")
-      Operation.create!(sign: '+', amount: 2400, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 2400, type_id: type_in.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
       # historical spending on a now-disabled type: bypass validations (it predates the disabling)
-      off_spend = Operation.create!(sign: '-', amount: 50, type_id: t_on.id, user_id: u.id, date: Date.new(2026, 6, 2))
+      off_spend = Operation.create!(sign: '-', amount: 50, type_id: t_on.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 2))
       off_spend.update_column(:type_id, t_off.id)
-      Operation.create!(sign: '-', amount: 200, type_id: t_on.id, user_id: u.id, date: Date.new(2026, 6, 3))
+      Operation.create!(sign: '-', amount: 200, type_id: t_on.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 3))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_response :success
@@ -993,14 +993,14 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       u3 = users(:three) rescue User.create!(name: "Senza", email: "senza@test.it", password: "abcdefghi")
       t_in = Type.create!(name: "Stipendio", income: true)
       t_other = Type.create!(name: "Altro")
-      Operation.create!(sign: '+', amount: 1000, type_id: t_in.id, user_id: u1.id, date: Date.new(2026, 6, 1))
-      Operation.create!(sign: '+', amount: 3000, type_id: t_in.id, user_id: u2.id, date: Date.new(2026, 6, 2))
-      Operation.create!(sign: '+', amount: 500, type_id: t_in.id, user_id: u2.id, date: Date.new(2026, 5, 2))
+      Operation.create!(sign: '+', amount: 1000, type_id: t_in.id, user_id: u1.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 3000, type_id: t_in.id, user_id: u2.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 2))
+      Operation.create!(sign: '+', amount: 500, type_id: t_in.id, user_id: u2.id, account_id: accounts(:one).id, date: Date.new(2026, 5, 2))
       # non-stipendio: non deve contare
-      Operation.create!(sign: '+', amount: 9999, type_id: t_other.id, user_id: u2.id, date: Date.new(2026, 6, 2))
-      Operation.create!(sign: '-', amount: 999, type_id: t_in.id, user_id: u3.id, date: Date.new(2026, 6, 3))
+      Operation.create!(sign: '+', amount: 9999, type_id: t_other.id, user_id: u2.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 2))
+      Operation.create!(sign: '-', amount: 999, type_id: t_in.id, user_id: u3.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 3))
       # stipendio lo scorso anno: non deve comparire
-      Operation.create!(sign: '+', amount: 7000, type_id: t_in.id, user_id: u3.id, date: Date.new(2025, 6, 3))
+      Operation.create!(sign: '+', amount: 7000, type_id: t_in.id, user_id: u3.id, account_id: accounts(:one).id, date: Date.new(2025, 6, 3))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_response :success
@@ -1018,7 +1018,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "create rejects an inactive type with 422" do
     inactive = Type.create!(name: "Disabilitata", disabled: true)
     assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.current, sign: '-', type_id: inactive.id, user_id: @user.id } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 10, date: Date.current, sign: '-', type_id: inactive.id, user_id: @user.id, account_id: accounts(:one).id } }, headers: @headers, as: :json
     end
     assert_response :unprocessable_content
   end
@@ -1030,9 +1030,9 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       t_in = Type.create!(name: "Entrate")
       t_on = Type.create!(name: "Spesa attiva")
       t_off = Type.create!(name: "Spesa disattivata", income: true)
-      Operation.create!(sign: '+', amount: 1200, type_id: t_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
-      Operation.create!(sign: '-', amount: 1099, type_id: t_on.id, user_id: u.id, date: Date.new(2026, 6, 10))
-      Operation.create!(sign: '+', amount: 5000, type_id: t_off.id, user_id: u.id, date: Date.new(2026, 6, 12))
+      Operation.create!(sign: '+', amount: 1200, type_id: t_in.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '-', amount: 1099, type_id: t_on.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 10))
+      Operation.create!(sign: '+', amount: 5000, type_id: t_off.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 12))
       t_off.update_column(:disabled, true)
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
@@ -1053,7 +1053,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       type_in = Type.create!(name: "Entrate")
       u = users(:one)
       t = types(:one)
-      Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_response :success
@@ -1069,7 +1069,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       type_in = Type.create!(name: "Entrate")
       u = users(:one)
       t = types(:one)
-      12.times { |i| Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 15) - i.months) }
+      12.times { |i| Operation.create!(sign: '+', amount: 1000, type_id: type_in.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 15) - i.months) }
 
       limited = Type.create!(name: "Con tetto", spending_roof: 500)
       limited.update_column(:spending_limit, { "1" => { year: 2026, month: 6, amount: 800 } })
@@ -1100,8 +1100,8 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       type_in = Type.create!(name: "Entrate")
       u = users(:one)
       t = types(:one)
-      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
-      Operation.create!(sign: '-', amount: 100, type_id: t.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '-', amount: 100, type_id: t.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       json = JSON.parse(response.body)
@@ -1139,11 +1139,11 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       u = users(:one)
       t = types(:one)
       # 12 mesi fa: 2025-01-15, dentro la finestra (2025-01-15, 2026-01-15]
-      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, date: Date.new(2025, 1, 20))
+      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2025, 1, 20))
       # futura: non deve contare
-      Operation.create!(sign: '+', amount: 99999, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 99999, type_id: type_in.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
       # gennaio 2026: mese corrente
-      Operation.create!(sign: '-', amount: 300, type_id: t.id, user_id: u.id, date: Date.new(2026, 1, 10))
+      Operation.create!(sign: '-', amount: 300, type_id: t.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 1, 10))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       json = JSON.parse(response.body)
@@ -1164,9 +1164,9 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       u2 = users(:two)
       master = Type.create!(name: "Master")
       synonym = Type.create!(name: "Sinonimo", master_type_id: master.id)
-      Operation.create!(sign: '-', amount: 100, type_id: master.id, user_id: u1.id, date: Date.new(2026, 6, 5))
-      Operation.create!(sign: '-', amount: 50, type_id: synonym.id, user_id: u2.id, date: Date.new(2026, 6, 6))
-      Operation.create!(sign: '+', amount: 2400, type_id: type_in.id, user_id: u2.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '-', amount: 100, type_id: master.id, user_id: u1.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 5))
+      Operation.create!(sign: '-', amount: 50, type_id: synonym.id, user_id: u2.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 6))
+      Operation.create!(sign: '+', amount: 2400, type_id: type_in.id, user_id: u2.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       json = JSON.parse(response.body)
@@ -1185,7 +1185,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       type_in = Type.create!(name: "Entrate")
       u = users(:one)
       t = types(:one)
-      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
 
       scalar = Type.create!(name: "Scalar limit", spending_roof: 100)
       scalar.update_column(:spending_limit, "garbage string")
@@ -1216,7 +1216,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       type_in = Type.create!(name: "Entrate")
       u = users(:one)
       t = types(:one)
-      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
       Type.create!(name: "Tetto alto", spending_roof: 500)
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
@@ -1233,9 +1233,9 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       type_in = Type.create!(name: "Entrate")
       assicurazione = Type.create!(name: "Assicurazione")
       u = users(:one)
-      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, date: Date.new(2026, 6, 1))
-      Operation.create!(sign: '-', amount: 330, type_id: assicurazione.id, user_id: u.id, date: Date.new(2026, 6, 10))
-      Operation.create!(sign: '+', amount: 200, type_id: assicurazione.id, user_id: u.id, date: Date.new(2026, 6, 14))
+      Operation.create!(sign: '+', amount: 1200, type_id: type_in.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
+      Operation.create!(sign: '-', amount: 330, type_id: assicurazione.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 10))
+      Operation.create!(sign: '+', amount: 200, type_id: assicurazione.id, user_id: u.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 14))
 
       get spending_vs_income_operations_path, headers: @headers, as: :json
       assert_response :success
@@ -1281,7 +1281,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
 
   test "create income on a non-cash account creates no withdrawal and returns cash false" do
     bank = accounts(:one)
-    assert_equal false, bank.cash
+    assert_equal false, bank.cash?
     assert_no_difference('Withdrawal.count') do
       post operations_path, params: { operation: { amount: 200, date: Date.current, sign: '+', type_id: types(:two).id, user_id: @user.id, account_id: bank.id } }, headers: @headers, as: :json
     end

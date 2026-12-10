@@ -29,6 +29,7 @@ one:
   type: one
   user: one
   account: one
+  account: one
 
 two:
   date: 2016-06-20

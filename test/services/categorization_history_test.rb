@@ -7,7 +7,7 @@ class CategorizationHistoryTest < ActiveSupport::TestCase
   end
 
   def create_op(note, type, date: 1.month.ago.to_date, raw_note: nil)
-    Operation.create!(date: date, sign: '-', amount: 10.0, note: note, raw_note: raw_note, type: type, user: @user)
+    Operation.create!(date: date, sign: '-', amount: 10.0, note: note, raw_note: raw_note, type: type, user: @user, account: accounts(:one))
   end
 
   test "mapping returns normalized note to most frequent type name" do

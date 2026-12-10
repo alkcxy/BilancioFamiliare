@@ -23,7 +23,7 @@ json.cache! operation do
       json.id operation.account.id
       json.name operation.account.name
       json.iban operation.account.iban
-      json.cash operation.account.cash
+      json.cash operation.account&.cash?
     end
   end
   json.amount operation.amount.to_f

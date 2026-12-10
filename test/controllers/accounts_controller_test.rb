@@ -121,22 +121,22 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
   test "create with cash returns cash in JSON" do
-    post accounts_path, params: { account: { name: "Contanti", cash: true } }, headers: @headers, as: :json
+    post accounts_path, params: { account: { name: "Contanti", kind: "cash" } }, headers: @headers, as: :json
     assert_response :created
-    assert_equal true, JSON.parse(response.body)['cash']
+    assert_equal 'cash', JSON.parse(response.body)['kind']
   end
 
   test "cash defaults to false when not sent" do
     post accounts_path, params: { account: { name: "Solo nome" } }, headers: @headers, as: :json
     assert_response :created
-    assert_equal false, JSON.parse(response.body)['cash']
+    assert_equal 'bank', JSON.parse(response.body)['kind']
   end
 
   test "update can toggle cash" do
-    patch account_path(@account), params: { account: { cash: true } }, headers: @headers, as: :json
+    patch account_path(@account), params: { account: { kind: "cash" } }, headers: @headers, as: :json
     assert_response :success
-    assert_equal true, @account.reload.cash
-    assert_equal true, JSON.parse(response.body)['cash']
+    assert_equal true, @account.reload.cash?
+    assert_equal 'cash', JSON.parse(response.body)['kind']
   end
 
   test "index includes the cash flag for every account" do
@@ -144,6 +144,6 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     json = JSON.parse(response.body)['accounts']
     assert json.any?
-    assert json.all? { |a| a.key?('cash') }
+    assert json.all? { |a| a.key?('kind') }
   end
 end

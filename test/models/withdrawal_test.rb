@@ -54,7 +54,7 @@ class WithdrawalTest < ActiveSupport::TestCase
 
   test "destroying a withdrawal unlinks its operations and removes the join rows" do
     w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
-    op = Operation.create!(amount: 50, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal_ids: [w.id])
+    op = Operation.create!(amount: 50, date: Date.today, sign: '-', user: @user, account: accounts(:one), type: types(:one), withdrawal_ids: [w.id])
     assert_difference('OperationWithdrawal.count', -1) do
       w.destroy
     end
@@ -63,21 +63,21 @@ class WithdrawalTest < ActiveSupport::TestCase
 
   test "remaining_amount subtracts linked operations" do
     w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
-    Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal_ids: [w.id])
+    Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, account: accounts(:one), type: types(:one), withdrawal_ids: [w.id])
     assert_equal 70, w.remaining_amount
   end
 
   test "remaining_amount can exclude an already-linked operation" do
     w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
-    op = Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal_ids: [w.id])
+    op = Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, account: accounts(:one), type: types(:one), withdrawal_ids: [w.id])
     assert_equal 70, w.remaining_amount
     assert_equal 100, w.remaining_amount(except: op)
   end
 
   test "remaining_amount ignores linked income operations" do
     w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
-    Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal_ids: [w.id])
-    income = Operation.create!(amount: 20, date: Date.today, sign: '+', user: @user, type: types(:one))
+    Operation.create!(amount: 30, date: Date.today, sign: '-', user: @user, account: accounts(:one), type: types(:one), withdrawal_ids: [w.id])
+    income = Operation.create!(amount: 20, date: Date.today, sign: '+', user: @user, account: accounts(:one), type: types(:one))
     OperationWithdrawal.create!(operation: income, withdrawal: w)
     assert_equal 70, w.remaining_amount
   end
@@ -85,13 +85,13 @@ class WithdrawalTest < ActiveSupport::TestCase
   test "complete flag is set automatically when the remaining reaches zero" do
     w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
     assert_equal false, w.complete
-    Operation.create!(amount: 100, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal_ids: [w.id])
+    Operation.create!(amount: 100, date: Date.today, sign: '-', user: @user, account: accounts(:one), type: types(:one), withdrawal_ids: [w.id])
     assert_equal true, w.reload.complete
   end
 
   test "complete flag is not unset automatically when a linked operation is removed" do
     w = Withdrawal.create!(amount: 100, date: Date.today, user: @user)
-    op = Operation.create!(amount: 100, date: Date.today, sign: '-', user: @user, type: types(:one), withdrawal_ids: [w.id])
+    op = Operation.create!(amount: 100, date: Date.today, sign: '-', user: @user, account: accounts(:one), type: types(:one), withdrawal_ids: [w.id])
     assert_equal true, w.reload.complete
     op.destroy
     assert_equal true, w.reload.complete

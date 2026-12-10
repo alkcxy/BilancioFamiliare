@@ -72,9 +72,9 @@ vi.mock('../services/withdrawalService', () => ({
 }))
 
 const ACCOUNTS = [
-  { id: 7, name: 'Conto UniCredit', cash: false, created_at: '', updated_at: '', url: '' },
-  { id: 8, name: 'Carta Revolut', cash: false, created_at: '', updated_at: '', url: '' },
-  { id: 9, name: 'Cassa contanti', cash: true, created_at: '', updated_at: '', url: '' },
+  { id: 7, name: 'Conto UniCredit', kind: 'bank', created_at: '', updated_at: '', url: '' },
+  { id: 8, name: 'Carta Revolut', kind: 'bank', created_at: '', updated_at: '', url: '' },
+  { id: 9, name: 'Cassa contanti', kind: 'cash', created_at: '', updated_at: '', url: '' },
 ]
 
 vi.mock('../services/accountService', () => ({

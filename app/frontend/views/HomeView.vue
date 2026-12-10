@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useOperationsStore } from '../stores/operations'
 import { operationService } from '../services/operationService'
+import { accountService } from '../services/accountService'
 import { MONTHS } from '../utils/months'
 import { currency } from '../utils/format'
 import FilterYears from './FilterYears.vue'
@@ -11,7 +12,7 @@ import SpendingVsIncomeBar from '../components/SpendingVsIncomeBar.vue'
 import SavingsVsLimitsCard from '../components/SavingsVsLimitsCard.vue'
 import BarChart from '../components/charts/BarChart.vue'
 import LineChart from '../components/charts/LineChart.vue'
-import type { ChartDatasets, PeriodSummary, Type, SpendingVsIncome } from '../types'
+import type { ChartDatasets, PeriodSummary, Type, SpendingVsIncome, AccountSummary } from '../types'
 
 const store = useOperationsStore()
 
@@ -22,6 +23,7 @@ const spendingVsIncome = ref<SpendingVsIncome | null>(null)
 const yearSummary = ref<PeriodSummary | null>(null)
 const monthSummary = ref<PeriodSummary | null>(null)
 const charts = ref<ChartDatasets | null>(null)
+const accountsSummary = ref<AccountSummary | null>(null)
 const summaryFailed = ref(false)
 const loading = ref(true)
 
@@ -58,11 +60,20 @@ async function loadCharts() {
   charts.value = await operationService.chartData(years, typeIds.length ? typeIds : undefined)
 }
 
+async function loadAccountsSummary() {
+  try {
+    accountsSummary.value = await accountService.summary()
+  } catch {
+    accountsSummary.value = null
+  }
+}
+
 onMounted(async () => {
   try {
     await Promise.all([
       loadSummary(),
       loadCharts().catch(() => (failed.value = true)),
+      loadAccountsSummary(),
       operationService.year(currentYear).catch(() => (failed.value = true)),
     ])
   } finally {
@@ -190,6 +201,10 @@ watch(selectedTypes, () => {
             Saldo Totale Ad Oggi (esclusi introiti e spese future):
             {{ currency(chartData?.saldo_today ?? 0) }}
           </strong>
+          <div v-if="accountsSummary" class="mt-2 small">
+            <div>Saldo conti (reale): <strong>{{ currency(accountsSummary.total_balance) }}</strong></div>
+            <div>Contante disponibile: <strong>{{ currency(accountsSummary.cash_balance) }}</strong></div>
+          </div>
         </div>
       </div>
 

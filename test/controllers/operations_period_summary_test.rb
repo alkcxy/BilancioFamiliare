@@ -6,8 +6,8 @@ class OperationsPeriodSummaryTest < ActionDispatch::IntegrationTest
     @headers = auth_headers(@user)
   end
 
-  def create_op(sign:, amount:, type:, date:, user: @user)
-    Operation.create!(sign: sign, amount: amount, type_id: type.id, user_id: user.id, date: date)
+  def create_op(sign:, amount:, type:, date:, user: @user, account: accounts(:one))
+    Operation.create!(sign: sign, amount: amount, type_id: type.id, user_id: user.id, account_id: accounts(:one).id, date: date)
   end
 
   test "month summary: net spending vs trailing 12m income, by_type per leaf type" do
@@ -164,8 +164,8 @@ class OperationsPeriodSummaryCardsTest < ActionDispatch::IntegrationTest
     @headers = auth_headers(@user)
   end
 
-  def create_op(sign:, amount:, type:, date:, user: @user)
-    Operation.create!(sign: sign, amount: amount, type_id: type.id, user_id: user.id, date: date)
+  def create_op(sign:, amount:, type:, date:, user: @user, account: accounts(:one))
+    Operation.create!(sign: sign, amount: amount, type_id: type.id, user_id: user.id, account_id: accounts(:one).id, date: date)
   end
 
   test "savings for the year: spending grouped by master type against the yearly limit" do
@@ -256,8 +256,8 @@ class OperationsPeriodSummaryIncomeByUserTest < ActionDispatch::IntegrationTest
     @headers = auth_headers(@user)
   end
 
-  def create_op(sign:, amount:, type:, date:, user: @user)
-    Operation.create!(sign: sign, amount: amount, type_id: type.id, user_id: user.id, date: date)
+  def create_op(sign:, amount:, type:, date:, user: @user, account: accounts(:one))
+    Operation.create!(sign: sign, amount: amount, type_id: type.id, user_id: user.id, account_id: accounts(:one).id, date: date)
   end
 
   test "year summary income_by_user: aggregates income ops per user, amount desc, ignores non-income types, debit sign and other years" do

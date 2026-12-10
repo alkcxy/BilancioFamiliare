@@ -53,15 +53,44 @@ class Operation < ApplicationRecord
   validates :type_id, presence: true
   validates :user_id, presence: true
   validates :date, presence: true
+  # account is required for new operations; existing ones keep their account on update
+  validates :account_id, presence: true, on: :create
 
   validate :type_must_be_enabled
   validate :withdrawals_must_be_spendable
+  validate :account_cannot_be_removed, on: :update
+  validate :account_balance_stays_non_negative
   before_validation :auto_link_cash_withdrawals_fifo, on: :create
 
   def type_must_be_enabled
     if will_save_change_to_type_id? && type && type.disabled == true
       errors.add(:type_id, "categoria disattivata")
     end
+  end
+
+  def account_cannot_be_removed
+    if account_id.blank? && account_id_was.present?
+      errors.add(:account_id, "non puoi rimuovere il conto dall'operazione")
+    end
+  end
+
+  # Debits on an account must not drive its balance below zero, unless the
+  # account allows negative balances.
+  def account_balance_stays_non_negative
+    return if sign != '-' || account_id.blank? || date.blank? || amount.blank?
+    account = Account.find_by(id: account_id)
+    return if account.nil? || account.allow_negative?
+    return if date < account.opening_date
+    projected = account.balance(date) - amount.to_f
+    projected += amount.to_f if persisted? && account_id == account_id_was
+    errors.add(:account_id, 'saldo del conto insufficiente') if projected < 0
+  end
+
+  # From the account's opening_date on, cash movements are tracked via transfers
+  # and the account balance; the old withdrawal link/auto-withdrawal stays for
+  # the pre-opening history only.
+  def cash_new_flow?
+    account&.cash? && date.present? && account.opening_date.present? && date >= account.opening_date
   end
 
   # Expenses: withdrawals must exist, same user, not complete, and cover the
@@ -523,6 +552,7 @@ class Operation < ApplicationRecord
   # A cash expense with no explicit withdrawals draws from the user's open
   # withdrawals FIFO (oldest first) until the amount is covered.
   def auto_link_cash_withdrawals_fifo
+    return if cash_new_flow?
     return if sign != '-' || !account&.cash? || amount.blank? || withdrawal_ids.any?
     open_withdrawals = Withdrawal.where(user_id: user_id, complete: false, archive: false)
                                  .includes(:operations).order(:date, :id)
@@ -541,6 +571,7 @@ class Operation < ApplicationRecord
   # linked back to the operation, so the money is tracked from the start.
   # Skipped when the income is linked to an existing withdrawal instead.
   def create_auto_withdrawal_for_cash_income
+    return if cash_new_flow?
     return unless sign == '+' && account&.cash?
     return if withdrawal_ids.any?
     withdrawal = Withdrawal.create!(user: user, amount: amount, date: date, note: note, account: account, auto: true)

@@ -10,7 +10,7 @@ class RepeatableTest < ActiveSupport::TestCase
     payloads = []
     ActionCable.server.stub(:broadcast, ->(_stream, data) { payloads << data }) do
       Operation.create!(
-        amount: 100, date: Date.new(2026, 1, 15), sign: '-', user: @user, type: @type,
+        amount: 100, date: Date.new(2026, 1, 15), sign: '-', user: @user, account: accounts(:one), type: @type,
         repeat: '1', interval_repeat: '1', type_repeat: '3',
         day_of_month_repeat: '15',
         last_date_repeat: '2026-03-15'
@@ -31,7 +31,7 @@ class RepeatableTest < ActiveSupport::TestCase
     start = Date.new(2026, 1, 15)
     before_ids = Operation.pluck(:id)
     Operation.create!(
-      amount: 100, date: start, sign: '-', user: @user, type: @type,
+      amount: 100, date: start, sign: '-', user: @user, account: accounts(:one), type: @type,
       repeat: '1', interval_repeat: '1', type_repeat: '3',
       day_of_month_repeat: '15',
       last_date_repeat: '2026-07-15'
@@ -45,7 +45,7 @@ class RepeatableTest < ActiveSupport::TestCase
     start = Date.new(2026, 1, 31)
     before_ids = Operation.pluck(:id)
     Operation.create!(
-      amount: 100, date: start, sign: '-', user: @user, type: @type,
+      amount: 100, date: start, sign: '-', user: @user, account: accounts(:one), type: @type,
       repeat: '1', interval_repeat: '1', type_repeat: '3',
       day_of_month_repeat: '31',
       last_date_repeat: '2026-03-31'
@@ -61,7 +61,7 @@ class RepeatableTest < ActiveSupport::TestCase
     start = Date.new(2026, 1, 5)
     before_ids = Operation.pluck(:id)
     Operation.create!(
-      amount: 100, date: start, sign: '-', user: @user, type: @type,
+      amount: 100, date: start, sign: '-', user: @user, account: accounts(:one), type: @type,
       repeat: '1', interval_repeat: '1', type_repeat: '3',
       week_repeat: '1', wday_repeat: '1',
       last_date_repeat: '2026-03-31'

@@ -2,17 +2,26 @@
 import { ref, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { accountService } from '../../services/accountService'
-import type { Account } from '../../types'
+import { userService } from '../../services/userService'
+import type { Account, AccountKind, User } from '../../types'
 
 const route = useRoute()
 const router = useRouter()
 
 const isEdit = computed(() => !!route.params.id)
-const account = ref<Partial<Account>>({ name: '', iban: '', cash: false, description: '' })
+const account = ref<Partial<Account>>({ name: '', iban: '', kind: 'bank', allow_negative: false, opening_balance: 0, opening_date: '2027-01-01', user_id: null, description: '' })
+const users = ref<User[]>([])
 const submitted = ref(false)
 const errors = ref<string[]>([])
 
+const kinds: { value: AccountKind; label: string }[] = [
+  { value: 'bank', label: 'Banca / carta' },
+  { value: 'cash', label: 'Contanti' },
+  { value: 'investment', label: 'Investimento (broker)' },
+]
+
 onMounted(async () => {
+  users.value = await userService.getList()
   if (isEdit.value) {
     account.value = await accountService.get(route.params.id as string)
   }
@@ -27,7 +36,16 @@ async function submit() {
     return
   }
 
-  const payload = { name: account.value.name, iban: account.value.iban?.trim() || null, cash: account.value.cash ?? false, description: account.value.description?.trim() || null }
+  const payload = {
+    name: account.value.name,
+    iban: account.value.iban?.trim() || null,
+    kind: account.value.kind ?? 'bank',
+    allow_negative: account.value.allow_negative ?? false,
+    opening_balance: account.value.opening_balance ?? 0,
+    opening_date: account.value.opening_date || '2027-01-01',
+    user_id: account.value.user_id ?? null,
+    description: account.value.description?.trim() || null,
+  }
 
   try {
     if (isEdit.value) {
@@ -68,19 +86,53 @@ async function submit() {
       </div>
 
       <div class="row mb-3">
-        <label for="account-description" class="col-sm-2 col-form-label">Descrizione</label>
+        <label for="account-kind" class="col-sm-2 col-form-label">Tipo</label>
         <div class="col-sm-10">
-          <textarea id="account-description" v-model="account.description" class="form-control" rows="2"
-                    maxlength="4000" placeholder="Opzionale"></textarea>
+          <select id="account-kind" v-model="account.kind" class="form-select">
+            <option v-for="k in kinds" :key="k.value" :value="k.value">{{ k.label }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row mb-3">
+        <label for="account-owner" class="col-sm-2 col-form-label">Appartiene a</label>
+        <div class="col-sm-10">
+          <select id="account-owner" v-model="account.user_id" class="form-select">
+            <option :value="null">Nessuno (condiviso)</option>
+            <option v-for="u in users" :key="u.id" :value="u.id">{{ u.name }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row mb-3">
+        <label for="account-opening-balance" class="col-sm-2 col-form-label">Saldo iniziale</label>
+        <div class="col-sm-10">
+          <input id="account-opening-balance" v-model.number="account.opening_balance" type="number" step="0.01" class="form-control" />
+        </div>
+      </div>
+
+      <div class="row mb-3">
+        <label for="account-opening-date" class="col-sm-2 col-form-label">Tracciamento dal</label>
+        <div class="col-sm-10">
+          <input id="account-opening-date" v-model="account.opening_date" type="date" class="form-control" />
+          <div class="form-text">I movimenti prima di questa data sono assorbiti nel saldo iniziale.</div>
         </div>
       </div>
 
       <div class="row mb-3">
         <div class="offset-sm-2 col-sm-10">
           <div class="form-check">
-            <input id="account-cash" v-model="account.cash" type="checkbox" class="form-check-input" />
-            <label for="account-cash" class="form-check-label">Contanti</label>
+            <input id="account-allow-negative" v-model="account.allow_negative" type="checkbox" class="form-check-input" />
+            <label for="account-allow-negative" class="form-check-label">Consenti saldo negativo (es. fido)</label>
           </div>
+        </div>
+      </div>
+
+      <div class="row mb-3">
+        <label for="account-description" class="col-sm-2 col-form-label">Descrizione</label>
+        <div class="col-sm-10">
+          <textarea id="account-description" v-model="account.description" class="form-control" rows="2"
+                    maxlength="4000" placeholder="Opzionale"></textarea>
         </div>
       </div>
 

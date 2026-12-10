@@ -4,6 +4,7 @@ import { accountService } from '../../services/accountService'
 import { bankLogoPath, accountIcon, accountBadge } from '../../utils/bankLogo'
 import PaginationBar from '../../components/PaginationBar.vue'
 import { usePagedList } from '../../composables/usePagedList'
+import { currency } from '../../utils/format'
 import type { Account } from '../../types'
 
 const { items: accounts, page, total, totalPages, load, goTo } = usePagedList(accountService.getPage)
@@ -42,6 +43,7 @@ async function destroy(id: number) {
           <th class="col-icon"></th>
           <th>Nome</th>
           <th>IBAN</th>
+          <th>Saldo</th>
           <th colspan="2"></th>
         </tr>
       </thead>
@@ -50,15 +52,17 @@ async function destroy(id: number) {
           <td class="col-icon">
             <span class="account-badge">
               <img v-if="logoFor(account)" :src="logoFor(account)" class="account-logo" :alt="account.name" @error="onLogoError(account)" />
-              <i v-else :class="['bi', accountIcon(account.cash)]" aria-hidden="true"></i>
+              <i v-else :class="['bi', accountIcon(account.kind === 'cash')]" aria-hidden="true"></i>
             </span>
           </td>
           <td>
-            {{ account.name }}
-            <span v-if="accountBadge(account.cash)" class="badge ms-1" :class="accountBadge(account.cash)!.class">{{ accountBadge(account.cash)!.label }}</span>
+            <router-link :to="`/accounts/${account.id}`">{{ account.name }}</router-link>
+            <span v-if="accountBadge(account.kind === 'cash')" class="badge ms-1" :class="accountBadge(account.kind === 'cash')!.class">{{ accountBadge(account.kind === 'cash')!.label }}</span>
+            <span v-if="account.kind === 'investment'" class="badge ms-1 text-bg-secondary">Investimento</span>
             <div v-if="account.description" class="text-muted small">{{ account.description }}</div>
           </td>
           <td>{{ account.iban ?? '' }}</td>
+          <td>{{ currency(account.balance ?? 0) }}</td>
           <td><router-link :to="`/accounts/${account.id}/edit`" class="btn btn-sm btn-warning">✏</router-link></td>
           <td><button type="button" class="btn btn-sm btn-danger" @click="destroy(account.id)">🗑</button></td>
         </tr>

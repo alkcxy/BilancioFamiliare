@@ -85,7 +85,7 @@ const filteredTypes = computed(() => {
 })
 
 const selectedAccount = computed(() => accounts.value.find((a) => a.id === accountId.value) ?? null)
-const isCashAccount = computed(() => selectedAccount.value?.cash === true)
+const isCashAccount = computed(() => selectedAccount.value?.kind === 'cash')
 // On a cash account the withdrawal workflow is automatic, no extra flag
 const useCash = computed(() => isCashAccount.value)
 

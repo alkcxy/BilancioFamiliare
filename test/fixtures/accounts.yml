@@ -10,4 +10,4 @@ two:
 
 cash:
   name: Cassa contanti
-  cash: true
+  kind: cash

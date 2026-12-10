@@ -3,9 +3,9 @@ import { mount, flushPromises } from '@vue/test-utils'
 import AccountsList from '../views/accounts/AccountsList.vue'
 
 const ACCOUNTS = [
-  { id: 1, name: 'Conto UniCredit', iban: 'IT60X0542811101000000123456', cash: false, description: 'Conto principale', created_at: '', updated_at: '', url: '' },
-  { id: 2, name: 'Contanti', iban: null, cash: true, description: null, created_at: '', updated_at: '', url: '' },
-  { id: 3, name: 'Conto Misterioso', iban: null, cash: false, description: null, created_at: '', updated_at: '', url: '' },
+  { id: 1, name: 'Conto UniCredit', iban: 'IT60X0542811101000000123456', kind: 'bank', description: 'Conto principale', created_at: '', updated_at: '', url: '' },
+  { id: 2, name: 'Contanti', iban: null, kind: 'cash', description: null, created_at: '', updated_at: '', url: '' },
+  { id: 3, name: 'Conto Misterioso', iban: null, kind: 'bank', description: null, created_at: '', updated_at: '', url: '' },
 ]
 
 const mocks = vi.hoisted(() => ({ getPage: vi.fn(), destroy: vi.fn() }))
@@ -28,7 +28,7 @@ describe('AccountsList', () => {
     mocks.getPage.mockImplementation((page = 1) =>
       Promise.resolve({ items: [{ ...ACCOUNTS[0], id: page }], page, per_page: 30, total: 55 }),
     )
-    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     expect(wrapper.findAll('.pagination-bar').length).toBe(2)
     expect(mocks.getPage).toHaveBeenCalledWith(1)
@@ -38,7 +38,7 @@ describe('AccountsList', () => {
   })
 
   it('lists all accounts with their IBAN', async () => {
-    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     const rows = wrapper.findAll('tbody tr')
     expect(rows).toHaveLength(3)
@@ -49,7 +49,7 @@ describe('AccountsList', () => {
   })
 
   it('shows the bank logo image for recognized bank names', async () => {
-    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     const uniRow = wrapper.findAll('tbody tr').find((r) => r.text().includes('Conto UniCredit'))!
     const img = uniRow.find('img.account-logo')
@@ -63,7 +63,7 @@ describe('AccountsList', () => {
   })
 
   it('falls back to the cash icon for cash accounts and the bank icon otherwise when the name is not recognized', async () => {
-    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     const rows = wrapper.findAll('tbody tr')
     const cashRow = rows.find((r) => r.text().includes('Contanti'))!
@@ -74,7 +74,7 @@ describe('AccountsList', () => {
   })
 
   it('falls back to the icon when the logo file fails to load', async () => {
-    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     const uniRow = wrapper.findAll('tbody tr').find((r) => r.text().includes('Conto UniCredit'))!
     const img = uniRow.find('img.account-logo')
@@ -85,13 +85,13 @@ describe('AccountsList', () => {
   })
 
   it('shows the optional description under the account name', async () => {
-    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     expect(wrapper.text()).toContain('Conto principale')
   })
 
   it('shows a Contanti badge on cash accounts and a Banca badge on the others', async () => {
-    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     const rows = wrapper.findAll('tbody tr')
     const cashRow = rows.find((r) => r.text().includes('Contanti'))!
