@@ -98,7 +98,7 @@ async function submit() {
         <label for="account-owner" class="col-sm-2 col-form-label">Appartiene a</label>
         <div class="col-sm-10">
           <select id="account-owner" v-model="account.user_id" class="form-select">
-            <option :value="null">Nessuno (condiviso)</option>
+            <option :value="null">Nessuno</option>
             <option v-for="u in users" :key="u.id" :value="u.id">{{ u.name }}</option>
           </select>
         </div>
