@@ -470,6 +470,27 @@ describe('OperationForm', () => {
       expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '-', account_id: 7, withdrawal_ids: [] }))
     })
 
+    it('skips the withdrawal workflow in the new cash flow (date >= opening_date)', async () => {
+      const cash = ACCOUNTS.find((a) => a.id === 9) as (typeof ACCOUNTS)[number] & { opening_date?: string }
+      const prev = cash.opening_date
+      cash.opening_date = '2020-01-01'
+      try {
+        const wrapper = await mountForm()
+        await fillRequiredFields(wrapper)
+        await wrapper.find('#op-account').setValue('9')
+        await wrapper.find('#op-amount').setValue(100)
+        await nextTick()
+        expect(wrapper.find('#op-withdrawals').exists()).toBe(false)
+        expect(wrapper.find('#coverage-hint').exists()).toBe(false)
+
+        await wrapper.find('form').trigger('submit')
+        await flushPromises()
+        expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ account_id: 9, withdrawal_ids: [] }))
+      } finally {
+        cash.opening_date = prev
+      }
+    })
+
     it('shows the withdrawal workflow for an expense only when a cash account is selected', async () => {
       const wrapper = await mountForm()
       await fillRequiredFields(wrapper)

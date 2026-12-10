@@ -86,8 +86,14 @@ const filteredTypes = computed(() => {
 
 const selectedAccount = computed(() => accounts.value.find((a) => a.id === accountId.value) ?? null)
 const isCashAccount = computed(() => selectedAccount.value?.kind === 'cash')
+// From the cash account's opening_date on, cash is tracked via transfers and
+// the account balance; the withdrawal workflow only applies to older dates
+const newCashFlow = computed(() => {
+  const a = selectedAccount.value
+  return !!a && a.kind === 'cash' && !!date.value && !!a.opening_date && date.value >= a.opening_date
+})
 // On a cash account the withdrawal workflow is automatic, no extra flag
-const useCash = computed(() => isCashAccount.value)
+const useCash = computed(() => isCashAccount.value && !newCashFlow.value)
 
 // Auto-select open withdrawals FIFO (oldest first) until their remaining
 // amounts cover the expense; existing links are kept
@@ -133,7 +139,7 @@ const coverageHint = computed(() => {
 // A cash income can be linked to an existing withdrawal instead of creating
 // a new automatic one: candidates are open withdrawals with the same amount
 // and no income operation linked yet.
-const isCashIncome = computed(() => sign.value === '+' && isCashAccount.value)
+const isCashIncome = computed(() => sign.value === '+' && isCashAccount.value && !newCashFlow.value)
 const incomeCandidateOptions = computed<IncomeCandidate[]>(() => {
   const opts = [...incomeCandidates.value]
   const cur = existingIncomeWithdrawalId.value
