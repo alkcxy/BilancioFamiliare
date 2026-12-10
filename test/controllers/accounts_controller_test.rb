@@ -8,11 +8,16 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should get index" do
+    @account.update!(user: users(:one))
     get accounts_path, headers: @headers, as: :json
     assert_response :success
     json = JSON.parse(response.body)
     assert json['accounts'].any? { |a| a['id'] == @account.id }
     assert json['accounts'].all? { |a| a.key?('name') && a.key?('iban') }
+    owned = json['accounts'].find { |a| a['id'] == @account.id }
+    assert_equal users(:one).id, owned['user_id']
+    assert_equal users(:one).name, owned['user']['name']
+    assert_nil json['accounts'].find { |a| a['id'] == accounts(:cash).id }['user']
   end
 
   test "index paginates with 30 per page by default and exposes total" do

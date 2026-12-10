@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { accountService } from '../../services/accountService'
-import { bankLogoPath, accountIcon, accountBadge } from '../../utils/bankLogo'
+import { bankLogoPath, accountIcon } from '../../utils/bankLogo'
 import PaginationBar from '../../components/PaginationBar.vue'
 import { usePagedList } from '../../composables/usePagedList'
 import { currency } from '../../utils/format'
@@ -42,7 +42,10 @@ async function destroy(id: number) {
         <tr>
           <th class="col-icon"></th>
           <th>Nome</th>
+          <th>Tipo</th>
           <th>IBAN</th>
+          <th>Appartiene a</th>
+          <th>Saldo iniziale</th>
           <th>Saldo</th>
           <th colspan="2"></th>
         </tr>
@@ -57,12 +60,23 @@ async function destroy(id: number) {
           </td>
           <td>
             <router-link :to="`/accounts/${account.id}`">{{ account.name }}</router-link>
-            <span v-if="accountBadge(account.kind === 'cash')" class="badge ms-1" :class="accountBadge(account.kind === 'cash')!.class">{{ accountBadge(account.kind === 'cash')!.label }}</span>
-            <span v-if="account.kind === 'investment'" class="badge ms-1 text-bg-secondary">Investimento</span>
             <div v-if="account.description" class="text-muted small">{{ account.description }}</div>
           </td>
+          <td>
+            <span v-if="account.kind === 'cash'" class="badge bg-info">💵 Contanti</span>
+            <span v-else-if="account.kind === 'investment'" class="badge text-bg-secondary">📈 Investimento</span>
+            <span v-else class="badge bg-secondary">🏦 Banca</span>
+          </td>
           <td>{{ account.iban ?? '' }}</td>
-          <td>{{ currency(account.balance ?? 0) }}</td>
+          <td>{{ account.user?.name ?? 'Nessuno' }}</td>
+          <td>
+            {{ currency(account.opening_balance) }}
+            <span class="text-muted small">({{ account.opening_date }})</span>
+          </td>
+          <td>
+            {{ currency(account.balance ?? 0) }}
+            <span v-if="account.allow_negative" class="badge text-bg-warning ms-1">consente negativo</span>
+          </td>
           <td><router-link :to="`/accounts/${account.id}/edit`" class="btn btn-sm btn-warning">✏</router-link></td>
           <td><button type="button" class="btn btn-sm btn-danger" @click="destroy(account.id)">🗑</button></td>
         </tr>

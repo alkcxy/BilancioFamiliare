@@ -100,6 +100,7 @@ export interface Account {
   opening_balance: number
   opening_date: string
   user_id: number | null
+  user?: { id: number; name: string } | null
   balance?: number
   description: string | null
   created_at: string

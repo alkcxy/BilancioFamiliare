@@ -10,6 +10,7 @@ import FilterTypes from './FilterTypes.vue'
 import MonthSpendingTop from '../components/MonthSpendingTop.vue'
 import SpendingVsIncomeBar from '../components/SpendingVsIncomeBar.vue'
 import SavingsVsLimitsCard from '../components/SavingsVsLimitsCard.vue'
+import AccountsOverview from '../components/AccountsOverview.vue'
 import BarChart from '../components/charts/BarChart.vue'
 import LineChart from '../components/charts/LineChart.vue'
 import type { ChartDatasets, PeriodSummary, Type, SpendingVsIncome, AccountSummary } from '../types'
@@ -85,6 +86,7 @@ onMounted(async () => {
 watch(() => store.version, () => {
   loadSummary()
   loadCharts().catch(() => (failed.value = true))
+  loadAccountsSummary()
 })
 
 onUnmounted(() => {
@@ -138,6 +140,8 @@ watch(selectedTypes, () => {
     <div v-if="summaryFailed" class="alert alert-warning mt-3">
       Impossibile caricare il riepilogo spese vs entrate.
     </div>
+
+    <AccountsOverview v-if="accountsSummary" :summary="accountsSummary" />
 
     <template v-if="spendingVsIncome">
       <SpendingVsIncomeBar
@@ -201,10 +205,6 @@ watch(selectedTypes, () => {
             Saldo Totale Ad Oggi (esclusi introiti e spese future):
             {{ currency(chartData?.saldo_today ?? 0) }}
           </strong>
-          <div v-if="accountsSummary" class="mt-2 small">
-            <div>Saldo conti (reale): <strong>{{ currency(accountsSummary.total_balance) }}</strong></div>
-            <div>Contante disponibile: <strong>{{ currency(accountsSummary.cash_balance) }}</strong></div>
-          </div>
         </div>
       </div>
 

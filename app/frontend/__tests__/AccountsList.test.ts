@@ -3,9 +3,9 @@ import { mount, flushPromises } from '@vue/test-utils'
 import AccountsList from '../views/accounts/AccountsList.vue'
 
 const ACCOUNTS = [
-  { id: 1, name: 'Conto UniCredit', iban: 'IT60X0542811101000000123456', kind: 'bank', description: 'Conto principale', created_at: '', updated_at: '', url: '' },
-  { id: 2, name: 'Contanti', iban: null, kind: 'cash', description: null, created_at: '', updated_at: '', url: '' },
-  { id: 3, name: 'Conto Misterioso', iban: null, kind: 'bank', description: null, created_at: '', updated_at: '', url: '' },
+  { id: 1, name: 'Conto UniCredit', iban: 'IT60X0542811101000000123456', kind: 'bank', allow_negative: false, opening_balance: 1000, opening_date: '2027-01-01', user_id: 1, user: { id: 1, name: 'User One' }, balance: 800, description: 'Conto principale', created_at: '', updated_at: '', url: '' },
+  { id: 2, name: 'Contanti', iban: null, kind: 'cash', allow_negative: false, opening_balance: 0, opening_date: '2027-01-01', user_id: null, user: null, balance: 200, description: null, created_at: '', updated_at: '', url: '' },
+  { id: 3, name: 'Conto Misterioso', iban: null, kind: 'bank', allow_negative: true, opening_balance: -50, opening_date: '2027-01-01', user_id: null, user: null, balance: -50, description: null, created_at: '', updated_at: '', url: '' },
 ]
 
 const mocks = vi.hoisted(() => ({ getPage: vi.fn(), destroy: vi.fn() }))
@@ -46,6 +46,22 @@ describe('AccountsList', () => {
     expect(wrapper.text()).toContain('IT60X0542811101000000123456')
     expect(wrapper.text()).toContain('Contanti')
     expect(wrapper.text()).toContain('IBAN')
+  })
+
+  it('shows type, owner, opening balance and current balance columns', async () => {
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
+    await flushPromises()
+    const text = wrapper.text()
+    expect(text).toContain('Tipo')
+    expect(text).toContain('Appartiene a')
+    expect(text).toContain('Saldo iniziale')
+    expect(text).toContain('💵 Contanti')
+    expect(text).toContain('🏦 Banca')
+    expect(text).toContain('User One')
+    expect(text).toContain('Nessuno')
+    expect(text).toContain('1000,00')
+    expect(text).toContain('800,00')
+    expect(text).toContain('consente negativo')
   })
 
   it('shows the bank logo image for recognized bank names', async () => {
