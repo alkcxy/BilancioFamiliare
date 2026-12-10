@@ -3,6 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import TransfersList from '../views/transfers/TransfersList.vue'
 import TransferForm from '../views/transfers/TransferForm.vue'
 import AccountsList from '../views/accounts/AccountsList.vue'
+import AccountMovements from '../views/accounts/AccountMovements.vue'
 
 const TRANSFERS = [
   {
@@ -34,6 +35,8 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   getList: vi.fn().mockResolvedValue(ACCOUNTS),
   accGetPage: vi.fn(),
+  accGet: vi.fn(),
+  accMovements: vi.fn(),
   push: vi.fn(),
   route: { params: {} as Record<string, string> },
 }))
@@ -57,6 +60,8 @@ vi.mock('../services/accountService', () => ({
     getList: mocks.getList,
     destroy: vi.fn(),
     summary: vi.fn().mockResolvedValue({ accounts: [], total_balance: 0, cash_balance: 0 }),
+    get: mocks.accGet,
+    movements: mocks.accMovements,
   },
 }))
 
@@ -130,6 +135,27 @@ describe('TransferForm', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(mocks.post.mock.calls[0][0]).toMatchObject({ from_account_id: null, to_account_id: 1, amount: 50, note: 'aggiustamento' })
+  })
+})
+
+describe('AccountMovements', () => {
+  it('links operation rows to the operation detail, transfers stay plain text', async () => {
+    mocks.route.params = { id: '1' }
+    mocks.accGet.mockResolvedValue({ id: 1, name: 'Conto UniCredit', kind: 'bank', balance: 800 })
+    mocks.accMovements.mockResolvedValue([
+      { kind: 'operation', id: 42, date: '2027-01-05', amount: -30, sign: '-', note: 'spesa', type_name: 'Alimentari' },
+      { kind: 'transfer', id: 7, date: '2027-01-06', amount: 100, sign: '+', note: 'da banca' },
+    ])
+    const wrapper = mount(AccountMovements, { global: { stubs: { RouterLink: routerLinkStub } } })
+    await flushPromises()
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows).toHaveLength(2)
+    const link = rows[0].find('a')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('to')).toBe('/operations/42')
+    expect(link.text()).toContain('Alimentari')
+    expect(rows[1].find('a').exists()).toBe(false)
+    mocks.route.params = {}
   })
 })
 

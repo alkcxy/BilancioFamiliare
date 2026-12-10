@@ -37,7 +37,7 @@ onMounted(async () => {
           <tr v-for="m in movements" :key="`${m.kind}-${m.id}`">
             <td>{{ m.date }}</td>
             <td>
-              <span v-if="m.kind === 'operation'">{{ m.type_name ?? 'Operazione' }}</span>
+              <router-link v-if="m.kind === 'operation'" :to="`/operations/${m.id}`">{{ m.type_name ?? 'Operazione' }}</router-link>
               <span v-else-if="m.kind === 'transfer'">Trasferimento</span>
               <span v-else>Aggiustamento</span>
             </td>
