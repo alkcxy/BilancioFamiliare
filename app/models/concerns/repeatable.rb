@@ -114,7 +114,8 @@ module Repeatable
         'last_date' => last_date_repeat.presence
       }
       if recurrence_rule
-        recurrence_rule.update!(rule: rule, active: true)
+        # merge over the stored rule: server-managed keys (e.g. suppressed) survive a re-save
+        recurrence_rule.update!(rule: recurrence_rule.rule.merge(rule), active: true)
       else
         create_recurrence_rule!(rule: rule, active: true)
       end

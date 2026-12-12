@@ -186,6 +186,18 @@ class RepeatableTest < ActiveSupport::TestCase
     end
   end
 
+  test "re-saving the master with the same rule keeps the suppressed dates" do
+    op = create_master
+    op.recurrence_rule.update!(rule: op.recurrence_rule.rule.merge('suppressed' => ['2026-03-15']))
+    travel_to Date.new(2026, 1, 15) do
+      op.update!(repeat: '1', interval_repeat: '1', type_repeat: '3', day_of_month_repeat: '15', last_date_repeat: '2026-07-15')
+    end
+    assert_includes op.reload.recurrence_rule.rule['suppressed'], '2026-03-15'
+    planned = Operation.planned_occurrences(from_date: Date.new(2026, 1, 1), to_date: Date.new(2026, 12, 31))
+    assert_not_includes planned.map(&:date), Date.new(2026, 3, 15)
+    assert_includes planned.map(&:date), Date.new(2026, 4, 15)
+  end
+
   test "deactivating the rule keeps realized operations as real history" do
     op = create_master
     travel_to Date.new(2026, 3, 20) do
