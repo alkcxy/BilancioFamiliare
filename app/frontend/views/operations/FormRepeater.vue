@@ -217,7 +217,7 @@ const formatIso = (iso: string): string => {
           <div class="border rounded p-2 bg-body-tertiary" style="max-height: 132px; overflow-y: auto">
             <span v-for="(d, i) in previewShown" :key="i" class="badge text-bg-secondary me-1 mb-1 fw-normal">
               {{ d.toDDMMYYYY() }}
-              <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" title="Escludi questa data" @click="emit('suppress', isoOf(d))">✕</button>
+              <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.55rem; vertical-align: baseline" title="Escludi questa data" aria-label="Escludi questa data" @click="emit('suppress', isoOf(d))"></button>
             </span>
             <span v-if="preview.length > previewShown.length" class="text-muted small">
               + {{ preview.length - previewShown.length }} altre
@@ -233,7 +233,7 @@ const formatIso = (iso: string): string => {
             <small class="text-muted me-1">{{ suppressedDates.length }} {{ suppressedDates.length === 1 ? 'data esclusa' : 'date escluse' }}:</small>
             <span v-for="d in suppressedDates" :key="d" class="badge text-bg-light text-decoration-line-through me-1 fw-normal">
               {{ formatIso(d) }}
-              <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" title="Ripristina questa data" @click="emit('unsuppress', d)">↺</button>
+              <button type="button" class="btn btn-sm p-0 ms-1" style="color: inherit; font-size: 0.7rem; vertical-align: baseline" title="Ripristina questa data" @click="emit('unsuppress', d)">↺</button>
             </span>
           </div>
         </div>
