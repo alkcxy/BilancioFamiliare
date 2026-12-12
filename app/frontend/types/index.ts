@@ -50,6 +50,7 @@ export interface Operation {
   url: string
   planned?: boolean
   master_id?: number | null
+  source_operation_id?: number | null
   repeat?: number
   interval_repeat?: number
   type_repeat?: string

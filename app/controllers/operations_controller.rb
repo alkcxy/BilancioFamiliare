@@ -1,6 +1,8 @@
 class OperationsController < ApplicationController
   before_action :authorize
   before_action :set_operation, only: [:show, :edit, :update, :destroy]
+  # occurrences of active rules whose date has passed become real operations
+  before_action :materialize_due_occurrences, only: [:index, :calendar_month, :calendar_year, :period_summary, :spending_vs_income, :forecast]
 
   # GET /operations.json?page=1&per_page=30 — paginated list (default 30, max 100 per page)
   def index
@@ -259,6 +261,41 @@ class OperationsController < ApplicationController
     }, status: :created
   end
 
+  # POST /operations/:id/realize.json?date=2027-03-01
+  # Turns a planned occurrence of the master's recurrence rule into a real operation.
+  def realize
+    date = begin
+      Date.parse(params[:date].to_s)
+    rescue ArgumentError, TypeError
+      nil
+    end
+    return render json: { error: 'invalid date' }, status: :unprocessable_content if date.nil?
+    master = Operation.find_by(id: params[:id])
+    return render json: { error: 'not found' }, status: :not_found if master.nil?
+    rule = master.recurrence_rule
+    unless rule&.active? && master.occurrence_dates(date).include?(date)
+      return render json: { error: 'date is not a planned occurrence of this operation' }, status: :unprocessable_content
+    end
+    @operation = Operation.new(
+      note: master.note, raw_note: master.raw_note, sign: master.sign, amount: master.amount,
+      type_id: master.type_id, user_id: master.user_id, account_id: master.account_id,
+      date: date, source_operation_id: master.id
+    )
+    respond_to do |format|
+      if @operation.save
+        operation = @operation.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name]}, account: { only: [:id, :name, :iban, :kind] } })
+        ActionCable.server.broadcast 'operations', { message: operation, method: "create", max: @operation.updated_at.to_i, year: @operation.year }
+        format.json { render :show, status: :created, location: @operation }
+      else
+        format.json { render json: @operation.errors, status: :unprocessable_content }
+      end
+    end
+  rescue ActiveRecord::RecordNotFound
+    render json: { withdrawal_ids: ['prelievo non trovato'] }, status: :unprocessable_content
+  rescue ActiveRecord::InvalidForeignKey
+    render json: { account_id: ['conto non trovato'] }, status: :unprocessable_content
+  end
+
   # POST /operations.json
   def create
     @operation = Operation.new(operation_params)
@@ -380,6 +417,10 @@ class OperationsController < ApplicationController
     def op_match(op, kind)
       { id: op.id, amount: op.amount, date: op.date, note: op.note,
         sign: op.sign, type_name: op.type&.name, user_name: op.user&.name, kind: kind }
+    end
+
+    def materialize_due_occurrences
+      Operation.materialize_due!
     end
 
     # Future periods also list the virtual planned occurrences (flagged planned).

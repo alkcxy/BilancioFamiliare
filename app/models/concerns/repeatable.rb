@@ -110,6 +110,8 @@ module Repeatable
       else
         create_recurrence_rule!(rule: rule, active: true)
       end
+      # occurrences whose date has already passed become real immediately
+      Operation.materialize_due!
     elsif recurrence_rule&.active?
       recurrence_rule.update!(active: false)
     end

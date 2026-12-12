@@ -15,11 +15,12 @@ class OperationForecastTest < ActiveSupport::TestCase
     Operation.create!(sign: sign, amount: amount, type_id: type.id, user_id: @user.id, account_id: @account.id, date: date)
   end
 
-  def make_recurring(master, **opts)
-    master.update!({
-      repeat: '1', interval_repeat: '1', type_repeat: '3',
-      day_of_month_repeat: '1', last_date_repeat: nil
-    }.merge(opts))
+  # create the rule directly so no occurrence auto-materializes during setup
+  def make_recurring(master, interval: 1, day_of_month: 1, last_date: nil)
+    master.create_recurrence_rule!(rule: {
+      'interval' => interval, 'type' => 3, 'week' => nil, 'wday' => nil,
+      'day_of_month' => day_of_month, 'last_date' => last_date
+    }, active: true)
   end
 
   test "forecast projects 12 months from recurrences plus historical averages, compared to avg income" do
@@ -64,7 +65,7 @@ class OperationForecastTest < ActiveSupport::TestCase
     travel_to Date.new(2026, 6, 15) do
       (0..11).each { |i| op(sign: '+', amount: 1000, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
       master = op(sign: '-', amount: 500, type: @type_rent, date: Date.new(2026, 1, 1))
-      make_recurring(master, last_date_repeat: '2026-07-31')
+      make_recurring(master, last_date: '2026-07-31')
 
       f = Operation.forecast_12m(Date.new(2026, 6, 15))
       june = f[:months].first
@@ -83,7 +84,7 @@ class OperationForecastTest < ActiveSupport::TestCase
       make_recurring(master_off)
       master_off.recurrence_rule.update!(active: false)
       master_bad = op(sign: '-', amount: 400, type: @type_food, date: Date.new(2026, 1, 1))
-      make_recurring(master_bad, interval_repeat: '0')
+      make_recurring(master_bad, interval: 0)
       # disabled type with historical debits still counts in the average
       # (history is booked while the type is enabled, then the type is disabled)
       type_old = Type.create!(name: 'Vecchia categoria')

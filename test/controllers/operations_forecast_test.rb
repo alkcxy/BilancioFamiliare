@@ -21,7 +21,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
       type_rent = Type.create!(name: 'Affitto')
       (0..11).each { |i| create_op(sign: '+', amount: 1200, type: type_in, date: Date.new(2026, 6, 10) - i.months) }
       master = create_op(sign: '-', amount: 800, type: type_rent, date: Date.new(2026, 1, 1))
-      master.update!(repeat: '1', interval_repeat: '1', type_repeat: '3', day_of_month_repeat: '1', last_date_repeat: nil)
+      master.create_recurrence_rule!(rule: { 'interval' => 1, 'type' => 3, 'week' => nil, 'wday' => nil, 'day_of_month' => 1, 'last_date' => nil }, active: true)
 
       get '/operations/forecast.json', headers: @headers, as: :json
       assert_response :success
@@ -56,7 +56,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
       RecurrenceRule.delete_all
       type_a = Type.create!(name: 'Affitto')
       master = create_op(sign: '-', amount: 800, type: type_a, date: Date.new(2026, 1, 1))
-      master.update!(repeat: '1', interval_repeat: '1', type_repeat: '3', day_of_month_repeat: '1', last_date_repeat: nil)
+      master.create_recurrence_rule!(rule: { 'interval' => 1, 'type' => 3, 'week' => nil, 'wday' => nil, 'day_of_month' => 1, 'last_date' => nil }, active: true)
 
       get calendar_month_operations_path(year: 2027, month: 3), headers: @headers, as: :json
       assert_response :success
@@ -82,8 +82,8 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
       type_in = Type.create!(name: 'Stipendio', income: true)
       type_a = Type.create!(name: 'Affitto')
       (0..11).each { |i| create_op(sign: '+', amount: 1200, type: type_in, date: Date.new(2026, 6, 10) - i.months) }
-      master = create_op(sign: '-', amount: 800, type: type_a, date: Date.new(2026, 1, 1))
-      master.update!(repeat: '1', interval_repeat: '1', type_repeat: '3', day_of_month_repeat: '1', last_date_repeat: nil)
+      master = create_op(sign: '-', amount: 800, type: type_a, date: Date.new(2026, 6, 1))
+      master.create_recurrence_rule!(rule: { 'interval' => 1, 'type' => 3, 'week' => nil, 'wday' => nil, 'day_of_month' => 1, 'last_date' => nil }, active: true)
 
       get period_summary_month_operations_path(year: 2026, month: 8), headers: @headers, as: :json
       assert_response :success
@@ -114,7 +114,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
       (0..11).each { |i| create_op(sign: '+', amount: 1200, type: type_in, date: Date.new(2026, 6, 10) - i.months) }
       create_op(sign: '-', amount: 200, type: type_a, date: Date.new(2026, 6, 3))
       master = create_op(sign: '-', amount: 800, type: type_a, date: Date.new(2026, 1, 1))
-      master.update!(repeat: '1', interval_repeat: '1', type_repeat: '3', day_of_month_repeat: '20', last_date_repeat: nil)
+      master.create_recurrence_rule!(rule: { 'interval' => 1, 'type' => 3, 'week' => nil, 'wday' => nil, 'day_of_month' => 20, 'last_date' => nil }, active: true)
 
       get '/operations/spending_vs_income.json', headers: @headers, as: :json
       assert_response :success

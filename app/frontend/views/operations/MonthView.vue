@@ -63,6 +63,10 @@ async function destroy(id: number) {
   if (!confirm('Sei sicuro?')) return
   await operationService.destroy(id)
 }
+
+async function realize(payload: { id: number; date: string }) {
+  await operationService.realize(payload.id, payload.date)
+}
 </script>
 
 <template>
@@ -88,6 +92,6 @@ async function destroy(id: number) {
     <div v-if="failed" class="alert alert-danger">
       Impossibile caricare le operazioni. Ricarica la pagina.
     </div>
-    <TableMonth :operations="filteredOps" @destroy="destroy" />
+    <TableMonth :operations="filteredOps" @destroy="destroy" @realize="realize" />
   </div>
 </template>

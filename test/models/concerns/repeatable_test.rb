@@ -8,11 +8,13 @@ class RepeatableTest < ActiveSupport::TestCase
   end
 
   def create_master(**opts)
-    Operation.create!({
+    attrs = {
       amount: 100, date: Date.new(2026, 1, 15), sign: '-', user: @user, account: @account, type: @type,
       repeat: '1', interval_repeat: '1', type_repeat: '3',
       day_of_month_repeat: '15', last_date_repeat: '2026-07-15'
-    }.merge(opts))
+    }.merge(opts)
+    # create at the master date so no occurrence is due yet (auto-materialization)
+    travel_to(attrs[:date]) { Operation.create!(attrs) }
   end
 
   test "repeat=1 persists a recurrence rule and creates no physical children nor broadcasts" do
@@ -120,5 +122,38 @@ class RepeatableTest < ActiveSupport::TestCase
     op = create_master
     op.recurrence_rule.update!(active: false)
     assert_empty Operation.planned_occurrences(from_date: Date.new(2026, 1, 1), to_date: Date.new(2026, 12, 31))
+  end
+
+  test "planned_occurrences skips dates already realized as real operations" do
+    op = create_master
+    Operation.create!(amount: op.amount, date: Date.new(2026, 3, 15), sign: '-', user: @user, account: @account, type: @type, source_operation_id: op.id)
+    planned = Operation.planned_occurrences(from_date: Date.new(2026, 1, 1), to_date: Date.new(2026, 12, 31))
+    assert_not_includes planned.map(&:date), Date.new(2026, 3, 15)
+    assert_includes planned.map(&:date), Date.new(2026, 4, 15)
+  end
+
+  test "materialize_due! turns past occurrences of active rules into real operations, idempotently" do
+    op = create_master
+    travel_to Date.new(2026, 4, 20) do
+      created = Operation.materialize_due!
+      assert_equal 3, created.size
+      realized = Operation.where(source_operation_id: op.id).order(:date)
+      assert_equal [Date.new(2026, 2, 15), Date.new(2026, 3, 15), Date.new(2026, 4, 15)], realized.map(&:date)
+      # future occurrences stay planned
+      planned = Operation.planned_occurrences(from_date: Date.new(2026, 4, 20), to_date: Date.new(2026, 12, 31))
+      assert_equal [Date.new(2026, 5, 15), Date.new(2026, 6, 15), Date.new(2026, 7, 15)], planned.map(&:date)
+      # idempotent
+      assert_empty Operation.materialize_due!
+      assert_equal 3, Operation.where(source_operation_id: op.id).count
+    end
+  end
+
+  test "materialize_due! skips rules that were deactivated before the date passed" do
+    op = create_master
+    op.recurrence_rule.update!(active: false)
+    travel_to Date.new(2026, 6, 1) do
+      assert_empty Operation.materialize_due!
+      assert_empty Operation.where(source_operation_id: op.id)
+    end
   end
 end

@@ -23,6 +23,8 @@ class Operation < ApplicationRecord
   belongs_to :type, touch: true
   belongs_to :user, touch: true
   belongs_to :account, optional: true
+  # set when the operation was realized from a recurrence rule (planned occurrence confirmed)
+  belongs_to :source_operation, class_name: 'Operation', optional: true
   has_many :operation_withdrawals, dependent: :destroy
   has_many :withdrawals, through: :operation_withdrawals
 
@@ -185,15 +187,18 @@ class Operation < ApplicationRecord
 
   # Virtual (unsaved) occurrences of all active recurrence rules between
   # from_date and to_date inclusive, flagged planned with recurrence_master_id.
-  def self.planned_occurrences(from_date:, to_date:)
+  # Dates already realized as real operations are skipped unless include_realized.
+  def self.planned_occurrences(from_date:, to_date:, include_realized: false)
     rules = RecurrenceRule.where(active: true).includes(:operation).to_a
     return [] if rules.empty?
     masters = where(id: rules.map(&:operation_id)).includes(:type, :user, :account).index_by(&:id)
+    realized = include_realized ? Set.new : where.not(source_operation_id: nil).pluck(:source_operation_id, :date).map { |mid, d| [mid, d] }.to_set
     rules.flat_map do |rule|
       master = masters[rule.operation_id]
       next [] unless master
       Repeatable.occurrence_dates(rule.rule, master.start_date, to_date).filter_map do |d|
         next nil if d < from_date
+        next nil if realized.include?([master.id, d])
         occ = master.dup
         occ.date = d
         occ.year = d.year
@@ -204,6 +209,35 @@ class Operation < ApplicationRecord
         occ
       end
     end
+  end
+
+  # Turns every occurrence of an active rule whose date has passed (<= today)
+  # into a real operation linked to its master (source_operation_id), unless
+  # already realized. Occurrences that fail validation are skipped, so this is
+  # safe to call on reads. Returns the created operations.
+  def self.materialize_due!(today = Date.current)
+    created = []
+    rules = RecurrenceRule.where(active: true).includes(:operation).to_a
+    return created if rules.empty?
+    realized = where.not(source_operation_id: nil).pluck(:source_operation_id, :date).map { |mid, d| [mid, d] }.to_set
+    rules.each do |rule|
+      master = rule.operation
+      next unless master
+      Repeatable.occurrence_dates(rule.rule, master.start_date, today).each do |d|
+        next if realized.include?([master.id, d])
+        op = new(
+          note: master.note, raw_note: master.raw_note, sign: master.sign, amount: master.amount,
+          type_id: master.type_id, user_id: master.user_id, account_id: master.account_id,
+          date: d, source_operation_id: master.id
+        )
+        begin
+          created << op if op.save
+        rescue ActiveRecord::RecordNotUnique
+          next
+        end
+      end
+    end
+    created
   end
 
   def self.planned_spending(ops, spending_type_ids)
@@ -511,15 +545,18 @@ class Operation < ApplicationRecord
     start_idx = end_idx - 11
 
     master_ids = RecurrenceRule.where(active: true).pluck(:operation_id)
+    # masters with an active rule and their realized occurrences are projected
+    # via the rule, so they are excluded from the historical average
     hist = where(sign: '-').where(type_id: spending_ids)
              .where('year * 12 + month BETWEEN ? AND ?', start_idx, end_idx)
              .where.not(id: master_ids)
+             .where('source_operation_id IS NULL OR source_operation_id NOT IN (?)', master_ids)
              .group(:type_id).sum(:amount)
     avg_by_type = hist.transform_values { |v| v / 12.0 }
 
     from = Date.new(cy, cm, 1)
     to = (from >> 11).end_of_month
-    planned = planned_occurrences(from_date: from, to_date: to)
+    planned = planned_occurrences(from_date: from, to_date: to, include_realized: true)
                  .select { |o| o.sign == '-' && spending_ids.include?(o.type_id) }
 
     all_type_ids = (avg_by_type.keys | planned.map(&:type_id)).uniq

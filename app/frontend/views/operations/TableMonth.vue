@@ -6,7 +6,10 @@ import { currency } from '../../utils/format'
 import type { Operation } from '../../types'
 
 const props = defineProps<{ operations: Operation[] }>()
-const emit = defineEmits<{ destroy: [id: number] }>()
+const emit = defineEmits<{
+  destroy: [id: number]
+  realize: [payload: { id: number; date: string }]
+}>()
 
 const grouped = computed(() => filterOperationsMonth(props.operations))
 const sortedSigns = computed(() => (['-', '+'] as const).filter((s) => Object.keys(grouped.value[s] ?? {}).length))
@@ -117,7 +120,10 @@ function opKey(op: Operation): string {
             <td><router-link :to="`/operations/${op.id}/edit`" class="btn btn-warning btn-sm">✏</router-link></td>
             <td><button class="btn btn-danger btn-sm" @click="emit('destroy', op.id)">🗑</button></td>
           </template>
-          <td v-else colspan="3"><span class="badge text-bg-secondary" title="Occorrenza prevista dalla ricorrenza">prevista</span></td>
+          <td v-else colspan="3">
+            <span class="badge text-bg-secondary me-1" title="Occorrenza prevista dalla ricorrenza">prevista</span>
+            <button class="btn btn-success btn-sm" title="Conferma come operazione reale" @click="emit('realize', { id: op.master_id!, date: op.date })">✓</button>
+          </td>
         </tr>
       </tbody>
 

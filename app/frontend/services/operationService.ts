@@ -71,6 +71,8 @@ export const operationService = {
 
   post: (op: OperationPayload) => api.post<Operation>('/operations.json', { operation: op }),
 
+  realize: (id: number | string, date: string) => api.post<Operation>(`/operations/${id}/realize.json?date=${date}`, {}),
+
   bulkCreate: (ops: OperationPayload[]) =>
     api.post<{
       created: number

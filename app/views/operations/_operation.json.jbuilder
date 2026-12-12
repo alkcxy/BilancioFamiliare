@@ -1,6 +1,6 @@
 cache_key = operation.persisted? ? operation : [:planned, operation.recurrence_master_id, operation.date]
 json.cache! cache_key do
-  json.extract! operation, :id, :note, :sign, :type_id, :user_id, :account_id, :date, :year, :month, :day
+  json.extract! operation, :id, :note, :sign, :type_id, :user_id, :account_id, :source_operation_id, :date, :year, :month, :day
   if operation.planned?
     json.planned true
     json.master_id operation.recurrence_master_id
