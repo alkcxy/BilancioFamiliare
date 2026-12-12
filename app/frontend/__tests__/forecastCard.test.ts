@@ -1,0 +1,41 @@
+import { describe, it, expect } from 'vitest'
+import { mount } from '@vue/test-utils'
+import ForecastCard from '../components/ForecastCard.vue'
+import type { Forecast } from '../types'
+
+function forecast(over: boolean): Forecast {
+  return {
+    today: '2026-06-15',
+    avg_monthly_income_12m: 1200,
+    months: Array.from({ length: 12 }, (_, i) => ({
+      year: 2026,
+      month: ((5 + i) % 12) + 1,
+      total: 1100,
+      recurrences: 800,
+      averages: 300,
+      by_type: [{ type_id: 1, name: 'Affitto', amount: 800, average: 0, recurrence: 800 }],
+      income_ref: 1200,
+      balance: 100,
+      over: false,
+    })),
+    total_forecast_12m: 13200,
+    avg_monthly_forecast: 1100,
+    balance_12m: over ? -1200 : 1200,
+    over,
+  }
+}
+
+describe('ForecastCard', () => {
+  it('renders 12 month rows and the 12-month balance as avanzo when not over', () => {
+    const wrapper = mount(ForecastCard, { props: { forecast: forecast(false) } })
+    expect(wrapper.findAll('tbody tr')).toHaveLength(12)
+    expect(wrapper.text()).toContain('Avanzo previsto su 12 mesi')
+    expect(wrapper.find('.card-body p:last-of-type').classes()).toContain('text-success')
+  })
+
+  it('marks the summary as disavanzo when the forecast is over the income', () => {
+    const wrapper = mount(ForecastCard, { props: { forecast: forecast(true) } })
+    expect(wrapper.text()).toContain('Disavanzo previsto su 12 mesi')
+    expect(wrapper.find('.card-body p:last-of-type').classes()).toContain('text-danger')
+  })
+})

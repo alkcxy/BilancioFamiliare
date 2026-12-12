@@ -1,0 +1,130 @@
+require 'test_helper'
+
+class OperationsForecastTest < ActionDispatch::IntegrationTest
+  setup do
+    @user = users(:one)
+    @headers = auth_headers(@user)
+  end
+
+  def create_op(sign:, amount:, type:, date:, user: @user)
+    Operation.create!(sign: sign, amount: amount, type_id: type.id, user_id: user.id, account_id: accounts(:one).id, date: date)
+  end
+
+  test "GET /operations/forecast.json requires auth and returns 12 months with balance vs avg income" do
+    get '/operations/forecast.json', as: :json
+    assert_response :unauthorized
+
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      RecurrenceRule.delete_all
+      type_in = Type.create!(name: 'Stipendio', income: true)
+      type_rent = Type.create!(name: 'Affitto')
+      (0..11).each { |i| create_op(sign: '+', amount: 1200, type: type_in, date: Date.new(2026, 6, 10) - i.months) }
+      master = create_op(sign: '-', amount: 800, type: type_rent, date: Date.new(2026, 1, 1))
+      master.create_recurrence_rule!(rule: { 'interval' => 1, 'type' => 3, 'week' => nil, 'wday' => nil, 'day_of_month' => 1, 'last_date' => nil }, active: true)
+
+      get '/operations/forecast.json', headers: @headers, as: :json
+      assert_response :success
+      assert_equal 'application/json', response.media_type
+      json = JSON.parse(response.body)
+      assert_equal 12, json['months'].size
+      assert_equal 1200.0, json['avg_monthly_income_12m'].to_f
+      june = json['months'].first
+      assert_equal 6, june['month']
+      assert_equal 800.0, june['total'].to_f
+      assert_equal 400.0, june['balance'].to_f
+      assert_equal false, june['over']
+      assert june['by_type'].all? { |t| t.key?('name') && t.key?('recurrence') && t.key?('average') }
+    end
+  end
+
+  test "forecast is allowed for API tokens with operations:read and forbidden without it" do
+    _r, read_token = ApiToken.create_with_token!(@user, name: 'r', scopes: ['operations:read'])
+    _r, no_scope_token = ApiToken.create_with_token!(@user, name: 'n', scopes: ['types:read'])
+
+    get '/operations/forecast.json', headers: { authorization: "Bearer #{read_token}" }, as: :json
+    assert_response :success
+
+    get '/operations/forecast.json', headers: { authorization: "Bearer #{no_scope_token}" }, as: :json
+    assert_response :forbidden
+    assert_equal 'application/json', response.media_type
+  end
+
+  test "future month calendar includes planned occurrences flagged, past month does not" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      RecurrenceRule.delete_all
+      type_a = Type.create!(name: 'Affitto')
+      master = create_op(sign: '-', amount: 800, type: type_a, date: Date.new(2026, 1, 1))
+      master.create_recurrence_rule!(rule: { 'interval' => 1, 'type' => 3, 'week' => nil, 'wday' => nil, 'day_of_month' => 1, 'last_date' => nil }, active: true)
+
+      get calendar_month_operations_path(year: 2027, month: 3), headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      planned = json.select { |o| o['planned'] == true }
+      assert_equal 1, planned.size
+      assert_equal '2027-03-01', planned.first['date']
+      assert_nil planned.first['id']
+      assert_equal master.id, planned.first['master_id']
+      assert_equal 800.0, planned.first['amount'].to_f
+
+      get calendar_month_operations_path(year: 2026, month: 5), headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_empty json.select { |o| o['planned'] == true }
+    end
+  end
+
+  test "future month period_summary includes planned in totals, past month stays real-only" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      RecurrenceRule.delete_all
+      type_in = Type.create!(name: 'Stipendio', income: true)
+      type_a = Type.create!(name: 'Affitto')
+      (0..11).each { |i| create_op(sign: '+', amount: 1200, type: type_in, date: Date.new(2026, 6, 10) - i.months) }
+      master = create_op(sign: '-', amount: 800, type: type_a, date: Date.new(2026, 6, 1))
+      master.create_recurrence_rule!(rule: { 'interval' => 1, 'type' => 3, 'week' => nil, 'wday' => nil, 'day_of_month' => 1, 'last_date' => nil }, active: true)
+
+      get period_summary_month_operations_path(year: 2026, month: 8), headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      spending = json['spending']
+      assert_equal 800.0, spending['total_spending'].to_f
+      assert_equal 800.0, spending['planned_total'].to_f
+      assert_equal 1, spending['planned'].size
+      assert_equal true, spending['planned'].first['planned']
+      assert_equal master.id, spending['planned'].first['master_id']
+      assert_equal 800.0, spending['planned_by_type'].first['amount'].to_f
+
+      get period_summary_month_operations_path(year: 2026, month: 5), headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal 0.0, json['spending']['total_spending'].to_f
+      assert_equal 0.0, json['spending']['planned_total'].to_f
+      assert_empty json['spending']['planned']
+    end
+  end
+
+  test "spending_vs_income current_month exposes planned occurrences of the current month without changing totals" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      RecurrenceRule.delete_all
+      type_in = Type.create!(name: 'Stipendio', income: true)
+      type_a = Type.create!(name: 'Affitto')
+      (0..11).each { |i| create_op(sign: '+', amount: 1200, type: type_in, date: Date.new(2026, 6, 10) - i.months) }
+      create_op(sign: '-', amount: 200, type: type_a, date: Date.new(2026, 6, 3))
+      master = create_op(sign: '-', amount: 800, type: type_a, date: Date.new(2026, 1, 1))
+      master.create_recurrence_rule!(rule: { 'interval' => 1, 'type' => 3, 'week' => nil, 'wday' => nil, 'day_of_month' => 20, 'last_date' => nil }, active: true)
+
+      get '/operations/spending_vs_income.json', headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      cm = json['current_month']
+      assert_equal 200.0, cm['total_spending'].to_f
+      assert_equal 800.0, cm['planned_total'].to_f
+      assert_equal 1, cm['planned'].size
+      assert_equal true, cm['planned'].first['planned']
+      assert_equal '2026-06-20', cm['planned'].first['date']
+    end
+  end
+end

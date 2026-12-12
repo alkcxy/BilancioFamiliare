@@ -1,12 +1,14 @@
 class OperationsController < ApplicationController
   before_action :authorize
   before_action :set_operation, only: [:show, :edit, :update, :destroy]
+  # occurrences of active rules whose date has passed become real operations
+  before_action :materialize_due_occurrences, only: [:index, :calendar_month, :calendar_year, :period_summary, :spending_vs_income, :forecast]
 
   # GET /operations.json?page=1&per_page=30 — paginated list (default 30, max 100 per page)
   def index
     # preload only: no references/joins, so limit/offset/count apply to
     # operations rows, not to joined rows (a has_many join would skew pages)
-    @operations = Operation.includes(:type, :user, :account, withdrawals: :operations).order('operations.date DESC')
+    @operations = Operation.includes(:type, :user, :account, :recurrence_rule, withdrawals: :operations).order('operations.date DESC')
     if params[:year]
       @operations.where!(year: params[:year])
     end
@@ -35,6 +37,13 @@ class OperationsController < ApplicationController
   def spending_vs_income
     respond_to do |format|
       format.json { render json: Operation.spending_vs_income }
+    end
+  end
+
+  # GET /operations/forecast.json — derived 12-month expense forecast (not saved)
+  def forecast
+    respond_to do |format|
+      format.json { render json: Operation.forecast_12m }
     end
   end
 
@@ -87,7 +96,10 @@ class OperationsController < ApplicationController
   def calendar_month
     respond_to do |format|
       format.json do
-        @operations = Operation.by_month(params[:year], params[:month]).includes(:type, :user, :account, withdrawals: :operations).order(:day)
+        year = params[:year].to_i
+        month = params[:month].to_i
+        @operations = Operation.by_month(year, month).includes(:type, :user, :account, :recurrence_rule, withdrawals: :operations).order(:day).to_a
+        @operations = with_planned(@operations, Date.new(year, month, 1), Date.new(year, month, 1).end_of_month, year: year, month: month)
         render :list
       end
     end
@@ -96,7 +108,9 @@ class OperationsController < ApplicationController
   def calendar_year
     respond_to do |format|
       format.json do
-        @operations = Operation.where(year: params[:year]).includes(:type, :user, :account, withdrawals: :operations).order(:month)
+        year = params[:year].to_i
+        @operations = Operation.where(year: year).includes(:type, :user, :account, :recurrence_rule, withdrawals: :operations).order(:month).to_a
+        @operations = with_planned(@operations, Date.new(year, 1, 1), Date.new(year, 12, 31), year: year)
         render :list
       end
     end
@@ -247,6 +261,41 @@ class OperationsController < ApplicationController
     }, status: :created
   end
 
+  # POST /operations/:id/realize.json?date=2027-03-01
+  # Turns a planned occurrence of the master's recurrence rule into a real operation.
+  def realize
+    date = begin
+      Date.parse(params[:date].to_s)
+    rescue ArgumentError, TypeError
+      nil
+    end
+    return render json: { error: 'invalid date' }, status: :unprocessable_content if date.nil?
+    master = Operation.find_by(id: params[:id])
+    return render json: { error: 'not found' }, status: :not_found if master.nil?
+    rule = master.recurrence_rule
+    unless rule&.active? && master.occurrence_dates(date).include?(date)
+      return render json: { error: 'date is not a planned occurrence of this operation' }, status: :unprocessable_content
+    end
+    @operation = Operation.new(
+      note: master.note, raw_note: master.raw_note, sign: master.sign, amount: master.amount,
+      type_id: master.type_id, user_id: master.user_id, account_id: master.account_id,
+      date: date, source_operation_id: master.id
+    )
+    respond_to do |format|
+      if @operation.save
+        operation = @operation.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name]}, account: { only: [:id, :name, :iban, :kind] } })
+        ActionCable.server.broadcast 'operations', { message: operation, method: "create", max: @operation.updated_at.to_i, year: @operation.year }
+        format.json { render :show, status: :created, location: @operation }
+      else
+        format.json { render json: @operation.errors, status: :unprocessable_content }
+      end
+    end
+  rescue ActiveRecord::RecordNotFound
+    render json: { withdrawal_ids: ['prelievo non trovato'] }, status: :unprocessable_content
+  rescue ActiveRecord::InvalidForeignKey
+    render json: { account_id: ['conto non trovato'] }, status: :unprocessable_content
+  end
+
   # POST /operations.json
   def create
     @operation = Operation.new(operation_params)
@@ -368,6 +417,18 @@ class OperationsController < ApplicationController
     def op_match(op, kind)
       { id: op.id, amount: op.amount, date: op.date, note: op.note,
         sign: op.sign, type_name: op.type&.name, user_name: op.user&.name, kind: kind }
+    end
+
+    def materialize_due_occurrences
+      Operation.materialize_due!
+    end
+
+    # Future periods also list the virtual planned occurrences (flagged planned).
+    def with_planned(operations, from, to, year:, month: nil)
+      today = Date.current
+      future = month ? (year > today.year || (year == today.year && month > today.month)) : year > today.year
+      return operations unless future
+      (operations + Operation.planned_occurrences(from_date: from, to_date: to)).sort_by { |o| [o.date, o.id || 0] }
     end
 
     # Never trust parameters from the scary internet, only allow the white list through.

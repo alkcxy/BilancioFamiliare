@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_220249) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_140548) do
   create_table "accounts", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.string "name", null: false
     t.datetime "created_at", null: false
@@ -62,13 +62,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_220249) do
     t.datetime "updated_at", precision: nil, null: false
     t.text "raw_note"
     t.bigint "account_id"
+    t.bigint "source_operation_id"
     t.index ["account_id"], name: "index_operations_on_account_id"
     t.index ["day"], name: "index_operations_on_day"
     t.index ["month"], name: "index_operations_on_month"
     t.index ["sign"], name: "index_operations_on_sign", length: 191
+    t.index ["source_operation_id", "date"], name: "index_operations_on_source_operation_id_and_date", unique: true
+    t.index ["source_operation_id"], name: "index_operations_on_source_operation_id"
     t.index ["type_id"], name: "index_operations_on_type_id"
     t.index ["user_id"], name: "index_operations_on_user_id"
     t.index ["year"], name: "index_operations_on_year"
+  end
+
+  create_table "recurrence_rules", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+    t.bigint "operation_id", null: false
+    t.text "rule", size: :long, null: false, collation: "utf8mb4_bin"
+    t.boolean "active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["operation_id"], name: "index_recurrence_rules_on_operation_id", unique: true
+    t.check_constraint "json_valid(`rule`)", name: "rule"
   end
 
   create_table "solid_cable_messages", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
@@ -166,6 +179,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_220249) do
   add_foreign_key "operations", "accounts"
   add_foreign_key "operations", "types"
   add_foreign_key "operations", "users"
+  add_foreign_key "recurrence_rules", "operations"
   add_foreign_key "transfers", "accounts", column: "from_account_id"
   add_foreign_key "transfers", "accounts", column: "to_account_id"
   add_foreign_key "transfers", "users"
