@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { operationService } from '../../services/operationService'
+import { formatDate } from '../../utils/format'
 import type { Operation } from '../../types'
 
 const route = useRoute()
@@ -39,6 +40,32 @@ async function destroy() {
       </li>
     </ul>
     <p>{{ op.note }}</p>
+
+    <div v-if="op.recurrence" class="card mb-3">
+      <div class="card-header">
+        <h3 class="card-title mb-0 fs-6">Ricorrenza</h3>
+      </div>
+      <div class="card-body">
+        <p v-if="op.recurrence.master_id !== op.id" class="mb-2">
+          Creata dalla ricorrenza della
+          <router-link :to="`/operations/${op.recurrence.master_id}`">operazione n. {{ op.recurrence.master_id }}</router-link>
+        </p>
+        <div v-if="op.recurrence.siblings.length">
+          <strong>Altre operazioni create dalla ricorrenza:</strong>
+          <router-link
+            v-for="s in op.recurrence.siblings"
+            :key="s.id"
+            :to="`/operations/${s.id}`"
+            class="badge text-bg-success me-1 text-decoration-none"
+          >{{ formatDate(s.date) }}</router-link>
+        </div>
+        <div v-if="op.recurrence.planned.length" class="mt-2">
+          <strong>Prossime occorrenze previste:</strong>
+          <span v-for="p in op.recurrence.planned" :key="p.date" class="badge text-bg-secondary me-1">{{ formatDate(p.date) }}</span>
+        </div>
+      </div>
+    </div>
+
     <router-link :to="`/operations/${op.id}/edit`" class="btn btn-warning">✏</router-link>
     <button class="btn btn-danger ms-2" @click="destroy">🗑</button>
     <router-link

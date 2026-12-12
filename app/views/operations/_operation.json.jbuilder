@@ -50,4 +50,28 @@ json.cache! cache_key do
   json.created_at operation.created_at.to_i
   json.updated_at operation.updated_at.to_i
   json.url(operation.persisted? ? operation_url(operation, format: :json) : nil)
+  # recurrence group (master or realized child): siblings + future planned occurrences
+  if !operation.planned? && params[:action] == 'show'
+    rec_master = operation.recurrence_rule ? operation : operation.source_operation
+    if rec_master
+      json.recurrence do
+        json.master_id rec_master.id
+        json.siblings rec_master.realized_operations.reject { |o| o.id == operation.id }.sort_by(&:date)
+                             .map { |o| { id: o.id, date: o.date.iso8601, amount: o.amount.to_f, sign: o.sign } }
+        rule = rec_master.recurrence_rule
+        if rule&.active?
+          realized_iso = rec_master.realized_operations.map { |o| o.date.iso8601 }.to_set
+          suppressed = Array(rule.rule['suppressed']).to_set
+          horizon = Date.current >> 12
+          planned = Repeatable.occurrence_dates(rule.rule, rec_master.start_date, horizon).filter_map do |d|
+            iso = d.iso8601
+            { date: iso, amount: rec_master.amount.to_f, sign: rec_master.sign } if d >= Date.current && !realized_iso.include?(iso) && !suppressed.include?(iso)
+          end
+          json.planned planned
+        else
+          json.planned []
+        end
+      end
+    end
+  end
 end

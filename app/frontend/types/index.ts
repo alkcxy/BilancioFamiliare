@@ -60,6 +60,11 @@ export interface Operation {
   last_date_repeat?: string
   suppressed?: string[]
   realized?: { id: number; date: string }[]
+  recurrence?: {
+    master_id: number
+    siblings: { id: number; date: string; amount: number; sign: '+' | '-' }[]
+    planned: { date: string; amount: number; sign: '+' | '-' }[]
+  }
 }
 
 export interface PlannedEntry {

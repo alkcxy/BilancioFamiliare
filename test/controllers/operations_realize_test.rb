@@ -47,6 +47,20 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
       realized = JSON.parse(response.body)['realized']
       assert realized.any? { |r| r['id'] == json['id'] && r['date'] == '2026-08-01' }
 
+      # the realized child's show carries the recurrence group: master link, siblings, planned
+      get operation_path(json['id']), headers: @headers, as: :json
+      rec = JSON.parse(response.body)['recurrence']
+      assert_equal @master.id, rec['master_id']
+      assert_empty rec['siblings']
+      planned_dates = rec['planned'].map { |p| p['date'] }
+      assert_includes planned_dates, '2026-09-01'
+      assert_not_includes planned_dates, '2026-08-01'
+
+      # the master's show lists the realized child as sibling
+      get operation_path(@master), headers: @headers, as: :json
+      rec = JSON.parse(response.body)['recurrence']
+      assert rec['siblings'].any? { |s| s['id'] == json['id'] }
+
       get calendar_month_operations_path(year: 2026, month: 8), headers: @headers, as: :json
       rows = JSON.parse(response.body)
       planned = rows.select { |o| o['planned'] == true }
