@@ -284,7 +284,7 @@ class OperationsController < ApplicationController
     respond_to do |format|
       if @operation.save
         operation = @operation.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name]}, account: { only: [:id, :name, :iban, :kind] } })
-        ActionCable.server.broadcast 'operations', { message: operation, method: "create", max: @operation.updated_at.to_i, year: @operation.year }
+        ActionCable.server.broadcast 'operations', { message: operation.merge("has_recurrence_rule" => @operation.recurrence_rule.present?), method: "create", max: @operation.updated_at.to_i, year: @operation.year }
         format.json { render :show, status: :created, location: @operation }
       else
         format.json { render json: @operation.errors, status: :unprocessable_content }
@@ -337,7 +337,7 @@ class OperationsController < ApplicationController
     respond_to do |format|
       if @operation.save
         operation = @operation.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name]}, account: { only: [:id, :name, :iban, :kind] } })
-        ActionCable.server.broadcast 'operations', { message: operation, method: "create", max: @operation.updated_at.to_i, year: @operation.year }
+        ActionCable.server.broadcast 'operations', { message: operation.merge("has_recurrence_rule" => @operation.recurrence_rule.present?), method: "create", max: @operation.updated_at.to_i, year: @operation.year }
         format.json { render :show, status: :created, location: @operation }
       else
         format.json { render json: @operation.errors, status: :unprocessable_content }
@@ -357,7 +357,7 @@ class OperationsController < ApplicationController
     respond_to do |format|
       if @operation.update(prm)
         operation = @operation.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name]}, account: { only: [:id, :name, :iban, :kind] } })
-        ActionCable.server.broadcast 'operations', { message: operation, method: "update", max: @operation.updated_at.to_i, year: @operation.year }
+        ActionCable.server.broadcast 'operations', { message: operation.merge("has_recurrence_rule" => @operation.recurrence_rule.present?), method: "update", max: @operation.updated_at.to_i, year: @operation.year }
         format.json { render :show, status: :ok, location: @operation }
       else
         format.json { render json: @operation.errors, status: :unprocessable_content }

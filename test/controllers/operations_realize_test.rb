@@ -97,6 +97,10 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_includes JSON.parse(response.body)['suppressed'], '2026-08-01'
 
+      # the show JSON carries suppressed so the form preview can exclude them
+      get operation_path(@master), headers: @headers, as: :json
+      assert_includes JSON.parse(response.body)['suppressed'], '2026-08-01'
+
       get calendar_month_operations_path(year: 2026, month: 8), headers: @headers, as: :json
       rows = JSON.parse(response.body)
       assert_empty rows.select { |o| o['planned'] == true }

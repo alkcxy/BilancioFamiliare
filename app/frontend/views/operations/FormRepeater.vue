@@ -11,6 +11,7 @@ const props = defineProps<{
   wdayRepeat: string
   lastDateRepeat: string
   dayOfMonthRepeat: string
+  suppressed?: string[]
 }>()
 
 const emit = defineEmits<{
@@ -37,7 +38,9 @@ const wdaysRepeat = [
   { id: '4', name: 'Giovedì' }, { id: '5', name: 'Venerdì' }, { id: '6', name: 'Sabato' }, { id: '0', name: 'Domenica' },
 ]
 
-const preview = computed(() => {
+const PREVIEW_LIMIT = 12
+
+const allDates = computed(() => {
   if (
     !props.repeat ||
     !props.intervalRepeat ||
@@ -60,6 +63,18 @@ const preview = computed(() => {
     return []
   }
 })
+
+const isoOf = (d: DateHelper): string => {
+  const dt = d.date_time
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+}
+
+const preview = computed(() => {
+  const suppressed = new Set(props.suppressed ?? [])
+  return allDates.value.filter((d) => !suppressed.has(isoOf(d)))
+})
+const previewShown = computed(() => preview.value.slice(0, PREVIEW_LIMIT))
+const excludedCount = computed(() => allDates.value.length - preview.value.length)
 </script>
 
 <template>
@@ -187,12 +202,18 @@ const preview = computed(() => {
         </div>
       </div>
 
-      <div v-if="preview.length" class="row mb-3">
+      <div v-if="allDates.length" class="row mb-3">
         <label class="col-sm-2 col-form-label">Anteprima date</label>
         <div class="col-sm-10">
-          <ul class="list-unstyled mb-0">
-            <li v-for="(d, i) in preview" :key="i" class="text-muted small">{{ d.toDDMMYYYY() }}</li>
-          </ul>
+          <div class="border rounded p-2 bg-body-tertiary" style="max-height: 132px; overflow-y: auto">
+            <span v-for="(d, i) in previewShown" :key="i" class="badge text-bg-secondary me-1 mb-1 fw-normal">{{ d.toDDMMYYYY() }}</span>
+            <span v-if="preview.length > previewShown.length" class="text-muted small">
+              + {{ preview.length - previewShown.length }} altre
+            </span>
+          </div>
+          <small v-if="excludedCount > 0" class="text-muted">
+            {{ excludedCount }} {{ excludedCount === 1 ? 'data esclusa' : 'date escluse' }} dalla ricorrenza
+          </small>
         </div>
       </div>
     </template>

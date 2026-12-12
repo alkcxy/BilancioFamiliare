@@ -58,6 +58,7 @@ export interface Operation {
   wday_repeat?: string
   day_of_month_repeat?: string
   last_date_repeat?: string
+  suppressed?: string[]
 }
 
 export interface PlannedEntry {
@@ -261,7 +262,7 @@ export interface SpendingLimitStatus {
 
 export interface CablePayload {
   method: 'create' | 'update' | 'destroy'
-  message: Operation | Operation[]
+  message: (Operation & { has_recurrence_rule?: boolean }) | (Operation & { has_recurrence_rule?: boolean })[]
   year: number
   max: number
 }

@@ -85,6 +85,9 @@ export const useOperationsStore = defineStore('operations', () => {
         })
         setYear(year, ops)
       }
+      // planned occurrences are computed server-side inside the year payload:
+      // when a master with a recurrence rule changes, the year must be refetched
+      if (messages.some((m) => m.has_recurrence_rule)) invalidateYear(year)
     } else {
       // no message (e.g. bulk_create): the data changed but max may be equal
       // (same-second updated_at) — force a refetch on next year() call

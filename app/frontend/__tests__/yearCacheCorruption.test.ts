@@ -86,3 +86,20 @@ describe('year/month views vs. a poisoned per-year cache', () => {
     expect(ops).toEqual([op({ id: 1, year: 2026, month: 3, amount: 10 })])
   })
 })
+
+describe('operations store cable updates and recurrence rules', () => {
+  it('invalidates the year when an update touches an operation with a recurrence rule, keeps it fresh otherwise', () => {
+    const store = useOperationsStore()
+    store.setMax([{ year: 2026, max: 5 }])
+    store.setYear(2026, [op({ id: 1 })])
+    expect(store.isFresh(2026)).toBe(true)
+
+    // plain update: patched in place, year stays fresh
+    store.applyUpdate({ method: 'update', year: 2026, max: 6, message: op({ id: 1, note: 'x' }) as never })
+    expect(store.isFresh(2026)).toBe(true)
+
+    // master with rule changed: planned occurrences are server-side, refetch
+    store.applyUpdate({ method: 'update', year: 2026, max: 7, message: { ...op({ id: 1 }), has_recurrence_rule: true } as never })
+    expect(store.isFresh(2026)).toBe(false)
+  })
+})

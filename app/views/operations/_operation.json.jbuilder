@@ -20,6 +20,7 @@ json.cache! cache_key do
       json.wday_repeat r[:wday]&.to_s
       json.day_of_month_repeat r[:day_of_month]&.to_s
       json.last_date_repeat r[:last_date]
+      json.suppressed r[:suppressed] || []
     end
   end
   json.type do
