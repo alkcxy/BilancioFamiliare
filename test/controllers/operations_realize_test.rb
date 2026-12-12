@@ -151,17 +151,20 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
       assert_equal 1, planned.size
       assert_equal '2026-08-01', planned.first['date']
 
-      # invalid date / not an occurrence / auth
+      # any valid date is fine / bad date / auth
       post "/operations/#{@master.id}/unsuppress.json", params: { date: '2026-08-02' }, headers: @headers, as: :json
+      assert_response :success
+      post "/operations/#{@master.id}/unsuppress.json", params: { date: 'nope' }, headers: @headers, as: :json
       assert_response :unprocessable_content
       post "/operations/#{@master.id}/unsuppress.json", params: { date: '2026-08-01' }, as: :json
       assert_response :unauthorized
     end
   end
 
-  test "suppress rejects dates that are not occurrences, bad params, and requires auth/scope" do
+  test "suppress accepts any valid date (preview works on the not-yet-saved rule), rejects bad params, requires auth/scope" do
+    # a date of the new, not-yet-saved rule is accepted even if not an occurrence of the stored one
     post "/operations/#{@master.id}/suppress.json", params: { date: '2026-08-02' }, headers: @headers, as: :json
-    assert_response :unprocessable_content
+    assert_response :success
     post "/operations/#{@master.id}/suppress.json", params: { date: 'nope' }, headers: @headers, as: :json
     assert_response :unprocessable_content
     post "/operations/999999/suppress.json", params: { date: '2026-08-01' }, headers: @headers, as: :json

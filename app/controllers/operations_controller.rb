@@ -308,8 +308,10 @@ class OperationsController < ApplicationController
     master = Operation.find_by(id: params[:id])
     return render json: { error: 'not found' }, status: :not_found if master.nil?
     rule = master.recurrence_rule
-    unless rule&.active? && master.occurrence_dates(date, include_suppressed: true).include?(date)
-      return render json: { error: 'date is not a planned occurrence of this operation' }, status: :unprocessable_content
+    # any valid date is accepted: the form preview suppresses dates of the
+    # not-yet-saved rule, and non-occurrence dates are simply inert
+    unless rule&.active?
+      return render json: { error: 'no active recurrence rule' }, status: :unprocessable_content
     end
     suppressed = Array(rule.rule['suppressed'])
     unless suppressed.include?(date.iso8601)
@@ -331,8 +333,9 @@ class OperationsController < ApplicationController
     master = Operation.find_by(id: params[:id])
     return render json: { error: 'not found' }, status: :not_found if master.nil?
     rule = master.recurrence_rule
-    unless rule&.active? && master.occurrence_dates(date, include_suppressed: true).include?(date)
-      return render json: { error: 'date is not an occurrence of this operation' }, status: :unprocessable_content
+    # any valid date is accepted: the form preview acts on the not-yet-saved rule
+    unless rule&.active?
+      return render json: { error: 'no active recurrence rule' }, status: :unprocessable_content
     end
     suppressed = Array(rule.rule['suppressed'])
     if suppressed.include?(date.iso8601)
