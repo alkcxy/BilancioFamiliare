@@ -76,6 +76,8 @@ export const operationService = {
 
   suppress: (id: number | string, date: string) => api.post<{ operation_id: number; suppressed: string[] }>(`/operations/${id}/suppress.json?date=${date}`, {}),
 
+  unsuppress: (id: number | string, date: string) => api.post<{ operation_id: number; suppressed: string[] }>(`/operations/${id}/unsuppress.json?date=${date}`, {}),
+
   bulkCreate: (ops: OperationPayload[]) =>
     api.post<{
       created: number

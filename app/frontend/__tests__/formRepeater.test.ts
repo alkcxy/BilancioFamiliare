@@ -23,7 +23,7 @@ describe('FormRepeater date preview', () => {
     expect(badges).toContain('15/4/2026')
     expect(badges).toContain('15/5/2026')
     expect(badges).not.toContain('15/3/2026')
-    expect(wrapper.text()).toContain('1 data esclusa dalla ricorrenza')
+    expect(wrapper.text()).toContain('1 data esclusa:')
   })
 
   it('shows all dates and no exclusion note when nothing is suppressed', () => {
@@ -31,6 +31,17 @@ describe('FormRepeater date preview', () => {
     const badges = wrapper.findAll('.badge').map((b) => b.text())
     expect(badges).toEqual(['15/2/2026', '15/3/2026', '15/4/2026', '15/5/2026'])
     expect(wrapper.text()).not.toContain('esclusa')
+  })
+
+  it('lists suppressed dates as struck-through badges with a restore button that emits unsuppress', async () => {
+    const wrapper = mount(FormRepeater, {
+      props: { ...baseProps, suppressed: ['2026-03-15'] },
+    })
+    const restoreBtn = wrapper.find('button[title="Ripristina questa data"]')
+    expect(restoreBtn.exists()).toBe(true)
+    expect(wrapper.text()).toContain('15/3/2026')
+    await restoreBtn.trigger('click')
+    expect(wrapper.emitted('unsuppress')).toEqual([['2026-03-15']])
   })
 
   it('caps long previews with a "+N altre" note', () => {

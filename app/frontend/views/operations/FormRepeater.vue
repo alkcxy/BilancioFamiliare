@@ -22,6 +22,7 @@ const emit = defineEmits<{
   'update:wdayRepeat': [v: string]
   'update:lastDateRepeat': [v: string]
   'update:dayOfMonthRepeat': [v: string]
+  unsuppress: [date: string]
 }>()
 
 const typesRepeat = [
@@ -75,6 +76,11 @@ const preview = computed(() => {
 })
 const previewShown = computed(() => preview.value.slice(0, PREVIEW_LIMIT))
 const excludedCount = computed(() => allDates.value.length - preview.value.length)
+const suppressedDates = computed(() => props.suppressed ?? [])
+const formatIso = (iso: string): string => {
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${d}/${m}/${y}`
+}
 </script>
 
 <template>
@@ -211,9 +217,13 @@ const excludedCount = computed(() => allDates.value.length - preview.value.lengt
               + {{ preview.length - previewShown.length }} altre
             </span>
           </div>
-          <small v-if="excludedCount > 0" class="text-muted">
-            {{ excludedCount }} {{ excludedCount === 1 ? 'data esclusa' : 'date escluse' }} dalla ricorrenza
-          </small>
+          <div v-if="suppressedDates.length" class="mt-1">
+            <small class="text-muted me-1">{{ suppressedDates.length }} {{ suppressedDates.length === 1 ? 'data esclusa' : 'date escluse' }}:</small>
+            <span v-for="d in suppressedDates" :key="d" class="badge text-bg-light text-decoration-line-through me-1 fw-normal">
+              {{ formatIso(d) }}
+              <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" title="Ripristina questa data" @click="emit('unsuppress', d)">↺</button>
+            </span>
+          </div>
         </div>
       </div>
     </template>

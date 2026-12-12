@@ -319,6 +319,29 @@ class OperationsController < ApplicationController
     render json: { operation_id: master.id, suppressed: rule.reload.rule['suppressed'] }
   end
 
+  # POST /operations/:id/unsuppress.json?date=2027-03-01
+  # Restores a suppressed planned occurrence of the master's rule.
+  def unsuppress
+    date = begin
+      Date.parse(params[:date].to_s)
+    rescue ArgumentError, TypeError
+      nil
+    end
+    return render json: { error: 'invalid date' }, status: :unprocessable_content if date.nil?
+    master = Operation.find_by(id: params[:id])
+    return render json: { error: 'not found' }, status: :not_found if master.nil?
+    rule = master.recurrence_rule
+    unless rule&.active? && master.occurrence_dates(date, include_suppressed: true).include?(date)
+      return render json: { error: 'date is not an occurrence of this operation' }, status: :unprocessable_content
+    end
+    suppressed = Array(rule.rule['suppressed'])
+    if suppressed.include?(date.iso8601)
+      rule.update!(rule: rule.rule.merge('suppressed' => suppressed - [date.iso8601]))
+    end
+    master.touch
+    render json: { operation_id: master.id, suppressed: rule.reload.rule['suppressed'] }
+  end
+
   # POST /operations.json
   def create
     prm = operation_params

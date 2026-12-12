@@ -372,6 +372,17 @@ const payloadWithdrawalIds = computed<number[]>(() => {
   return existingIncomeWithdrawalId.value != null ? [existingIncomeWithdrawalId.value] : []
 })
 
+async function unsuppress(date: string) {
+  const id = isEdit.value ? Number(route.params.id) : sourceOperationId.value
+  if (!id) return
+  try {
+    const res = await operationService.unsuppress(id, date)
+    suppressedDates.value = res.suppressed
+  } catch (e) {
+    errors.value.push(e instanceof Error ? e.message : 'Errore di ripristino.')
+  }
+}
+
 async function submit() {
   submitted.value = true
   errors.value = []
@@ -446,6 +457,7 @@ async function submit() {
         :last-date-repeat="lastDateRepeat"
         :day-of-month-repeat="dayOfMonthRepeat"
         :suppressed="suppressedDates"
+        @unsuppress="unsuppress"
         @update:repeat="repeat = $event"
         @update:interval-repeat="intervalRepeat = $event"
         @update:type-repeat="typeRepeat = $event"

@@ -114,6 +114,30 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "POST /operations/:id/unsuppress restores a suppressed planned occurrence" do
+    travel_to Date.new(2026, 6, 15) do
+      post "/operations/#{@master.id}/suppress.json", params: { date: '2026-08-01' }, headers: @headers, as: :json
+      assert_response :success
+      get calendar_month_operations_path(year: 2026, month: 8), headers: @headers, as: :json
+      assert_empty JSON.parse(response.body).select { |o| o['planned'] == true }
+
+      post "/operations/#{@master.id}/unsuppress.json", params: { date: '2026-08-01' }, headers: @headers, as: :json
+      assert_response :success
+      assert_not_includes JSON.parse(response.body)['suppressed'], '2026-08-01'
+
+      get calendar_month_operations_path(year: 2026, month: 8), headers: @headers, as: :json
+      planned = JSON.parse(response.body).select { |o| o['planned'] == true }
+      assert_equal 1, planned.size
+      assert_equal '2026-08-01', planned.first['date']
+
+      # invalid date / not an occurrence / auth
+      post "/operations/#{@master.id}/unsuppress.json", params: { date: '2026-08-02' }, headers: @headers, as: :json
+      assert_response :unprocessable_content
+      post "/operations/#{@master.id}/unsuppress.json", params: { date: '2026-08-01' }, as: :json
+      assert_response :unauthorized
+    end
+  end
+
   test "suppress rejects dates that are not occurrences, bad params, and requires auth/scope" do
     post "/operations/#{@master.id}/suppress.json", params: { date: '2026-08-02' }, headers: @headers, as: :json
     assert_response :unprocessable_content
