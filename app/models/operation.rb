@@ -183,14 +183,59 @@ class Operation < ApplicationRecord
     end
   end
 
+  # Virtual (unsaved) occurrences of all active recurrence rules between
+  # from_date and to_date inclusive, flagged planned with recurrence_master_id.
+  def self.planned_occurrences(from_date:, to_date:)
+    rules = RecurrenceRule.where(active: true).includes(:operation).to_a
+    return [] if rules.empty?
+    masters = where(id: rules.map(&:operation_id)).includes(:type, :user, :account).index_by(&:id)
+    rules.flat_map do |rule|
+      master = masters[rule.operation_id]
+      next [] unless master
+      Repeatable.occurrence_dates(rule.rule, master.start_date, to_date).filter_map do |d|
+        next nil if d < from_date
+        occ = master.dup
+        occ.date = d
+        occ.year = d.year
+        occ.month = d.month
+        occ.day = d.day
+        occ.planned = true
+        occ.recurrence_master_id = master.id
+        occ
+      end
+    end
+  end
+
+  def self.planned_spending(ops, spending_type_ids)
+    ops.select { |o| spending_type_ids.include?(o.type_id) }
+       .sum { |o| o.sign == '-' ? o.amount.to_f : -o.amount.to_f }
+  end
+
+  def self.planned_entry(o)
+    { id: nil, master_id: o.recurrence_master_id, planned: true, date: o.date.iso8601,
+      year: o.year, month: o.month, day: o.day, amount: o.amount.to_f, sign: o.sign,
+      type_id: o.type_id, note: o.note }
+  end
+
+  def self.planned_by_type(ops, spending_type_ids)
+    groups = ops.select { |o| spending_type_ids.include?(o.type_id) }
+                .group_by(&:type_id)
+                .transform_values { |list| list.sum { |o| o.sign == '-' ? o.amount.to_f : -o.amount.to_f } }
+    names = Type.where(id: groups.keys).index_by(&:id)
+    groups.map { |type_id, amount| { type_id: type_id, name: names[type_id]&.name || 'Altro', amount: amount.round(2) } }
+           .sort_by { |row| -row[:amount] }
+  end
+
   # Ready-to-render card data for the year/month pages. A month summary
   # compares the month against the income reference of its year; a year
   # summary compares the year against the total income of that year.
+  # Future periods also include the virtual planned occurrences.
   def self.period_summary(year:, month: nil, today: Date.current)
     year = year.to_i
     month = month.to_i if month
     ids = spending_type_ids
     ref = year_income_ref(year, today, ids)
+    future = month ? (year > today.year || (year == today.year && month > today.month)) : year > today.year
     if month
       relation = by_month(year, month)
       income_ref = ref
@@ -199,6 +244,13 @@ class Operation < ApplicationRecord
       income_ref = where(year: year, sign: '+').where.not(type_id: ids).sum(:amount)
     end
     total = net_spending(relation, ids)
+    planned = []
+    if future
+      from = month ? Date.new(year, month, 1) : Date.new(year, 1, 1)
+      to = month ? from.end_of_month : Date.new(year, 12, 31)
+      planned = planned_occurrences(from_date: from, to_date: to)
+      total += planned_spending(planned, ids)
+    end
     {
       year: year,
       month: month,
@@ -207,7 +259,10 @@ class Operation < ApplicationRecord
         income_ref: income_ref.to_f,
         total_spending: total.to_f,
         over: total.round(2) > income_ref.round(2),
-        by_type: spending_by_type_detail(relation, ids),
+        by_type: spending_by_type_detail(relation, ids, planned),
+        planned_total: planned_spending(planned, ids).round(2),
+        planned_by_type: planned_by_type(planned, ids),
+        planned: planned.map { |o| planned_entry(o) },
       },
       limits: period_limits(year, ref),
       savings: period_savings(year, month),
@@ -440,12 +495,84 @@ class Operation < ApplicationRecord
     }
   end
 
+  # Derived (not saved) 12-month expense forecast: explicit recurrence
+  # occurrences plus the trailing-12m average per spending type (masters with
+  # an active rule are excluded from the average to avoid double counting),
+  # compared per month against avg_monthly_income_12m.
+  def self.forecast_12m(today = Date.current)
+    spending_ids = spending_type_ids
+    avg_income = avg_monthly_income_12m(today, spending_ids)
+
+    cy, cm = today.year, today.month
+    has_income_this_month = where(sign: '+').where.not(type_id: spending_ids)
+                                           .where(year: cy, month: cm).exists?
+    end_year, end_month = has_income_this_month ? [cy, cm] : (cm == 1 ? [cy - 1, 12] : [cy, cm - 1])
+    end_idx = end_year * 12 + end_month
+    start_idx = end_idx - 11
+
+    master_ids = RecurrenceRule.where(active: true).pluck(:operation_id)
+    hist = where(sign: '-').where(type_id: spending_ids)
+             .where('year * 12 + month BETWEEN ? AND ?', start_idx, end_idx)
+             .where.not(id: master_ids)
+             .group(:type_id).sum(:amount)
+    avg_by_type = hist.transform_values { |v| v / 12.0 }
+
+    from = Date.new(cy, cm, 1)
+    to = (from >> 11).end_of_month
+    planned = planned_occurrences(from_date: from, to_date: to)
+                 .select { |o| o.sign == '-' && spending_ids.include?(o.type_id) }
+
+    all_type_ids = (avg_by_type.keys | planned.map(&:type_id)).uniq
+    names = Type.where(id: all_type_ids).index_by(&:id)
+
+    months = (0..11).map do |k|
+      first = from >> k
+      month_end = first.end_of_month
+      recur = planned.select { |o| o.date >= first && o.date <= month_end }
+                     .group_by(&:type_id)
+                     .transform_values { |list| list.sum { |o| o.amount.to_f } }
+      type_ids = (avg_by_type.keys | recur.keys).uniq
+      by_type = type_ids.map do |tid|
+        avg = avg_by_type[tid] || 0.0
+        rec = recur[tid] || 0.0
+        { type_id: tid, name: names[tid]&.name || 'Altro', amount: (avg + rec).round(2), average: avg.round(2), recurrence: rec.round(2) }
+      end.sort_by { |e| -e[:amount] }
+      total = by_type.sum { |e| e[:amount] }
+      rec_total = recur.values.sum
+      {
+        year: first.year,
+        month: first.month,
+        total: total.round(2),
+        recurrences: rec_total.round(2),
+        averages: (total - rec_total).round(2),
+        by_type: by_type,
+        income_ref: avg_income.to_f,
+        balance: (avg_income - total).round(2),
+        over: total.round(2) > avg_income.round(2),
+      }
+    end
+
+    total_12m = months.sum { |m| m[:total] }
+    {
+      today: today.iso8601,
+      avg_monthly_income_12m: avg_income.to_f,
+      months: months,
+      total_forecast_12m: total_12m.round(2),
+      avg_monthly_forecast: (total_12m / 12.0).round(2),
+      balance_12m: (avg_income * 12 - total_12m).round(2),
+      over: total_12m.round(2) > (avg_income * 12).round(2),
+    }
+  end
+
   def self.spending_vs_income(today = Date.current)
     spending_type_ids = self.spending_type_ids
     avg_monthly_income = avg_monthly_income_12m(today, spending_type_ids)
 
     current_month = by_month(today.year, today.month)
     current_month_total = net_spending(current_month, spending_type_ids)
+
+    month_start = Date.new(today.year, today.month, 1)
+    month_planned = planned_occurrences(from_date: [today, month_start].max, to_date: month_start.end_of_month)
 
     cy_ops = where(year: today.year)
     cy_income = cy_ops.where(sign: '+').where.not(type_id: spending_type_ids).sum(:amount)
@@ -460,6 +587,8 @@ class Operation < ApplicationRecord
         total_spending: current_month_total.to_f,
         over: current_month_total.round(2) > avg_monthly_income,
         by_type: spending_by_type(current_month, spending_type_ids),
+        planned_total: planned_spending(month_planned, spending_type_ids).round(2),
+        planned: month_planned.map { |o| planned_entry(o) },
       },
       current_year: {
         year: today.year,
@@ -531,10 +660,15 @@ class Operation < ApplicationRecord
 
   # Same net spending as spending_by_type, but grouped per leaf type
   # (the year/month pages list single categories, not master types).
-  def self.spending_by_type_detail(relation, spending_type_ids)
+  # Virtual planned occurrences are merged in when present.
+  def self.spending_by_type_detail(relation, spending_type_ids, planned = [])
     sums = relation.where(type_id: spending_type_ids).joins(:type)
                    .group('operations.type_id')
                    .sum("CASE WHEN operations.sign = '-' THEN operations.amount ELSE -operations.amount END")
+    planned.each do |o|
+      next unless spending_type_ids.include?(o.type_id)
+      sums[o.type_id] = (sums[o.type_id] || 0) + (o.sign == '-' ? o.amount.to_f : -o.amount.to_f)
+    end
     names = Type.where(id: sums.keys).index_by(&:id)
     sums.map { |type_id, amount| { type_id: type_id, name: names[type_id]&.name || 'Altro', amount: amount.to_f } }
         .sort_by { |row| -row[:amount] }

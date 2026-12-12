@@ -42,6 +42,10 @@ const activeNote = ref<number | null>(null)
 function toggleNote(id: number) {
   activeNote.value = activeNote.value === id ? null : id
 }
+
+function opKey(op: Operation): string {
+  return op.planned ? `planned-${op.master_id}-${op.date}` : `op-${op.id}`
+}
 </script>
 
 <template>
@@ -69,7 +73,7 @@ function toggleNote(id: number) {
         v-for="[typeName, typeOps] in sortedTypes(grouped[sign])"
         :key="`${sign}-${typeName}`"
       >
-        <tr v-for="(op, i) in typeOps" :key="op.id" :class="i === 0 ? spendingLimitClass(typeOps) : ''">
+        <tr v-for="(op, i) in typeOps" :key="opKey(op)" :class="[i === 0 ? spendingLimitClass(typeOps) : '', op.planned ? 'table-secondary' : '']">
           <td v-if="i === 0" :rowspan="typeOps.length">
             {{ typeName }}
             <router-link
@@ -95,7 +99,7 @@ function toggleNote(id: number) {
           <td>{{ op.account?.name ?? '' }}</td>
           <td :class="op.sign === '-' ? 'negative' : ''">{{ currency(op.amount) }}</td>
           <td>
-            <div v-if="op.note" style="position:relative">
+            <div v-if="op.note && !op.planned" style="position:relative">
               <button type="button" class="btn btn-info btn-sm" @click.stop="toggleNote(op.id)">Note</button>
               <div
                 v-if="activeNote === op.id"
@@ -108,9 +112,12 @@ function toggleNote(id: number) {
               </div>
             </div>
           </td>
-          <td><router-link :to="`/operations/${op.id}`" class="btn btn-primary btn-sm">ℹ</router-link></td>
-          <td><router-link :to="`/operations/${op.id}/edit`" class="btn btn-warning btn-sm">✏</router-link></td>
-          <td><button class="btn btn-danger btn-sm" @click="emit('destroy', op.id)">🗑</button></td>
+          <template v-if="!op.planned">
+            <td><router-link :to="`/operations/${op.id}`" class="btn btn-primary btn-sm">ℹ</router-link></td>
+            <td><router-link :to="`/operations/${op.id}/edit`" class="btn btn-warning btn-sm">✏</router-link></td>
+            <td><button class="btn btn-danger btn-sm" @click="emit('destroy', op.id)">🗑</button></td>
+          </template>
+          <td v-else colspan="3"><span class="badge text-bg-secondary" title="Occorrenza prevista dalla ricorrenza">prevista</span></td>
         </tr>
       </tbody>
 

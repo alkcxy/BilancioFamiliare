@@ -1,7 +1,7 @@
 import { api } from '../lib/api'
 import { PER_PAGE } from '../lib/cachedList'
 import { useOperationsStore } from '../stores/operations'
-import type { ChartDatasets, ListPage, Operation, MaxEntry, OperationType, PeriodSummary, SpendingLimitStatus, SpendingVsIncome } from '../types'
+import type { ChartDatasets, ListPage, Operation, MaxEntry, OperationType, PeriodSummary, SpendingLimitStatus, SpendingVsIncome, Forecast } from '../types'
 
 export interface OperationPayload {
   date: string
@@ -44,6 +44,8 @@ export const operationService = {
   },
 
   spendingVsIncome: () => api.get<SpendingVsIncome>('/operations/spending_vs_income.json'),
+
+  forecast: () => api.get<Forecast>('/operations/forecast.json'),
 
   periodSummary: (year: number, month?: number) =>
     api.get<PeriodSummary>(month ? `/operations/period_summary/${year}/${month}.json` : `/operations/period_summary/${year}.json`),

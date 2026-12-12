@@ -78,6 +78,9 @@ const summary2026: PeriodSummary = {
       { type_id: 1, name: 'Casa', amount: 300 },
       { type_id: 2, name: 'Auto', amount: 200 },
     ],
+    planned_total: 0,
+    planned_by_type: [],
+    planned: [],
   },
   limits: {
     year: 2026,
@@ -213,7 +216,7 @@ describe('YearView cards', () => {
       ...summary2026,
       year: 2027,
       month: null,
-      spending: { income_ref: 0, total_spending: 0, over: false, by_type: [] },
+      spending: { income_ref: 0, total_spending: 0, over: false, by_type: [], planned_total: 0, planned_by_type: [], planned: [] },
       limits: { year: 2027, income_ref: 100, total_limit: 600, over: true, by_type: summary2026.limits.by_type },
     } as never)
     const wrapper = mount(YearView, { global: { stubs } })

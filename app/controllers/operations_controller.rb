@@ -6,7 +6,7 @@ class OperationsController < ApplicationController
   def index
     # preload only: no references/joins, so limit/offset/count apply to
     # operations rows, not to joined rows (a has_many join would skew pages)
-    @operations = Operation.includes(:type, :user, :account, withdrawals: :operations).order('operations.date DESC')
+    @operations = Operation.includes(:type, :user, :account, :recurrence_rule, withdrawals: :operations).order('operations.date DESC')
     if params[:year]
       @operations.where!(year: params[:year])
     end
@@ -35,6 +35,13 @@ class OperationsController < ApplicationController
   def spending_vs_income
     respond_to do |format|
       format.json { render json: Operation.spending_vs_income }
+    end
+  end
+
+  # GET /operations/forecast.json — derived 12-month expense forecast (not saved)
+  def forecast
+    respond_to do |format|
+      format.json { render json: Operation.forecast_12m }
     end
   end
 
@@ -87,7 +94,10 @@ class OperationsController < ApplicationController
   def calendar_month
     respond_to do |format|
       format.json do
-        @operations = Operation.by_month(params[:year], params[:month]).includes(:type, :user, :account, withdrawals: :operations).order(:day)
+        year = params[:year].to_i
+        month = params[:month].to_i
+        @operations = Operation.by_month(year, month).includes(:type, :user, :account, :recurrence_rule, withdrawals: :operations).order(:day).to_a
+        @operations = with_planned(@operations, Date.new(year, month, 1), Date.new(year, month, 1).end_of_month, year: year, month: month)
         render :list
       end
     end
@@ -96,7 +106,9 @@ class OperationsController < ApplicationController
   def calendar_year
     respond_to do |format|
       format.json do
-        @operations = Operation.where(year: params[:year]).includes(:type, :user, :account, withdrawals: :operations).order(:month)
+        year = params[:year].to_i
+        @operations = Operation.where(year: year).includes(:type, :user, :account, :recurrence_rule, withdrawals: :operations).order(:month).to_a
+        @operations = with_planned(@operations, Date.new(year, 1, 1), Date.new(year, 12, 31), year: year)
         render :list
       end
     end
@@ -368,6 +380,14 @@ class OperationsController < ApplicationController
     def op_match(op, kind)
       { id: op.id, amount: op.amount, date: op.date, note: op.note,
         sign: op.sign, type_name: op.type&.name, user_name: op.user&.name, kind: kind }
+    end
+
+    # Future periods also list the virtual planned occurrences (flagged planned).
+    def with_planned(operations, from, to, year:, month: nil)
+      today = Date.current
+      future = month ? (year > today.year || (year == today.year && month > today.month)) : year > today.year
+      return operations unless future
+      (operations + Operation.planned_occurrences(from_date: from, to_date: to)).sort_by { |o| [o.date, o.id || 0] }
     end
 
     # Never trust parameters from the scary internet, only allow the white list through.
