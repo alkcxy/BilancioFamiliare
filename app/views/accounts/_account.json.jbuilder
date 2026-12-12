@@ -1,4 +1,4 @@
-json.cache! [account, account.user] do
+json.cache! [account, account.user, @balance_stamp] do
   json.extract! account, :id, :name, :iban, :kind, :allow_negative, :opening_balance, :opening_date, :user_id, :description, :created_at, :updated_at
   json.user account.user ? { id: account.user.id, name: account.user.name } : nil
   json.balance(@balances ? @balances[account.id] : account.balance)

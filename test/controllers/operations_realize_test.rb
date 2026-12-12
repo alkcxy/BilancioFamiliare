@@ -76,6 +76,21 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "realize returns 422 with the account_id error when the balance is insufficient" do
+    empty = Account.create!(name: 'Conto vuoto', opening_balance: 0, opening_date: Date.new(2026, 6, 1), allow_negative: false)
+    # master dated before opening_date: absorbed in the opening balance, no validation error on create
+    master = Operation.create!(sign: '-', amount: 800, type_id: @type.id, user_id: @user.id, account_id: empty.id, date: Date.new(2026, 1, 1))
+    master.create_recurrence_rule!(rule: { 'interval' => 1, 'type' => 3, 'week' => nil, 'wday' => nil, 'day_of_month' => 1, 'last_date' => nil }, active: true)
+
+    travel_to Date.new(2026, 6, 15) do
+      post "/operations/#{master.id}/realize.json", params: { date: '2026-08-01' }, headers: @headers, as: :json
+      assert_response :unprocessable_content
+      assert_equal 'application/json', response.media_type
+      assert_equal ['saldo del conto insufficiente'], JSON.parse(response.body)['account_id']
+      assert_empty Operation.where(source_operation_id: master.id)
+    end
+  end
+
   test "realize requires auth and the operations:create scope for API tokens" do
     post "/operations/#{@master.id}/realize.json", params: { date: '2026-08-01' }, as: :json
     assert_response :unauthorized

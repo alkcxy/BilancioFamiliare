@@ -1,6 +1,9 @@
 class AccountsController < ApplicationController
   before_action :authorize
   before_action :set_account, only: [:show, :update, :destroy]
+  # operations/transfers change balances without touching the account row:
+  # their max updated_at is part of the cache key so cached pages never go stale
+  before_action :set_balance_stamp, only: [:index, :show]
 
   # GET /accounts.json
   def index
@@ -76,6 +79,10 @@ class AccountsController < ApplicationController
   end
 
   private
+    def set_balance_stamp
+      @balance_stamp = [Operation.maximum_update(nil), Transfer.maximum(:updated_at)]
+    end
+
     def set_account
       @account = Account.find(params[:id])
     end

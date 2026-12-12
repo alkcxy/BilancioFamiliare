@@ -7,6 +7,33 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     @headers = auth_headers(@user)
   end
 
+  test "index balance is not stale after a new operation (cache key includes operations/transfers stamp)" do
+    account = Account.create!(name: 'Conto fresco', opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
+    type = Type.create!(name: 'Spesa test')
+    old_caching = ActionController::Base.perform_caching
+    old_cache = Rails.cache
+    ActionController::Base.perform_caching = true
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    begin
+      get accounts_path, headers: @headers, as: :json
+      assert_response :success
+      before = JSON.parse(response.body)['accounts'].find { |a| a['id'] == account.id }['balance']
+      assert_equal 1000.0, before
+
+      op = Operation.create!(sign: '-', amount: 50, type_id: type.id, user_id: @user.id, account_id: account.id, date: Date.new(2026, 6, 10))
+      # fixtures carry ~now timestamps: bump the stamp so the cache key changes
+      op.update_column(:updated_at, Time.current + 60)
+
+      get accounts_path, headers: @headers, as: :json
+      assert_response :success
+      after = JSON.parse(response.body)['accounts'].find { |a| a['id'] == account.id }['balance']
+      assert_equal 950.0, after
+    ensure
+      ActionController::Base.perform_caching = old_caching
+      Rails.cache = old_cache
+    end
+  end
+
   test "should get index" do
     @account.update!(user: users(:one))
     get accounts_path, headers: @headers, as: :json

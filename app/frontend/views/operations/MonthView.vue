@@ -22,6 +22,7 @@ const month = computed(() => parseInt(route.params.month as string))
 
 const selectedTypes = ref<Type[]>([])
 const failed = ref(false)
+const realizeError = ref('')
 const summary = ref<PeriodSummary | null>(null)
 
 const allOps = computed(() => (store.byYear.get(year.value) ?? []).filter((o) => o.month === month.value))
@@ -65,7 +66,12 @@ async function destroy(id: number) {
 }
 
 async function realize(payload: { id: number; date: string }) {
-  await operationService.realize(payload.id, payload.date)
+  realizeError.value = ''
+  try {
+    await operationService.realize(payload.id, payload.date)
+  } catch (e) {
+    realizeError.value = e instanceof Error ? e.message : 'Errore di conferma.'
+  }
 }
 </script>
 
@@ -91,6 +97,9 @@ async function realize(payload: { id: number; date: string }) {
     <FilterTypes @changed="selectedTypes = $event" />
     <div v-if="failed" class="alert alert-danger">
       Impossibile caricare le operazioni. Ricarica la pagina.
+    </div>
+    <div v-if="realizeError" class="alert alert-danger">
+      Conferma non riuscita: {{ realizeError }}
     </div>
     <TableMonth :operations="filteredOps" @destroy="destroy" @realize="realize" />
   </div>
