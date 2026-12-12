@@ -32,20 +32,20 @@ const summaryClass = computed(() => (props.forecast.over ? 'text-danger' : 'text
           <thead>
             <tr>
               <th>Mese</th>
-              <th>Ricorrenze</th>
-              <th>Media storica</th>
+              <th class="d-none d-sm-table-cell">Ricorrenze</th>
+              <th class="d-none d-sm-table-cell">Media storica</th>
               <th>Totale previsto</th>
-              <th>Entrata rif.</th>
+              <th class="d-none d-sm-table-cell">Entrata rif.</th>
               <th>Saldo</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="m in forecast.months" :key="`${m.year}-${m.month}`">
               <td>{{ monthLabel(m) }}</td>
-              <td>{{ currency(m.recurrences) }}</td>
-              <td>{{ currency(m.averages) }}</td>
+              <td class="d-none d-sm-table-cell">{{ currency(m.recurrences) }}</td>
+              <td class="d-none d-sm-table-cell">{{ currency(m.averages) }}</td>
               <td>{{ currency(m.total) }}</td>
-              <td>{{ currency(m.income_ref) }}</td>
+              <td class="d-none d-sm-table-cell">{{ currency(m.income_ref) }}</td>
               <td :class="balanceClass(m.balance)">{{ currency(m.balance) }}</td>
             </tr>
           </tbody>
