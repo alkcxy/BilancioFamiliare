@@ -40,6 +40,8 @@ const incomeCandidates = ref<IncomeCandidate[]>([])
 const sourceOperationId = ref<number | null>(null)
 // suppressed occurrence dates of the persisted rule (for the preview)
 const suppressedDates = ref<string[]>([])
+// already-realized occurrences of the rule (shown as links in the preview)
+const realizedDates = ref<{ id: number; date: string }[]>([])
 
 // repeater fields (prefilled from the persisted rule on edit)
 const repeat = ref(0)
@@ -320,6 +322,7 @@ onMounted(async () => {
     lastDateRepeat.value = op.last_date_repeat ?? ''
     dayOfMonthRepeat.value = op.day_of_month_repeat ?? ''
     suppressedDates.value = op.suppressed ?? []
+    realizedDates.value = op.realized ?? []
   } else {
     const q = route.query
     if (q.from_planned) {
@@ -334,6 +337,7 @@ onMounted(async () => {
       amount.value = master.amount
       note.value = master.note ?? ''
       suppressedDates.value = master.suppressed ?? []
+      realizedDates.value = master.realized ?? []
     }
     if (q.type_id) {
       const qt = types.value.find((t) => t.id === Number(q.type_id))
@@ -457,6 +461,7 @@ async function submit() {
         :last-date-repeat="lastDateRepeat"
         :day-of-month-repeat="dayOfMonthRepeat"
         :suppressed="suppressedDates"
+        :realized="realizedDates"
         @unsuppress="unsuppress"
         @update:repeat="repeat = $event"
         @update:interval-repeat="intervalRepeat = $event"

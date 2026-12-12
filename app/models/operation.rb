@@ -25,6 +25,7 @@ class Operation < ApplicationRecord
   belongs_to :account, optional: true
   # set when the operation was realized from a recurrence rule (planned occurrence confirmed)
   belongs_to :source_operation, class_name: 'Operation', optional: true
+  has_many :realized_operations, class_name: 'Operation', foreign_key: :source_operation_id, dependent: :nullify
   has_many :operation_withdrawals, dependent: :destroy
   has_many :withdrawals, through: :operation_withdrawals
 

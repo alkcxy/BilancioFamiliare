@@ -12,6 +12,7 @@ const props = defineProps<{
   lastDateRepeat: string
   dayOfMonthRepeat: string
   suppressed?: string[]
+  realized?: { id: number; date: string }[]
 }>()
 
 const emit = defineEmits<{
@@ -72,11 +73,12 @@ const isoOf = (d: DateHelper): string => {
 
 const preview = computed(() => {
   const suppressed = new Set(props.suppressed ?? [])
-  return allDates.value.filter((d) => !suppressed.has(isoOf(d)))
+  const realized = new Set((props.realized ?? []).map((r) => r.date))
+  return allDates.value.filter((d) => !suppressed.has(isoOf(d)) && !realized.has(isoOf(d)))
 })
 const previewShown = computed(() => preview.value.slice(0, PREVIEW_LIMIT))
-const excludedCount = computed(() => allDates.value.length - preview.value.length)
 const suppressedDates = computed(() => props.suppressed ?? [])
+const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMIT))
 const formatIso = (iso: string): string => {
   const [y, m, d] = iso.split('-').map(Number)
   return `${d}/${m}/${y}`
@@ -215,6 +217,12 @@ const formatIso = (iso: string): string => {
             <span v-for="(d, i) in previewShown" :key="i" class="badge text-bg-secondary me-1 mb-1 fw-normal">{{ d.toDDMMYYYY() }}</span>
             <span v-if="preview.length > previewShown.length" class="text-muted small">
               + {{ preview.length - previewShown.length }} altre
+            </span>
+          </div>
+          <div v-if="realizedList.length" class="mt-1">
+            <small class="text-muted me-1">Operazioni già create:</small>
+            <span v-for="r in realizedList" :key="r.id" class="badge text-bg-success me-1 fw-normal">
+              <router-link :to="`/operations/${r.id}`" class="text-white text-decoration-none">{{ formatIso(r.date) }}</router-link>
             </span>
           </div>
           <div v-if="suppressedDates.length" class="mt-1">

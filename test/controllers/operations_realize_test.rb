@@ -42,6 +42,11 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
       assert_equal 800.0, json['amount'].to_f
       assert_nil json['planned']
 
+      # the master's JSON lists the realized occurrence for the preview
+      get operation_path(@master), headers: @headers, as: :json
+      realized = JSON.parse(response.body)['realized']
+      assert realized.any? { |r| r['id'] == json['id'] && r['date'] == '2026-08-01' }
+
       get calendar_month_operations_path(year: 2026, month: 8), headers: @headers, as: :json
       rows = JSON.parse(response.body)
       planned = rows.select { |o| o['planned'] == true }

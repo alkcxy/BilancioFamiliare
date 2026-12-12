@@ -21,6 +21,7 @@ json.cache! cache_key do
       json.day_of_month_repeat r[:day_of_month]&.to_s
       json.last_date_repeat r[:last_date]
       json.suppressed r[:suppressed] || []
+      json.realized operation.realized_operations.order(:date).map { |o| { id: o.id, date: o.date.iso8601 } }
     end
   end
   json.type do

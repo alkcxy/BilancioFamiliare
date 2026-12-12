@@ -59,6 +59,7 @@ export interface Operation {
   day_of_month_repeat?: string
   last_date_repeat?: string
   suppressed?: string[]
+  realized?: { id: number; date: string }[]
 }
 
 export interface PlannedEntry {

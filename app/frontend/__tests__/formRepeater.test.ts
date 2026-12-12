@@ -44,6 +44,19 @@ describe('FormRepeater date preview', () => {
     expect(wrapper.emitted('unsuppress')).toEqual([['2026-03-15']])
   })
 
+  it('shows realized occurrences as links and excludes them from the projection badges', () => {
+    const wrapper = mount(FormRepeater, {
+      props: { ...baseProps, realized: [{ id: 42, date: '2026-02-15' }] },
+      global: { stubs: { RouterLink: true } },
+    })
+    expect(wrapper.text()).toContain('Operazioni già create:')
+    const links = wrapper.findAll('router-link-stub').map((w) => w.attributes('to'))
+    expect(links).toContain('/operations/42')
+    const badges = wrapper.findAll('.badge.text-bg-secondary').map((b) => b.text())
+    expect(badges).not.toContain('15/2/2026')
+    expect(badges).toContain('15/3/2026')
+  })
+
   it('caps long previews with a "+N altre" note', () => {
     const wrapper = mount(FormRepeater, {
       props: { ...baseProps, lastDateRepeat: '2027-06-15' },
