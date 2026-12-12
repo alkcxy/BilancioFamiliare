@@ -36,7 +36,7 @@ const existingWithdrawalIds = ref<number[]>([])
 const existingIncomeWithdrawalId = ref<number | null>(null)
 const incomeCandidates = ref<IncomeCandidate[]>([])
 
-// repeater fields (only on create)
+// repeater fields (prefilled from the persisted rule on edit)
 const repeat = ref(0)
 const intervalRepeat = ref<number | null>(null)
 const typeRepeat = ref('')
@@ -307,6 +307,13 @@ onMounted(async () => {
     note.value = op.note
     existingWithdrawalIds.value = op.withdrawal_ids ?? []
     if (op.sign === '+') existingIncomeWithdrawalId.value = (op.withdrawal_ids ?? [])[0] ?? null
+    repeat.value = op.repeat ?? 0
+    intervalRepeat.value = op.interval_repeat ?? null
+    typeRepeat.value = op.type_repeat ?? ''
+    weekRepeat.value = op.week_repeat ?? ''
+    wdayRepeat.value = op.wday_repeat ?? ''
+    lastDateRepeat.value = op.last_date_repeat ?? ''
+    dayOfMonthRepeat.value = op.day_of_month_repeat ?? ''
   } else {
     const q = route.query
     if (q.type_id) {
@@ -370,8 +377,9 @@ async function submit() {
     withdrawal_ids: payloadWithdrawalIds.value,
   }
 
-  if (!isEdit.value && repeat.value === 1) {
-    payload.repeat = 1
+  // always sent, also on edit: repeat=0 deactivates an existing rule
+  payload.repeat = repeat.value === 1 ? 1 : 0
+  if (repeat.value === 1) {
     payload.interval_repeat = intervalRepeat.value ?? undefined
     payload.type_repeat = typeRepeat.value
     payload.wday_repeat = wdayRepeat.value
@@ -408,9 +416,7 @@ async function submit() {
         </div>
       </div>
 
-      <!-- FormRepeater shown only on create -->
       <FormRepeater
-        v-if="!isEdit"
         :date="date"
         :repeat="repeat"
         :interval-repeat="intervalRepeat"

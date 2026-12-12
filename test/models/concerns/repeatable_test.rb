@@ -156,4 +156,29 @@ class RepeatableTest < ActiveSupport::TestCase
       assert_empty Operation.where(source_operation_id: op.id)
     end
   end
+
+  test "editing the rule never touches realized operations, only the future projection" do
+    op = create_master
+    travel_to Date.new(2026, 3, 20) do
+      Operation.materialize_due!
+      assert_equal [Date.new(2026, 2, 15), Date.new(2026, 3, 15)], Operation.where(source_operation_id: op.id).order(:date).map(&:date)
+      op.update!(repeat: '1', interval_repeat: '1', type_repeat: '3', day_of_month_repeat: '10', last_date_repeat: nil)
+      realized = Operation.where(source_operation_id: op.id).order(:date).map(&:date)
+      assert_includes realized, Date.new(2026, 2, 15)
+      assert_includes realized, Date.new(2026, 3, 15)
+      planned = Operation.planned_occurrences(from_date: Date.new(2026, 3, 20), to_date: Date.new(2026, 6, 30))
+      assert_equal [Date.new(2026, 4, 10), Date.new(2026, 5, 10), Date.new(2026, 6, 10)], planned.map(&:date)
+    end
+  end
+
+  test "deactivating the rule keeps realized operations as real history" do
+    op = create_master
+    travel_to Date.new(2026, 3, 20) do
+      Operation.materialize_due!
+      op.update!(repeat: '0')
+      assert_not op.reload.recurrence_rule.active?
+      assert_equal 2, Operation.where(source_operation_id: op.id).count
+      assert_empty Operation.planned_occurrences(from_date: Date.new(2026, 1, 1), to_date: Date.new(2026, 12, 31))
+    end
+  end
 end
