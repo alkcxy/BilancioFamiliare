@@ -62,6 +62,7 @@ json.cache! cache_key do
         if rule&.active?
           realized_iso = rec_master.realized_operations.map { |o| o.date.iso8601 }.to_set
           suppressed = Array(rule.rule['suppressed']).to_set
+          json.suppressed suppressed.to_a.sort
           horizon = Date.current >> 12
           planned = Repeatable.occurrence_dates(rule.rule, rec_master.start_date, horizon).filter_map do |d|
             iso = d.iso8601
@@ -70,6 +71,7 @@ json.cache! cache_key do
           json.planned planned
         else
           json.planned []
+          json.suppressed []
         end
       end
     end

@@ -24,6 +24,7 @@ const emit = defineEmits<{
   'update:lastDateRepeat': [v: string]
   'update:dayOfMonthRepeat': [v: string]
   unsuppress: [date: string]
+  suppress: [date: string]
 }>()
 
 const typesRepeat = [
@@ -214,7 +215,10 @@ const formatIso = (iso: string): string => {
         <label class="col-sm-2 col-form-label">Anteprima date</label>
         <div class="col-sm-10">
           <div class="border rounded p-2 bg-body-tertiary" style="max-height: 132px; overflow-y: auto">
-            <span v-for="(d, i) in previewShown" :key="i" class="badge text-bg-secondary me-1 mb-1 fw-normal">{{ d.toDDMMYYYY() }}</span>
+            <span v-for="(d, i) in previewShown" :key="i" class="badge text-bg-secondary me-1 mb-1 fw-normal">
+              {{ d.toDDMMYYYY() }}
+              <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" title="Escludi questa data" @click="emit('suppress', isoOf(d))">✕</button>
+            </span>
             <span v-if="preview.length > previewShown.length" class="text-muted small">
               + {{ preview.length - previewShown.length }} altre
             </span>

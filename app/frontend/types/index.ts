@@ -64,6 +64,7 @@ export interface Operation {
     master_id: number
     siblings: { id: number; date: string; amount: number; sign: '+' | '-' }[]
     planned: { date: string; amount: number; sign: '+' | '-' }[]
+    suppressed: string[]
   }
 }
 

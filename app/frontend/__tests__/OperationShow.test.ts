@@ -96,4 +96,22 @@ describe('OperationShow', () => {
     expect(hrefs).toContain('/operations/3')
     expect(hrefs).toContain('/operations/8')
   })
+
+  it('shows the removed (suppressed) dates in the recurrence card', async () => {
+    mocks.get.mockResolvedValue({
+      ...BASE_OP,
+      recurrence: {
+        master_id: 3,
+        siblings: [],
+        planned: [{ date: '2026-04-15', amount: 800, sign: '-' }],
+        suppressed: ['2026-03-15'],
+      },
+    })
+    const wrapper = mount(OperationShow, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Date rimosse:')
+    expect(wrapper.text()).toContain('15/03/2026')
+    expect(wrapper.find('.text-decoration-line-through').exists()).toBe(true)
+  })
 })

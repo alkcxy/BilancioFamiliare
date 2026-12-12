@@ -63,6 +63,10 @@ async function destroy() {
           <strong>Prossime occorrenze previste:</strong>
           <span v-for="p in op.recurrence.planned" :key="p.date" class="badge text-bg-secondary me-1">{{ formatDate(p.date) }}</span>
         </div>
+        <div v-if="op.recurrence.suppressed?.length" class="mt-2">
+          <strong>Date rimosse:</strong>
+          <span v-for="d in op.recurrence.suppressed" :key="d" class="badge text-bg-light text-decoration-line-through me-1">{{ formatDate(d) }}</span>
+        </div>
       </div>
     </div>
 

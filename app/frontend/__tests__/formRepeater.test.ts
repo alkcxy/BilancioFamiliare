@@ -2,6 +2,10 @@ import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import FormRepeater from '../views/operations/FormRepeater.vue'
 
+// badge text includes the exclude-button glyph
+const badgeDates = (wrapper: ReturnType<typeof mount>) =>
+  wrapper.findAll('.badge').map((b) => b.text().replace(' ✕', ''))
+
 const baseProps = {
   date: '2026-01-15',
   repeat: 1,
@@ -18,7 +22,7 @@ describe('FormRepeater date preview', () => {
     const wrapper = mount(FormRepeater, {
       props: { ...baseProps, suppressed: ['2026-03-15'] },
     })
-    const badges = wrapper.findAll('.badge').map((b) => b.text())
+    const badges = badgeDates(wrapper)
     expect(badges).toContain('15/2/2026')
     expect(badges).toContain('15/4/2026')
     expect(badges).toContain('15/5/2026')
@@ -28,8 +32,7 @@ describe('FormRepeater date preview', () => {
 
   it('shows all dates and no exclusion note when nothing is suppressed', () => {
     const wrapper = mount(FormRepeater, { props: { ...baseProps } })
-    const badges = wrapper.findAll('.badge').map((b) => b.text())
-    expect(badges).toEqual(['15/2/2026', '15/3/2026', '15/4/2026', '15/5/2026'])
+    expect(badgeDates(wrapper)).toEqual(['15/2/2026', '15/3/2026', '15/4/2026', '15/5/2026'])
     expect(wrapper.text()).not.toContain('esclusa')
   })
 
@@ -52,17 +55,24 @@ describe('FormRepeater date preview', () => {
     expect(wrapper.text()).toContain('Operazioni già create:')
     const links = wrapper.findAll('router-link-stub').map((w) => w.attributes('to'))
     expect(links).toContain('/operations/42')
-    const badges = wrapper.findAll('.badge.text-bg-secondary').map((b) => b.text())
+    const badges = wrapper.findAll('.badge.text-bg-secondary').map((b) => b.text().replace(' ✕', ''))
     expect(badges).not.toContain('15/2/2026')
     expect(badges).toContain('15/3/2026')
+  })
+
+  it('each preview badge has an exclude button emitting suppress with the iso date', async () => {
+    const wrapper = mount(FormRepeater, { props: { ...baseProps } })
+    const excludeBtn = wrapper.find('button[title="Escludi questa data"]')
+    expect(excludeBtn.exists()).toBe(true)
+    await excludeBtn.trigger('click')
+    expect(wrapper.emitted('suppress')).toEqual([['2026-02-15']])
   })
 
   it('caps long previews with a "+N altre" note', () => {
     const wrapper = mount(FormRepeater, {
       props: { ...baseProps, lastDateRepeat: '2027-06-15' },
     })
-    const badges = wrapper.findAll('.badge')
-    expect(badges.length).toBe(12)
+    expect(wrapper.findAll('.badge.text-bg-secondary').length).toBe(12)
     expect(wrapper.text()).toContain('+ 5 altre')
   })
 })

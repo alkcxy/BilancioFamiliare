@@ -376,15 +376,23 @@ const payloadWithdrawalIds = computed<number[]>(() => {
   return existingIncomeWithdrawalId.value != null ? [existingIncomeWithdrawalId.value] : []
 })
 
-async function unsuppress(date: string) {
+async function ruleDateAction(action: 'suppress' | 'unsuppress', date: string) {
   const id = isEdit.value ? Number(route.params.id) : sourceOperationId.value
   if (!id) return
   try {
-    const res = await operationService.unsuppress(id, date)
+    const res = await operationService[action](id, date)
     suppressedDates.value = res.suppressed
   } catch (e) {
-    errors.value.push(e instanceof Error ? e.message : 'Errore di ripristino.')
+    errors.value.push(e instanceof Error ? e.message : 'Errore.')
   }
+}
+
+async function unsuppress(date: string) {
+  await ruleDateAction('unsuppress', date)
+}
+
+async function suppressDate(date: string) {
+  await ruleDateAction('suppress', date)
 }
 
 async function submit() {
@@ -463,6 +471,7 @@ async function submit() {
         :suppressed="suppressedDates"
         :realized="realizedDates"
         @unsuppress="unsuppress"
+        @suppress="suppressDate"
         @update:repeat="repeat = $event"
         @update:interval-repeat="intervalRepeat = $event"
         @update:type-repeat="typeRepeat = $event"
