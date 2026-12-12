@@ -1,6 +1,8 @@
-export function currency(value: number | null | undefined): string {
-  if (value == null) return ''
-  return value.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
+export function currency(value: number | string | null | undefined): string {
+  if (value == null || value === '') return ''
+  const n = typeof value === 'number' ? value : Number(value)
+  if (Number.isNaN(n)) return String(value)
+  return n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
 }
 
 export function formatDate(iso: string): string {

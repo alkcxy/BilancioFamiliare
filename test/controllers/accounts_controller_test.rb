@@ -41,6 +41,8 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     json = JSON.parse(response.body)
     assert json['accounts'].any? { |a| a['id'] == @account.id }
     assert json['accounts'].all? { |a| a.key?('name') && a.key?('iban') }
+    # opening_balance must be a JSON number, not a string with a dot decimal separator
+    assert json['accounts'].all? { |a| a['opening_balance'].is_a?(Numeric) }
     owned = json['accounts'].find { |a| a['id'] == @account.id }
     assert_equal users(:one).id, owned['user_id']
     assert_equal users(:one).name, owned['user']['name']
