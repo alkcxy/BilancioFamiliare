@@ -69,6 +69,9 @@ async function realize(payload: { id: number; date: string }) {
   realizeError.value = ''
   try {
     await operationService.realize(payload.id, payload.date)
+    // the server no longer projects that date as planned: refetch the year
+    store.invalidateYear(year.value)
+    await loadAll()
   } catch (e) {
     realizeError.value = e instanceof Error ? e.message : 'Errore di conferma.'
   }
