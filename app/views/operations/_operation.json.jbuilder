@@ -56,6 +56,7 @@ json.cache! cache_key do
     if rec_master
       json.recurrence do
         json.master_id rec_master.id
+        json.master_date rec_master.date.iso8601
         json.siblings rec_master.realized_operations.reject { |o| o.id == operation.id }.sort_by(&:date)
                              .map { |o| { id: o.id, date: o.date.iso8601, amount: o.amount.to_f, sign: o.sign } }
         rule = rec_master.recurrence_rule

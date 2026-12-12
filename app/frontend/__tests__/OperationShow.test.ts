@@ -81,6 +81,7 @@ describe('OperationShow', () => {
       source_operation_id: 3,
       recurrence: {
         master_id: 3,
+        master_date: '2026-01-01',
         siblings: [{ id: 8, date: '2026-02-15', amount: 800, sign: '-' }],
         planned: [{ date: '2026-04-15', amount: 800, sign: '-' }],
       },
@@ -89,7 +90,7 @@ describe('OperationShow', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Ricorrenza')
-    expect(wrapper.text()).toContain('operazione n. 3')
+    expect(wrapper.text()).toContain('operazione n. 3 del 01/01/2026')
     expect(wrapper.text()).toContain('Altre operazioni create')
     expect(wrapper.text()).toContain('Prossime occorrenze previste')
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))

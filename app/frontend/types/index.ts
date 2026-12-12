@@ -62,6 +62,7 @@ export interface Operation {
   realized?: { id: number; date: string }[]
   recurrence?: {
     master_id: number
+    master_date?: string
     siblings: { id: number; date: string; amount: number; sign: '+' | '-' }[]
     planned: { date: string; amount: number; sign: '+' | '-' }[]
     suppressed: string[]

@@ -51,6 +51,7 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
       get operation_path(json['id']), headers: @headers, as: :json
       rec = JSON.parse(response.body)['recurrence']
       assert_equal @master.id, rec['master_id']
+      assert_equal '2026-01-01', rec['master_date']
       assert_empty rec['siblings']
       planned_dates = rec['planned'].map { |p| p['date'] }
       assert_includes planned_dates, '2026-09-01'

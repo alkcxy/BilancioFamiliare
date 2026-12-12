@@ -48,7 +48,7 @@ async function destroy() {
       <div class="card-body">
         <p v-if="op.recurrence.master_id !== op.id" class="mb-2">
           Creata dalla ricorrenza della
-          <router-link :to="`/operations/${op.recurrence.master_id}`">operazione n. {{ op.recurrence.master_id }}</router-link>
+          <router-link :to="`/operations/${op.recurrence.master_id}`">operazione n. {{ op.recurrence.master_id }}{{ op.recurrence.master_date ? ` del ${formatDate(op.recurrence.master_date)}` : '' }}</router-link>
         </p>
         <div v-if="op.recurrence.siblings.length">
           <strong>Altre operazioni create dalla ricorrenza:</strong>
