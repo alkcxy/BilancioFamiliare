@@ -13,6 +13,7 @@ export interface OperationPayload {
   note?: string
   raw_note?: string
   withdrawal_ids?: number[]
+  source_operation_id?: number
   repeat?: 0 | 1
   interval_repeat?: number | string
   type_repeat?: string
@@ -72,6 +73,8 @@ export const operationService = {
   post: (op: OperationPayload) => api.post<Operation>('/operations.json', { operation: op }),
 
   realize: (id: number | string, date: string) => api.post<Operation>(`/operations/${id}/realize.json?date=${date}`, {}),
+
+  suppress: (id: number | string, date: string) => api.post<{ operation_id: number; suppressed: string[] }>(`/operations/${id}/suppress.json?date=${date}`, {}),
 
   bulkCreate: (ops: OperationPayload[]) =>
     api.post<{

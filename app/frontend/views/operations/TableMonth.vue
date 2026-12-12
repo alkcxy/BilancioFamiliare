@@ -9,6 +9,7 @@ const props = defineProps<{ operations: Operation[] }>()
 const emit = defineEmits<{
   destroy: [id: number]
   realize: [payload: { id: number; date: string }]
+  suppress: [payload: { id: number; date: string }]
 }>()
 
 const grouped = computed(() => filterOperationsMonth(props.operations))
@@ -122,7 +123,13 @@ function opKey(op: Operation): string {
           </template>
           <td v-else colspan="3">
             <span class="badge text-bg-secondary me-1" title="Occorrenza prevista dalla ricorrenza">prevista</span>
+            <router-link
+              class="btn btn-warning btn-sm"
+              title="Modifica dettagli e conferma questa occorrenza"
+              :to="`/operations/new?from_planned=${op.master_id}&date=${op.date}`"
+            >✏</router-link>
             <button class="btn btn-success btn-sm" title="Conferma come operazione reale" @click="emit('realize', { id: op.master_id!, date: op.date })">✓</button>
+            <button class="btn btn-danger btn-sm" title="Elimina questa occorrenza prevista" @click="emit('suppress', { id: op.master_id!, date: op.date })">🗑</button>
           </td>
         </tr>
       </tbody>

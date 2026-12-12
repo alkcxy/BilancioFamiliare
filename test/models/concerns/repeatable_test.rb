@@ -171,6 +171,21 @@ class RepeatableTest < ActiveSupport::TestCase
     end
   end
 
+  test "suppressed dates are skipped by occurrence_dates, planned_occurrences and materialize_due!" do
+    op = create_master
+    op.recurrence_rule.update!(rule: op.recurrence_rule.rule.merge('suppressed' => ['2026-03-15']))
+    assert_not_includes op.reload.occurrence_dates(Date.new(2026, 12, 31)), Date.new(2026, 3, 15)
+    assert_includes op.occurrence_dates(Date.new(2026, 12, 31), include_suppressed: true), Date.new(2026, 3, 15)
+    planned = Operation.planned_occurrences(from_date: Date.new(2026, 1, 1), to_date: Date.new(2026, 12, 31))
+    assert_not_includes planned.map(&:date), Date.new(2026, 3, 15)
+    travel_to Date.new(2026, 4, 20) do
+      Operation.materialize_due!
+      realized = Operation.where(source_operation_id: op.id).map(&:date)
+      assert_not_includes realized, Date.new(2026, 3, 15)
+      assert_includes realized, Date.new(2026, 2, 15)
+    end
+  end
+
   test "deactivating the rule keeps realized operations as real history" do
     op = create_master
     travel_to Date.new(2026, 3, 20) do

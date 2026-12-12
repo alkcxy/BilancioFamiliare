@@ -66,14 +66,23 @@ async function destroy(id: number) {
 }
 
 async function realize(payload: { id: number; date: string }) {
+  await plannedAction(() => operationService.realize(payload.id, payload.date), 'Errore di conferma.')
+}
+
+async function suppress(payload: { id: number; date: string }) {
+  if (!confirm('Eliminare questa occorrenza prevista?')) return
+  await plannedAction(() => operationService.suppress(payload.id, payload.date), 'Errore di eliminazione.')
+}
+
+async function plannedAction(action: () => Promise<unknown>, fallback: string) {
   realizeError.value = ''
   try {
-    await operationService.realize(payload.id, payload.date)
+    await action()
     // the server no longer projects that date as planned: refetch the year
     store.invalidateYear(year.value)
     await loadAll()
   } catch (e) {
-    realizeError.value = e instanceof Error ? e.message : 'Errore di conferma.'
+    realizeError.value = e instanceof Error ? e.message : fallback
   }
 }
 </script>
@@ -102,8 +111,8 @@ async function realize(payload: { id: number; date: string }) {
       Impossibile caricare le operazioni. Ricarica la pagina.
     </div>
     <div v-if="realizeError" class="alert alert-danger">
-      Conferma non riuscita: {{ realizeError }}
+      {{ realizeError }}
     </div>
-    <TableMonth :operations="filteredOps" @destroy="destroy" @realize="realize" />
+    <TableMonth :operations="filteredOps" @destroy="destroy" @realize="realize" @suppress="suppress" />
   </div>
 </template>

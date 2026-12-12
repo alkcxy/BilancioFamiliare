@@ -91,6 +91,69 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "POST /operations/:id/suppress hides one planned occurrence and it stays hidden" do
+    travel_to Date.new(2026, 6, 15) do
+      post "/operations/#{@master.id}/suppress.json", params: { date: '2026-08-01' }, headers: @headers, as: :json
+      assert_response :success
+      assert_includes JSON.parse(response.body)['suppressed'], '2026-08-01'
+
+      get calendar_month_operations_path(year: 2026, month: 8), headers: @headers, as: :json
+      rows = JSON.parse(response.body)
+      assert_empty rows.select { |o| o['planned'] == true }
+      assert_empty rows.select { |o| o['date'] == '2026-08-01' }
+    end
+
+    # still suppressed on a later read
+    travel_to Date.new(2026, 9, 10) do
+      get calendar_month_operations_path(year: 2026, month: 9), headers: @headers, as: :json
+      assert_empty JSON.parse(response.body).select { |o| o['planned'] == true }
+    end
+  end
+
+  test "suppress rejects dates that are not occurrences, bad params, and requires auth/scope" do
+    post "/operations/#{@master.id}/suppress.json", params: { date: '2026-08-02' }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+    post "/operations/#{@master.id}/suppress.json", params: { date: 'nope' }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+    post "/operations/999999/suppress.json", params: { date: '2026-08-01' }, headers: @headers, as: :json
+    assert_response :not_found
+
+    post "/operations/#{@master.id}/suppress.json", params: { date: '2026-08-01' }, as: :json
+    assert_response :unauthorized
+
+    _r, upd_token = ApiToken.create_with_token!(@user, name: 'u', scopes: ['operations:update'])
+    _r, read_token = ApiToken.create_with_token!(@user, name: 'r', scopes: ['operations:read'])
+    post "/operations/#{@master.id}/suppress.json", params: { date: '2026-08-01' }, headers: { authorization: "Bearer #{read_token}" }, as: :json
+    assert_response :forbidden
+    post "/operations/#{@master.id}/suppress.json", params: { date: '2026-08-01' }, headers: { authorization: "Bearer #{upd_token}" }, as: :json
+    assert_response :success
+  end
+
+  test "create with source_operation_id links the new operation to the rule (edit-and-confirm flow)" do
+    travel_to Date.new(2026, 6, 15) do
+      post '/operations.json', params: { operation: {
+        date: '2026-08-01', sign: '-', amount: 850, type_id: @type.id, user_id: @user.id,
+        account_id: accounts(:one).id, source_operation_id: @master.id, note: 'affitto agosto'
+      } }, headers: @headers, as: :json
+      assert_response :created
+      json = JSON.parse(response.body)
+      assert_equal @master.id, json['source_operation_id']
+      assert_equal 850.0, json['amount'].to_f
+
+      get calendar_month_operations_path(year: 2026, month: 8), headers: @headers, as: :json
+      rows = JSON.parse(response.body)
+      assert_empty rows.select { |o| o['planned'] == true }
+      assert rows.any? { |o| o['id'] == json['id'] }
+
+      post '/operations.json', params: { operation: {
+        date: '2026-08-02', sign: '-', amount: 100, type_id: @type.id, user_id: @user.id,
+        account_id: accounts(:one).id, source_operation_id: @master.id
+      } }, headers: @headers, as: :json
+      assert_response :unprocessable_content
+      assert JSON.parse(response.body)['source_operation_id']
+    end
+  end
+
   test "realize requires auth and the operations:create scope for API tokens" do
     post "/operations/#{@master.id}/realize.json", params: { date: '2026-08-01' }, as: :json
     assert_response :unauthorized

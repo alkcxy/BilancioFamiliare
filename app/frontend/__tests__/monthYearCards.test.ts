@@ -23,6 +23,7 @@ vi.mock('../services/operationService', () => ({
     getMax: vi.fn(),
     destroy: vi.fn(),
     realize: vi.fn().mockResolvedValue({}),
+    suppress: vi.fn().mockResolvedValue({ operation_id: 1, suppressed: [] }),
     periodSummary: vi.fn(),
     chartData: vi.fn().mockResolvedValue({
       per_year: { labels: [], datasets: [] },
@@ -213,6 +214,43 @@ describe('MonthView cards', () => {
     expect(yearCalls).toBeGreaterThanOrEqual(2)
     expect(wrapper.text()).not.toContain('prevista')
     wrapper.unmount()
+  })
+
+  it('a planned row has an edit link and a delete button; suppress removes the planned row', async () => {
+    route.params = { year: '2026', month: '3' }
+    vi.stubGlobal('confirm', () => true)
+    const store = useOperationsStore()
+    const planned = op({ id: null as unknown as number, planned: true, master_id: 1, date: '2026-03-15', year: 2026, month: 3, day: 15, amount: 800 })
+    const withPlanned = [...ops2026, planned] as never[]
+    store.setYear(2026, withPlanned as never)
+    let yearCalls = 0
+    vi.mocked(operationService.year).mockImplementation(async (y: number) => {
+      yearCalls++
+      const ops = y === 2026 ? (yearCalls === 1 ? withPlanned : ops2026) : ops2025
+      if (y === 2026) store.setYear(2026, ops as never)
+      return ops as never
+    })
+    vi.mocked(operationService.month).mockImplementation(async (y: number, m: number) =>
+      (store.byYear.get(y) ?? []).filter((o) => o.month === m) as never,
+    )
+
+    const wrapper = mount(MonthView, { global: { stubs } })
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    const editLinks = wrapper.findAll('router-link-stub').map((w) => w.attributes('to') ?? '')
+    expect(editLinks.some((to) => to.includes('/operations/new?from_planned=1&date=2026-03-15'))).toBe(true)
+
+    const delBtn = wrapper.find('button[title="Elimina questa occorrenza prevista"]')
+    expect(delBtn.exists()).toBe(true)
+    await delBtn.trigger('click')
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    expect(vi.mocked(operationService.suppress)).toHaveBeenCalledWith(1, '2026-03-15')
+    expect(wrapper.text()).not.toContain('prevista')
+    wrapper.unmount()
+    vi.unstubAllGlobals()
   })
 })
 

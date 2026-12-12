@@ -296,9 +296,44 @@ class OperationsController < ApplicationController
     render json: { account_id: ['conto non trovato'] }, status: :unprocessable_content
   end
 
+  # POST /operations/:id/suppress.json?date=2027-03-01
+  # Hides one planned occurrence of the master's rule (stored in the rule's suppressed list).
+  def suppress
+    date = begin
+      Date.parse(params[:date].to_s)
+    rescue ArgumentError, TypeError
+      nil
+    end
+    return render json: { error: 'invalid date' }, status: :unprocessable_content if date.nil?
+    master = Operation.find_by(id: params[:id])
+    return render json: { error: 'not found' }, status: :not_found if master.nil?
+    rule = master.recurrence_rule
+    unless rule&.active? && master.occurrence_dates(date, include_suppressed: true).include?(date)
+      return render json: { error: 'date is not a planned occurrence of this operation' }, status: :unprocessable_content
+    end
+    suppressed = Array(rule.rule['suppressed'])
+    unless suppressed.include?(date.iso8601)
+      rule.update!(rule: rule.rule.merge('suppressed' => suppressed + [date.iso8601]))
+    end
+    master.touch
+    render json: { operation_id: master.id, suppressed: rule.reload.rule['suppressed'] }
+  end
+
   # POST /operations.json
   def create
-    @operation = Operation.new(operation_params)
+    prm = operation_params
+    if prm[:source_operation_id].present?
+      master = Operation.find_by(id: prm[:source_operation_id])
+      date = begin
+        Date.parse(prm[:date].to_s)
+      rescue ArgumentError, TypeError
+        nil
+      end
+      unless master&.planned_occurrence?(date)
+        return render json: { source_operation_id: ['data non valida per la ricorrenza di questa operazione'] }, status: :unprocessable_content
+      end
+    end
+    @operation = Operation.new(prm)
     respond_to do |format|
       if @operation.save
         operation = @operation.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name]}, account: { only: [:id, :name, :iban, :kind] } })
@@ -433,6 +468,6 @@ class OperationsController < ApplicationController
 
     # Never trust parameters from the scary internet, only allow the white list through.
     def operation_params
-      params.require(:operation).permit(:note, :raw_note, :date, :sign, :amount, :type_id, :user_id, :account_id, :repeat, :interval_repeat, :type_repeat, :week_repeat, :wday_repeat, :last_date_repeat, :day_of_month_repeat, withdrawal_ids: [])
+      params.require(:operation).permit(:note, :raw_note, :date, :sign, :amount, :type_id, :user_id, :account_id, :repeat, :interval_repeat, :type_repeat, :week_repeat, :wday_repeat, :last_date_repeat, :day_of_month_repeat, :source_operation_id, withdrawal_ids: [])
     end
 end

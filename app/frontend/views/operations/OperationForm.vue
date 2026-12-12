@@ -36,6 +36,9 @@ const existingWithdrawalIds = ref<number[]>([])
 const existingIncomeWithdrawalId = ref<number | null>(null)
 const incomeCandidates = ref<IncomeCandidate[]>([])
 
+// set when creating from a planned occurrence (edit-and-confirm flow)
+const sourceOperationId = ref<number | null>(null)
+
 // repeater fields (prefilled from the persisted rule on edit)
 const repeat = ref(0)
 const intervalRepeat = ref<number | null>(null)
@@ -316,6 +319,18 @@ onMounted(async () => {
     dayOfMonthRepeat.value = op.day_of_month_repeat ?? ''
   } else {
     const q = route.query
+    if (q.from_planned) {
+      // edit-and-confirm a planned occurrence: prefill from the master, date from the query
+      const master = await operationService.get(q.from_planned as string)
+      sourceOperationId.value = Number(q.from_planned)
+      if (q.date) date.value = q.date as string
+      typeId.value = master.type_id
+      userId.value = master.user_id
+      accountId.value = master.account_id ?? null
+      sign.value = master.sign
+      amount.value = master.amount
+      note.value = master.note ?? ''
+    }
     if (q.type_id) {
       const qt = types.value.find((t) => t.id === Number(q.type_id))
       if (qt && qt.disabled !== true && !parentTypeIds.value.has(qt.id)) typeId.value = qt.id
@@ -376,6 +391,7 @@ async function submit() {
     note: note.value,
     withdrawal_ids: payloadWithdrawalIds.value,
   }
+  if (sourceOperationId.value) payload.source_operation_id = sourceOperationId.value
 
   // always sent, also on edit: repeat=0 deactivates an existing rule
   payload.repeat = repeat.value === 1 ? 1 : 0

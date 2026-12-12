@@ -34,14 +34,21 @@ module Repeatable
 
   # Virtual occurrences of this master up to horizon (inclusive). A missing
   # rule, an inactive rule or an invalid interval yield no occurrences; a
-  # missing/invalid last_date means "repeat until the horizon".
-  def occurrence_dates(horizon)
+  # missing/invalid last_date means "repeat until the horizon". Dates listed
+  # in the rule's suppressed array are skipped unless include_suppressed.
+  def occurrence_dates(horizon, include_suppressed: false)
     rule = recurrence_rule
     return [] unless rule&.active?
-    Repeatable.occurrence_dates(rule.rule, start_date, horizon)
+    Repeatable.occurrence_dates(rule.rule, start_date, horizon, include_suppressed: include_suppressed)
   end
 
-  def self.occurrence_dates(rule, start_date, horizon)
+  def planned_occurrence?(date)
+    return false if date.nil?
+    rule = recurrence_rule
+    rule&.active? && occurrence_dates(date).include?(date)
+  end
+
+  def self.occurrence_dates(rule, start_date, horizon, include_suppressed: false)
     return [] if rule.blank? || start_date.blank? || horizon.blank?
     r = rule.with_indifferent_access
     interval = r[:interval].to_i
@@ -51,6 +58,7 @@ module Repeatable
     rescue ArgumentError, TypeError
       nil
     end
+    suppressed = Array(r[:suppressed]).filter_map { |d| Date.parse(d.to_s) rescue nil }.to_set
     dates = []
     i = 1
     while i <= MAX_OCCURRENCES
@@ -58,7 +66,7 @@ module Repeatable
       break if d.nil?
       break if last_date && d > last_date
       break if d > horizon
-      dates << d
+      dates << d if include_suppressed || !suppressed.include?(d)
       i += 1
     end
     dates
