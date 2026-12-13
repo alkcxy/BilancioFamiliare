@@ -79,13 +79,13 @@ async function submit() {
     </div>
     <form novalidate @submit.prevent="submit">
       <div class="row mb-3">
-        <label for="wd-date" class="col-sm-2 col-form-label">Data</label>
+        <label for="wd-date" class="col-sm-2 col-form-label required-star">Data</label>
         <div class="col-sm-10">
           <input id="wd-date" v-model="date" type="date" class="form-control" required />
         </div>
       </div>
       <div class="row mb-3">
-        <label for="wd-user" class="col-sm-2 col-form-label">Utente</label>
+        <label for="wd-user" class="col-sm-2 col-form-label required-star">Utente</label>
         <div class="col-sm-10">
           <select id="wd-user" v-model.number="userId" class="form-control" required>
             <option v-for="u in users" :key="u.id" :value="u.id">{{ u.name }}</option>

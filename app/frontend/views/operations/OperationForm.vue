@@ -453,7 +453,7 @@ async function submit() {
     <form novalidate @submit.prevent="submit">
 
       <div class="row mb-3">
-        <label for="op-date" class="col-sm-2 col-form-label">Data</label>
+        <label for="op-date" class="col-sm-2 col-form-label required-star">Data</label>
         <div class="col-sm-10">
           <input id="op-date" v-model="date" type="date" class="form-control" required />
         </div>
@@ -482,7 +482,7 @@ async function submit() {
       />
 
       <div class="row mb-3">
-        <label for="op-type" class="col-sm-2 col-form-label">Tipo</label>
+        <label for="op-type" class="col-sm-2 col-form-label required-star">Tipo</label>
         <div class="col-sm-10">
           <div class="position-relative">
             <input id="op-type" v-model="typeQuery" type="text" class="form-control"
@@ -503,7 +503,7 @@ async function submit() {
       </div>
 
       <div class="row mb-3">
-        <label for="op-user" class="col-sm-2 col-form-label">Utente</label>
+        <label for="op-user" class="col-sm-2 col-form-label required-star">Utente</label>
         <div class="col-sm-10">
           <select id="op-user" v-model.number="userId" class="form-control" required>
             <option :value="null" disabled>Seleziona</option>
@@ -513,7 +513,7 @@ async function submit() {
       </div>
 
       <div class="row mb-3">
-        <label for="op-account" class="col-sm-2 col-form-label">Conto</label>
+        <label for="op-account" class="col-sm-2 col-form-label" :class="{ 'required-star': !isEdit }">Conto</label>
         <div class="col-sm-10">
           <select id="op-account" v-model.number="accountId" class="form-control">
             <option :value="null">Nessuno</option>
@@ -523,7 +523,7 @@ async function submit() {
       </div>
 
       <div class="row mb-3">
-        <label for="op-sign" class="col-sm-2 col-form-label">Segno</label>
+        <label for="op-sign" class="col-sm-2 col-form-label required-star">Segno</label>
         <div class="col-sm-10">
           <select id="op-sign" v-model="sign" class="form-control" required>
             <option value="">Seleziona</option>
@@ -534,7 +534,7 @@ async function submit() {
       </div>
 
       <div class="row mb-3">
-        <label for="op-amount" class="col-sm-2 col-form-label">Importo</label>
+        <label for="op-amount" class="col-sm-2 col-form-label required-star">Importo</label>
         <div class="col-sm-10">
           <input id="op-amount" v-model.number="amount" type="number" step="0.01" class="form-control mb-2" required />
 

@@ -1,2 +1,3 @@
 table { font-size: 0.9em; }
 .negative { color: #dc3545; }
+.required-star::after { content: "*"; color: #dc3545; margin-left: 0.15em; }

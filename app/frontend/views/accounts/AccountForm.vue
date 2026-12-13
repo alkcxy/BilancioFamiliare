@@ -68,7 +68,7 @@ async function submit() {
     </div>
     <form novalidate @submit.prevent="submit">
       <div class="row mb-3">
-        <label for="account-name" class="col-sm-2 col-form-label">Nome</label>
+        <label for="account-name" class="col-sm-2 col-form-label required-star">Nome</label>
         <div class="col-sm-10">
           <input id="account-name" v-model="account.name" type="text" class="form-control" required />
           <div v-if="submitted && !account.name?.trim()" class="alert alert-danger mt-1 mb-0 py-1">
@@ -105,14 +105,14 @@ async function submit() {
       </div>
 
       <div class="row mb-3">
-        <label for="account-opening-balance" class="col-sm-2 col-form-label">Saldo iniziale</label>
+        <label for="account-opening-balance" class="col-sm-2 col-form-label required-star">Saldo iniziale</label>
         <div class="col-sm-10">
           <input id="account-opening-balance" v-model.number="account.opening_balance" type="number" step="0.01" class="form-control" />
         </div>
       </div>
 
       <div class="row mb-3">
-        <label for="account-opening-date" class="col-sm-2 col-form-label">Tracciamento dal</label>
+        <label for="account-opening-date" class="col-sm-2 col-form-label required-star">Tracciamento dal</label>
         <div class="col-sm-10">
           <input id="account-opening-date" v-model="account.opening_date" type="date" class="form-control" />
           <div class="form-text">I movimenti prima di questa data sono assorbiti nel saldo iniziale.</div>

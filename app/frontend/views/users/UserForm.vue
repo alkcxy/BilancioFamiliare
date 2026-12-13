@@ -57,25 +57,25 @@ async function submit() {
     </div>
     <form novalidate @submit.prevent="submit">
       <div class="row mb-3">
-        <label for="user-name" class="col-sm-2 col-form-label">Nome</label>
+        <label for="user-name" class="col-sm-2 col-form-label required-star">Nome</label>
         <div class="col-sm-10">
           <input id="user-name" v-model="name" type="text" class="form-control" required />
         </div>
       </div>
       <div class="row mb-3">
-        <label for="user-email" class="col-sm-2 col-form-label">Email</label>
+        <label for="user-email" class="col-sm-2 col-form-label required-star">Email</label>
         <div class="col-sm-10">
           <input id="user-email" v-model="email" type="email" class="form-control" required />
         </div>
       </div>
       <div class="row mb-3">
-        <label for="user-password" class="col-sm-2 col-form-label">Password</label>
+        <label for="user-password" class="col-sm-2 col-form-label" :class="{ 'required-star': !isEdit }">Password</label>
         <div class="col-sm-10">
           <input id="user-password" v-model="password" type="password" class="form-control" :required="!isEdit" minlength="8" />
         </div>
       </div>
       <div class="row mb-3">
-        <label for="user-password-confirm" class="col-sm-2 col-form-label">Conferma Password</label>
+        <label for="user-password-confirm" class="col-sm-2 col-form-label" :class="{ 'required-star': !isEdit }">Conferma Password</label>
         <div class="col-sm-10">
           <input id="user-password-confirm" v-model="passwordConfirmation" type="password" class="form-control" :required="!isEdit" minlength="8" />
           <div v-if="submitted && password !== passwordConfirmation" class="alert alert-danger mt-1 py-1 mb-0">
