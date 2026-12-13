@@ -66,13 +66,12 @@ describe('ForecastCard', () => {
     expect(wrapper.find('tr.detail-row').exists()).toBe(false)
   })
 
-  it('keeps the monthly detail collapsed until the toggle is clicked', async () => {
+  it('splits the 12 months into two side-by-side tables of 6 rows', () => {
     const wrapper = mount(ForecastCard, { props: { forecast: forecast(false) } })
-    const collapse = wrapper.find('.collapse')
-    expect(collapse.classes()).not.toContain('show')
-    await wrapper.find('.card-header button').trigger('click')
-    expect(wrapper.find('.collapse').classes()).toContain('show')
-    await wrapper.find('.card-header button').trigger('click')
-    expect(wrapper.find('.collapse').classes()).not.toContain('show')
+    const cols = wrapper.findAll('.col-lg-6')
+    expect(cols).toHaveLength(2)
+    expect(cols[0].findAll('tr.month-row')).toHaveLength(6)
+    expect(cols[1].findAll('tr.month-row')).toHaveLength(6)
+    expect(wrapper.findAll('tr.month-row')).toHaveLength(12)
   })
 })
