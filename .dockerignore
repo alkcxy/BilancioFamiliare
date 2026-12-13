@@ -53,3 +53,10 @@ Dockerfile*
 *.sql.bz2
 
 DOCKER_DEVELOPMENT.md
+
+# --- Build artifacts e worktree: mai nel context dell'immagine ---
+.worktrees/
+/public/vite/
+/public/vite-dev/
+/public/vite-test/
+**/node_modules/
