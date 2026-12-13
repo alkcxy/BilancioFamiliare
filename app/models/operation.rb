@@ -562,8 +562,20 @@ class Operation < ApplicationRecord
     from = Date.new(cy, cm, 1)
     to = (from >> 11).end_of_month
     planned = planned_occurrences(from_date: from, to_date: to, include_realized: true)
-    planned_spending = planned.select { |o| o.sign == '-' && spending_ids.include?(o.type_id) }
-    planned_income = planned.select { |o| o.sign == '+' && !spending_ids.include?(o.type_id) }
+    # the master's own date is the first occurrence (i=0): the rule only
+    # generates the following ones, so count the master itself as a recurrence
+    # when its date falls inside the forecast window (it is excluded from the
+    # historical average, so without this it would be missing entirely)
+    masters_in_window = where(id: master_ids).where(date: from..to).includes(:recurrence_rule).to_a
+                         .reject do |m|
+                           Array(m.recurrence_rule&.rule&.fetch('suppressed', nil))
+                             .filter_map { |d| Date.parse(d.to_s) rescue nil }
+                             .include?(m.date)
+                         end
+    planned_spending = planned.select { |o| o.sign == '-' && spending_ids.include?(o.type_id) } +
+                       masters_in_window.select { |o| o.sign == '-' && spending_ids.include?(o.type_id) }
+    planned_income = planned.select { |o| o.sign == '+' && !spending_ids.include?(o.type_id) } +
+                     masters_in_window.select { |o| o.sign == '+' && !spending_ids.include?(o.type_id) }
 
     all_type_ids = (avg_spending_by_type.keys | planned.map(&:type_id)).uniq
     names = Type.where(id: all_type_ids).index_by(&:id)

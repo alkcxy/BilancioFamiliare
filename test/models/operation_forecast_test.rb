@@ -136,6 +136,36 @@ class OperationForecastTest < ActiveSupport::TestCase
     end
   end
 
+  test "master dated inside the forecast window counts as a recurrence, not as average" do
+    travel_to Date.new(2026, 6, 15) do
+      (0..11).each { |i| op(sign: '+', amount: 1000, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
+      master = op(sign: '-', amount: 800, type: @type_rent, date: Date.new(2026, 6, 1))
+      make_recurring(master)
+      future = op(sign: '-', amount: 200, type: @type_food, date: Date.new(2026, 8, 10))
+      make_recurring(future, day_of_month: 10)
+
+      f = Operation.forecast_12m(Date.new(2026, 6, 15))
+      june = f[:months].first
+      august = f[:months][2]
+      # master dated in the current month: projected as recurrence, not average
+      rent = june[:by_type].find { |t| t[:type_id] == @type_rent.id }
+      assert_equal 800.0, rent[:recurrence].to_f
+      assert_equal 0.0, rent[:average].to_f
+      assert_equal 800.0, june[:total].to_f
+      assert_equal 800.0, june[:recurrences].to_f
+      # master dated in a future month: same, in that month
+      food = august[:by_type].find { |t| t[:type_id] == @type_food.id }
+      assert_equal 200.0, food[:recurrence].to_f
+      assert_equal 0.0, food[:average].to_f
+      # august: rent rule occurrence (800, i=1) + food master itself (200)
+      assert_equal 1000.0, august[:total].to_f
+      assert_equal 1000.0, august[:recurrences].to_f
+      # july: rule occurrence of the rent master (i=1)
+      july = f[:months][1]
+      assert_equal 800.0, july[:recurrences].to_f
+    end
+  end
+
   test "historical average excludes master operations with an active rule (no double count)" do
     travel_to Date.new(2026, 6, 15) do
       (0..11).each { |i| op(sign: '+', amount: 1000, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
