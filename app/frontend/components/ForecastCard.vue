@@ -7,8 +7,13 @@ import type { Forecast } from '../types'
 const props = defineProps<{ forecast: Forecast }>()
 
 const showDetail = ref(false)
+const expandedMonth = ref<number | null>(null)
 
 const monthLabel = (m: { year: number; month: number }) => `${MONTHS[m.month - 1].abbr} ${m.year}`
+
+const toggleMonth = (k: number) => {
+  expandedMonth.value = expandedMonth.value === k ? null : k
+}
 
 const balanceClass = (balance: number) => (balance < 0 ? 'text-danger' : 'text-success')
 
@@ -39,7 +44,7 @@ const summaryClass = computed(() => (props.forecast.over ? 'text-danger' : 'text
       <p class="mb-3 small text-muted">
         Come si calcola: per ogni mese, uscite = ricorrenze attive + media per categoria degli
         ultimi 12 mesi; entrate = ricorrenze attive + media storica degli ultimi 12 mesi.
-        Saldo = entrate − uscite del mese.
+        Saldo = entrate − uscite del mese. Clicca su un mese per il dettaglio per categoria.
       </p>
       <div class="collapse" :class="{ show: showDetail }">
         <div class="table-responsive">
@@ -55,14 +60,49 @@ const summaryClass = computed(() => (props.forecast.over ? 'text-danger' : 'text
               </tr>
             </thead>
             <tbody>
-              <tr v-for="m in forecast.months" :key="`${m.year}-${m.month}`">
-                <td>{{ monthLabel(m) }}</td>
-                <td>{{ currency(m.income) }}</td>
-                <td class="d-none d-sm-table-cell">{{ currency(m.recurrences) }}</td>
-                <td class="d-none d-sm-table-cell">{{ currency(m.averages) }}</td>
-                <td>{{ currency(m.total) }}</td>
-                <td :class="balanceClass(m.balance)">{{ currency(m.balance) }}</td>
-              </tr>
+              <template v-for="(m, k) in forecast.months" :key="`${m.year}-${m.month}`">
+                <tr class="month-row" @click="toggleMonth(k)">
+                  <td>
+                    <button
+                      type="button"
+                      class="btn btn-link btn-sm p-0 align-baseline me-1"
+                      :aria-expanded="expandedMonth === k"
+                      :aria-label="`Dettaglio per categoria di ${monthLabel(m)}`"
+                      :title="`Dettaglio per categoria di ${monthLabel(m)}`"
+                      @click.stop="toggleMonth(k)"
+                    >{{ expandedMonth === k ? '▾' : '▸' }}</button>
+                    {{ monthLabel(m) }}
+                  </td>
+                  <td>{{ currency(m.income) }}</td>
+                  <td class="d-none d-sm-table-cell">{{ currency(m.recurrences) }}</td>
+                  <td class="d-none d-sm-table-cell">{{ currency(m.averages) }}</td>
+                  <td>{{ currency(m.total) }}</td>
+                  <td :class="balanceClass(m.balance)">{{ currency(m.balance) }}</td>
+                </tr>
+                <tr v-if="expandedMonth === k" class="detail-row">
+                  <td colspan="6">
+                    <p v-if="!m.by_type.length" class="text-muted small mb-1">Nessuna uscita prevista per questo mese.</p>
+                    <table v-else class="table table-sm mb-1">
+                      <thead>
+                        <tr>
+                          <th>Categoria</th>
+                          <th>Ricorrenze</th>
+                          <th>Media 12 mesi</th>
+                          <th>Totale</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr v-for="t in m.by_type" :key="t.type_id">
+                          <td>{{ t.name }}</td>
+                          <td>{{ currency(t.recurrence) }}</td>
+                          <td>{{ currency(t.average) }}</td>
+                          <td>{{ currency(t.amount) }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              </template>
             </tbody>
           </table>
         </div>

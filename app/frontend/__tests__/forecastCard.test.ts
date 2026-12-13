@@ -51,6 +51,21 @@ describe('ForecastCard', () => {
     expect(firstRow.text()).toContain('1200,00')
   })
 
+  it('expands a month row to show the per-category recurrence vs average split', async () => {
+    const wrapper = mount(ForecastCard, { props: { forecast: forecast(false) } })
+    expect(wrapper.findAll('tbody tr')).toHaveLength(12)
+    await wrapper.find('tr.month-row').trigger('click')
+    expect(wrapper.findAll('tr.month-row')).toHaveLength(12)
+    const detail = wrapper.find('tr.detail-row')
+    expect(detail.exists()).toBe(true)
+    expect(detail.text()).toContain('Categoria')
+    expect(detail.text()).toContain('Affitto')
+    expect(detail.text()).toContain('800,00')
+    expect(detail.text()).toContain('0,00')
+    await wrapper.find('tr.month-row').trigger('click')
+    expect(wrapper.find('tr.detail-row').exists()).toBe(false)
+  })
+
   it('keeps the monthly detail collapsed until the toggle is clicked', async () => {
     const wrapper = mount(ForecastCard, { props: { forecast: forecast(false) } })
     const collapse = wrapper.find('.collapse')
