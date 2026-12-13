@@ -150,15 +150,18 @@ jobs:
 
       - name: Compare FROM lines
         run: |
-          dev_bases=$(grep '^FROM' Dockerfile | awk '{print $2}' | sort)
-          prod_bases=$(grep '^FROM' Dockerfile.prod | awk '{print $2}' | sort)
+          # Compare base image versions, ignoring distro/slim variants:
+          # prod may use slim variants of the same bases used in dev.
+          norm_bases() { grep '^FROM' "$1" | awk '{print $2}' | sed -E 's/-(slim|bookworm|bullseye|alpine)//g' | sort -u; }
+          dev_bases=$(norm_bases Dockerfile)
+          prod_bases=$(norm_bases Dockerfile.prod)
           if [ "$dev_bases" != "$prod_bases" ]; then
-            echo "Dockerfile and Dockerfile.prod use different base images:"
+            echo "Dockerfile and Dockerfile.prod use different base image versions:"
             echo "dev:  $dev_bases"
             echo "prod: $prod_bases"
             exit 1
           fi
-          echo "Base images match: $dev_bases"
+          echo "Base image versions match: $dev_bases"
 
   check-pr-title:
     name: Verify PR title follows conventions
