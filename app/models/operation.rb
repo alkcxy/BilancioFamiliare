@@ -652,7 +652,11 @@ class Operation < ApplicationRecord
     planned_income = planned_of_kind(planned + masters_in_window, spending_ids, :income)
 
     all_type_ids = (avg_spending_by_type.keys | planned.map(&:type_id)).uniq
-    names = Type.where(id: all_type_ids).index_by(&:id)
+    types = Type.where(id: all_type_ids).index_by(&:id)
+    names = types.transform_values(&:name)
+    # blend factor for the limit adjustment: 0 = full limit, 1 = keep the full
+    # historical average; 0.5 halves the gap between the two
+    blend = Rails.application.config.bilancio[:forecast_limit_blend] || 0.5
 
     months = (0..11).map do |k|
       first = from >> k
@@ -663,7 +667,12 @@ class Operation < ApplicationRecord
       by_type = type_ids.map do |tid|
         avg = avg_spending_by_type[tid] || 0.0
         rec = recur[tid] || 0.0
-        { type_id: tid, name: names[tid]&.name || "Altro", amount: (avg + rec).round(2), average: avg.round(2), recurrence: rec.round(2) }
+        limit = effective_monthly_limit(types[tid], first.year, first.month)
+        # when the historical average exceeds the monthly limit, assume the user
+        # intends to cut spending toward the limit but not all the way: blend
+        # limit and average instead of dropping the history entirely
+        avg_adj = limit && avg > limit ? limit + blend * (avg - limit) : avg
+        { type_id: tid, name: names[tid] || "Altro", amount: (avg_adj + rec).round(2), average: avg_adj.round(2), limit: limit&.round(2), recurrence: rec.round(2) }
       end.sort_by { |e| -e[:amount] }
       total = by_type.sum { |e| e[:amount] }
       rec_total = recur.values.sum
