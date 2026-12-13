@@ -56,6 +56,19 @@ class RepeatableTest < ActiveSupport::TestCase
     assert_nil RecurrenceRule.find_by(operation_id: op.id)
   end
 
+  test "destroying the master never deletes realized operations, only unlinks them" do
+    op = create_master
+    travel_to Date.new(2026, 3, 20) do
+      Operation.materialize_due!
+      child_ids = Operation.where(source_operation_id: op.id).pluck(:id)
+      assert_equal 2, child_ids.size
+      op.destroy
+      survivors = Operation.where(id: child_ids)
+      assert_equal child_ids.size, survivors.count
+      assert(survivors.all? { |c| c.source_operation_id.nil? })
+    end
+  end
+
   test "occurrence dates for monthly day_of_month stop at last_date" do
     op = create_master
     dates = op.occurrence_dates(Date.new(2026, 12, 31))
