@@ -65,6 +65,7 @@ yarn vite dev   # dev server HMR del frontend
 
 ## Produzione e CI
 
+- **Prima di taggare una release, il branch di default locale deve essere pulito e allineato**: `git fetch origin`, poi `git status` pulito e `git rev-parse HEAD` == `git rev-parse origin/master`. Dopo il tag, verifica che `git rev-parse vX.Y.Z^{commit}` punti al commit di merge previsto. Mai taggare da una checkout vecchia o sporca — un tag sul commit sbagliato pubblica un'immagine sbagliata.
 - L'immagine di produzione è costruita dal workflow GitHub Actions `docker-build.yml` da **`Dockerfile.prod`** (push su Docker Hub come `alkcxy/bilancio:<tag>` al push su `master`, ai tag `v*` e alle PR con etichetta `build-docker`).
 - La produzione gira con `docker compose -f docker-compose.yml -f docker-compose.prod.yml up` con `BILANCIO_VERSION` impostata. Il servizio `as` deve mantenere il CMD di default dell'immagine (`entrypoint.prod.sh`, che esegue `db:migrate` prima di `rails s`) — vedi la sezione Migrazioni.
 - `pr-gate.yml` gira a ogni PR verso `master`: test Rails, test frontend, check delle basi dei Dockerfile e job `migration-guard` (`bin/check-migrations origin/master` + diff dello schema migrando da zero).
@@ -77,6 +78,7 @@ L'upgrade Rails 5.2 → 8.1 e la riscrittura AngularJS → Vue 3/Vite (PR #84) s
 ## Convenzioni di sviluppo
 
 - **Backend:** convenzioni standard di Rails. I modelli usano hook `before_save` per normalizzare le colonne `year`, `month`, `day` per query efficienti.
+- **La nuova logica di business vive nel backend, mai nel frontend.** Per i lavori nuovi, totali, medie, saldi e riepiloghi sono calcolati lato server e inviati già pronti — aggiungi/estendi un endpoint JSON invece di ricalcolare lato client. Debito noto: i totali di visualizzazione in `TableMonth`/`TableYear`/`YearView`/`WithdrawalShow`/`OperationForm` (via `sumAmounts` in `app/frontend/utils/operationsGrouping.ts`) sono ancora calcolati lato client; tracciati come storie di follow-up, non rifattorizzarli di passaggio.
 - **Frontend:** Vue 3 SFC in `app/frontend/` (entry point `app/frontend/entrypoints/application.ts`), serviti via `vite_javascript_tag` dal layout `vue` (`app/views/layouts/vue.html.erb`).
 - **API/Auth:** JWT (token in `sessionStorage`, inviato tramite il wrapper fetch `lib/api.ts` e lo store Pinia `stores/auth.ts`) più Authelia SSO (`SsoController`; vedi `docs/authelia-production-setup.md`).
 - **Nomi:** i modelli sono in inglese (`Operation`, `Withdrawal`), ma parte della terminologia DB/dominio usa il contesto italiano (`Bilancio`, `Operazioni`).

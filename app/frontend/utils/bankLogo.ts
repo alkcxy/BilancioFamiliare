@@ -1,4 +1,4 @@
-// Keyword in the account name -> local SVG in public/logos.
+// Keyword in the account name -> local logo file (SVG/PNG) in public/logos.
 // Longer keywords are matched first so specific names win (e.g. bancoposta over banco).
 const LOGO_BY_KEYWORD: Record<string, string> = {
   moneyfarm: '/logos/moneyfarm.png',
