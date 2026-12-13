@@ -12,7 +12,7 @@ module Repeatable
 
     after_save :sync_recurrence_rule
 
-    def self.set_start_date s_date=nil
+    def self.set_start_date(s_date = nil)
       @s_date = s_date
       def self.s_date
         @s_date
@@ -20,11 +20,11 @@ module Repeatable
     end
 
     def start_date
-      ((self.class.s_date && method(self.class.s_date).call) || super)
+      (self.class.s_date && method(self.class.s_date).call) || super
     end
 
-    def start_date= start_date
-      ((self.class.s_date && method("#{self.class.s_date}=").call(start_date)) || super)
+    def start_date=(start_date)
+      (self.class.s_date && method("#{self.class.s_date}=").call(start_date)) || super
     end
   end
 
@@ -39,26 +39,45 @@ module Repeatable
   def occurrence_dates(horizon, include_suppressed: false)
     rule = recurrence_rule
     return [] unless rule&.active?
+
     Repeatable.occurrence_dates(rule.rule, start_date, horizon, include_suppressed: include_suppressed)
   end
 
   def planned_occurrence?(date)
     return false if date.nil?
+
     rule = recurrence_rule
     rule&.active? && occurrence_dates(date).include?(date)
   end
 
+  # Parses a list of date strings (e.g. the rule's suppressed array) into a
+  # Set of Date, skipping unparseable entries.
+  def self.parse_date_list(list)
+    Array(list).filter_map do |d|
+      Date.parse(d.to_s)
+    rescue StandardError
+      nil
+    end.to_set
+  end
+
+  def self.align_to_wday(d, wday)
+    d += 1.day while d.wday != wday
+    d
+  end
+
   def self.occurrence_dates(rule, start_date, horizon, include_suppressed: false)
     return [] if rule.blank? || start_date.blank? || horizon.blank?
+
     r = rule.with_indifferent_access
     interval = r[:interval].to_i
     return [] if interval < 1 || !REPEAT_TYPES.include?(r[:type].to_i)
+
     last_date = begin
       Date.parse(r[:last_date].to_s)
     rescue ArgumentError, TypeError
       nil
     end
-    suppressed = Array(r[:suppressed]).filter_map { |d| Date.parse(d.to_s) rescue nil }.to_set
+    suppressed = parse_date_list(r[:suppressed])
     dates = []
     i = 1
     while i <= MAX_OCCURRENCES
@@ -66,6 +85,7 @@ module Repeatable
       break if d.nil?
       break if last_date && d > last_date
       break if d > horizon
+
       dates << d if include_suppressed || !suppressed.include?(d)
       i += 1
     end
@@ -78,18 +98,14 @@ module Repeatable
     when 1
       start_date + (interval * i).days
     when 2
-      d = start_date + (interval * i).weeks
-      wday = r[:wday].to_i
-      d += 1.day while d.wday != wday
-      d
+      align_to_wday(start_date + (interval * i).weeks, r[:wday].to_i)
     when 3
       d = (start_date + (interval * i).months).beginning_of_month
       if r[:day_of_month].present?
         target = [r[:day_of_month].to_i, d.end_of_month.day].min
         d + (target - 1).days
       else
-        wday = r[:wday].to_i
-        d += 1.day while d.wday != wday
+        d = align_to_wday(d, r[:wday].to_i)
         month = d.month
         d += (r[:week].to_i - 1).weeks
         d -= 1.week if d.month != month
@@ -104,14 +120,15 @@ module Repeatable
   # saves/touches of an operation never deactivate an existing rule.
   def sync_recurrence_rule
     return if repeat.nil?
+
     if repeat.to_i == 1
       rule = {
-        'interval' => interval_repeat.to_i,
-        'type' => type_repeat.to_i,
-        'week' => week_repeat.presence&.to_i,
-        'wday' => wday_repeat.presence&.to_i,
-        'day_of_month' => day_of_month_repeat.presence&.to_i,
-        'last_date' => last_date_repeat.presence
+        "interval" => interval_repeat.to_i,
+        "type" => type_repeat.to_i,
+        "week" => week_repeat.presence&.to_i,
+        "wday" => wday_repeat.presence&.to_i,
+        "day_of_month" => day_of_month_repeat.presence&.to_i,
+        "last_date" => last_date_repeat.presence
       }
       if recurrence_rule
         # merge over the stored rule: server-managed keys (e.g. suppressed) survive a re-save

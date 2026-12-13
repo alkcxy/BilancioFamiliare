@@ -1,4 +1,4 @@
-require 'test_helper'
+require "test_helper"
 
 class OperationForecastTest < ActiveSupport::TestCase
   setup do
@@ -6,9 +6,9 @@ class OperationForecastTest < ActiveSupport::TestCase
     @account = accounts(:one)
     Operation.delete_all
     RecurrenceRule.delete_all
-    @type_in = Type.create!(name: 'Stipendio', income: true)
-    @type_rent = Type.create!(name: 'Affitto')
-    @type_food = Type.create!(name: 'Spesa alimentare')
+    @type_in = Type.create!(name: "Stipendio", income: true)
+    @type_rent = Type.create!(name: "Affitto")
+    @type_food = Type.create!(name: "Spesa alimentare")
   end
 
   def op(sign:, amount:, type:, date:)
@@ -18,17 +18,17 @@ class OperationForecastTest < ActiveSupport::TestCase
   # create the rule directly so no occurrence auto-materializes during setup
   def make_recurring(master, interval: 1, day_of_month: 1, last_date: nil)
     master.create_recurrence_rule!(rule: {
-      'interval' => interval, 'type' => 3, 'week' => nil, 'wday' => nil,
-      'day_of_month' => day_of_month, 'last_date' => last_date
-    }, active: true)
+                                     "interval" => interval, "type" => 3, "week" => nil, "wday" => nil,
+                                     "day_of_month" => day_of_month, "last_date" => last_date
+                                   }, active: true)
   end
 
   test "forecast projects 12 months from recurrences plus historical averages, compared to avg income" do
     travel_to Date.new(2026, 6, 15) do
-      (0..11).each { |i| op(sign: '+', amount: 1200, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
-      master = op(sign: '-', amount: 800, type: @type_rent, date: Date.new(2026, 1, 1))
+      (0..11).each { |i| op(sign: "+", amount: 1200, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
+      master = op(sign: "-", amount: 800, type: @type_rent, date: Date.new(2026, 1, 1))
       make_recurring(master)
-      (0..11).each { |i| op(sign: '-', amount: 300, type: @type_food, date: Date.new(2026, 6, 5) - i.months) }
+      (0..11).each { |i| op(sign: "-", amount: 300, type: @type_food, date: Date.new(2026, 6, 5) - i.months) }
 
       f = Operation.forecast_12m(Date.new(2026, 6, 15))
       assert_equal 12, f[:months].size
@@ -44,7 +44,7 @@ class OperationForecastTest < ActiveSupport::TestCase
       assert_equal 1200.0, june[:income_averages].to_f
 
       rent = june[:by_type].find { |t| t[:type_id] == @type_rent.id }
-      assert_equal 'Affitto', rent[:name]
+      assert_equal "Affitto", rent[:name]
       assert_equal 800.0, rent[:recurrence].to_f
       assert_equal 0.0, rent[:average].to_f
 
@@ -67,9 +67,9 @@ class OperationForecastTest < ActiveSupport::TestCase
 
   test "recurrence with last_date stops projecting after it" do
     travel_to Date.new(2026, 6, 15) do
-      (0..11).each { |i| op(sign: '+', amount: 1000, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
-      master = op(sign: '-', amount: 500, type: @type_rent, date: Date.new(2026, 1, 1))
-      make_recurring(master, last_date: '2026-07-31')
+      (0..11).each { |i| op(sign: "+", amount: 1000, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
+      master = op(sign: "-", amount: 500, type: @type_rent, date: Date.new(2026, 1, 1))
+      make_recurring(master, last_date: "2026-07-31")
 
       f = Operation.forecast_12m(Date.new(2026, 6, 15))
       june = f[:months].first
@@ -83,16 +83,16 @@ class OperationForecastTest < ActiveSupport::TestCase
 
   test "inactive rules and invalid intervals do not project; disabled types still count historically" do
     travel_to Date.new(2026, 6, 15) do
-      (0..11).each { |i| op(sign: '+', amount: 1000, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
-      master_off = op(sign: '-', amount: 500, type: @type_rent, date: Date.new(2026, 1, 1))
+      (0..11).each { |i| op(sign: "+", amount: 1000, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
+      master_off = op(sign: "-", amount: 500, type: @type_rent, date: Date.new(2026, 1, 1))
       make_recurring(master_off)
       master_off.recurrence_rule.update!(active: false)
-      master_bad = op(sign: '-', amount: 400, type: @type_food, date: Date.new(2026, 1, 1))
+      master_bad = op(sign: "-", amount: 400, type: @type_food, date: Date.new(2026, 1, 1))
       make_recurring(master_bad, interval: 0)
       # disabled type with historical debits still counts in the average
       # (history is booked while the type is enabled, then the type is disabled)
-      type_old = Type.create!(name: 'Vecchia categoria')
-      (0..11).each { |i| op(sign: '-', amount: 60, type: type_old, date: Date.new(2026, 6, 5) - i.months) }
+      type_old = Type.create!(name: "Vecchia categoria")
+      (0..11).each { |i| op(sign: "-", amount: 60, type: type_old, date: Date.new(2026, 6, 5) - i.months) }
       type_old.update!(disabled: true)
 
       f = Operation.forecast_12m(Date.new(2026, 6, 15))
@@ -101,13 +101,13 @@ class OperationForecastTest < ActiveSupport::TestCase
       assert_equal 0.0, june[:recurrences].to_f
       f[:months].each { |m| assert_equal 0.0, m[:recurrences].to_f }
       # invalid interval: master_bad is excluded from the average (rule active) and never projected
-      assert_nil june[:by_type].find { |t| t[:type_id] == @type_food.id }
+      assert_nil(june[:by_type].find { |t| t[:type_id] == @type_food.id })
       # deactivated rule: master_off falls back to the historical average (500/12)
       rent = june[:by_type].find { |t| t[:type_id] == @type_rent.id }
       assert_equal 0.0, rent[:recurrence].to_f
       assert_in_delta 500.0 / 12, rent[:average].to_f, 0.01
       # disabled type still counts historically
-      old = june[:by_type].find { |t| t[:name] == 'Vecchia categoria' }
+      old = june[:by_type].find { |t| t[:name] == "Vecchia categoria" }
       assert_in_delta 60.0, old[:average].to_f, 0.01
       assert_in_delta 60.0 + 500.0 / 12, june[:total].to_f, 0.01
     end
@@ -115,10 +115,10 @@ class OperationForecastTest < ActiveSupport::TestCase
 
   test "income recurrence projects as planned income and is excluded from the income average" do
     travel_to Date.new(2026, 6, 15) do
-      (0..11).each { |i| op(sign: '+', amount: 1200, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
-      salary_master = op(sign: '+', amount: 1300, type: @type_in, date: Date.new(2026, 1, 10))
+      (0..11).each { |i| op(sign: "+", amount: 1200, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
+      salary_master = op(sign: "+", amount: 1300, type: @type_in, date: Date.new(2026, 1, 10))
       make_recurring(salary_master, day_of_month: 10)
-      master = op(sign: '-', amount: 800, type: @type_rent, date: Date.new(2026, 1, 1))
+      master = op(sign: "-", amount: 800, type: @type_rent, date: Date.new(2026, 1, 1))
       make_recurring(master)
 
       f = Operation.forecast_12m(Date.new(2026, 6, 15))
@@ -138,10 +138,10 @@ class OperationForecastTest < ActiveSupport::TestCase
 
   test "master dated inside the forecast window counts as a recurrence, not as average" do
     travel_to Date.new(2026, 6, 15) do
-      (0..11).each { |i| op(sign: '+', amount: 1000, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
-      master = op(sign: '-', amount: 800, type: @type_rent, date: Date.new(2026, 6, 1))
+      (0..11).each { |i| op(sign: "+", amount: 1000, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
+      master = op(sign: "-", amount: 800, type: @type_rent, date: Date.new(2026, 6, 1))
       make_recurring(master)
-      future = op(sign: '-', amount: 200, type: @type_food, date: Date.new(2026, 8, 10))
+      future = op(sign: "-", amount: 200, type: @type_food, date: Date.new(2026, 8, 10))
       make_recurring(future, day_of_month: 10)
 
       f = Operation.forecast_12m(Date.new(2026, 6, 15))
@@ -168,9 +168,9 @@ class OperationForecastTest < ActiveSupport::TestCase
 
   test "historical average excludes master operations with an active rule (no double count)" do
     travel_to Date.new(2026, 6, 15) do
-      (0..11).each { |i| op(sign: '+', amount: 1000, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
+      (0..11).each { |i| op(sign: "+", amount: 1000, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
       # master itself is a debit in the window: it must not add to the average on top of the recurrence
-      master = op(sign: '-', amount: 800, type: @type_rent, date: Date.new(2026, 5, 1))
+      master = op(sign: "-", amount: 800, type: @type_rent, date: Date.new(2026, 5, 1))
       make_recurring(master)
 
       f = Operation.forecast_12m(Date.new(2026, 6, 15))

@@ -24,8 +24,9 @@ class Operation < ApplicationRecord
   belongs_to :user, touch: true
   belongs_to :account, optional: true
   # set when the operation was realized from a recurrence rule (planned occurrence confirmed)
-  belongs_to :source_operation, class_name: 'Operation', optional: true
-  has_many :realized_operations, class_name: 'Operation', foreign_key: :source_operation_id, dependent: :nullify
+  # touch: keeps the master's cache fresh when a child is created/destroyed (realize, materialize)
+  belongs_to :source_operation, class_name: "Operation", optional: true, touch: true
+  has_many :realized_operations, class_name: "Operation", foreign_key: :source_operation_id, dependent: :nullify
   has_many :operation_withdrawals, dependent: :destroy
   has_many :withdrawals, through: :operation_withdrawals
 
@@ -40,14 +41,15 @@ class Operation < ApplicationRecord
   def touch_withdrawals_and_siblings
     ids = withdrawal_ids
     return if ids.empty?
+
     Withdrawal.where(id: ids).find_each do |w|
       w.sync_complete_flag!
       w.touch
     end
     Operation.joins(:operation_withdrawals)
-      .where(operation_withdrawals: { withdrawal_id: ids })
-      .where.not(id: id)
-      .update_all(updated_at: Time.current)
+             .where(operation_withdrawals: { withdrawal_id: ids })
+             .where.not(id: id)
+             .update_all(updated_at: Time.current)
   end
 
   validates :note, length: { maximum: 4000 }, presence: false
@@ -66,27 +68,29 @@ class Operation < ApplicationRecord
   before_validation :auto_link_cash_withdrawals_fifo, on: :create
 
   def type_must_be_enabled
-    if will_save_change_to_type_id? && type && type.disabled == true
-      errors.add(:type_id, "categoria disattivata")
-    end
+    return unless will_save_change_to_type_id? && type && type.disabled == true
+
+    errors.add(:type_id, "categoria disattivata")
   end
 
   def account_cannot_be_removed
-    if account_id.blank? && account_id_was.present?
-      errors.add(:account_id, "non puoi rimuovere il conto dall'operazione")
-    end
+    return unless account_id.blank? && account_id_was.present?
+
+    errors.add(:account_id, "non puoi rimuovere il conto dall'operazione")
   end
 
   # Debits on an account must not drive its balance below zero, unless the
   # account allows negative balances.
   def account_balance_stays_non_negative
-    return if sign != '-' || account_id.blank? || date.blank? || amount.blank?
+    return if sign != "-" || account_id.blank? || date.blank? || amount.blank?
+
     account = Account.find_by(id: account_id)
     return if account.nil? || account.allow_negative?
     return if date < account.opening_date
+
     projected = account.balance(date) - amount.to_f
     projected += amount.to_f if persisted? && account_id == account_id_was
-    errors.add(:account_id, 'saldo del conto insufficiente') if projected < 0
+    errors.add(:account_id, "saldo del conto insufficiente") if projected.negative?
   end
 
   # From the account's opening_date on, cash movements are tracked via transfers
@@ -102,9 +106,10 @@ class Operation < ApplicationRecord
   def withdrawals_must_be_spendable
     all_ids = withdrawal_ids.uniq
     return if all_ids.blank?
+
     selected = Withdrawal.where(id: all_ids).lock.order(:id).to_a
     if selected.size != all_ids.size
-      errors.add(:withdrawal_ids, 'prelievo non trovato')
+      errors.add(:withdrawal_ids, "prelievo non trovato")
       return
     end
     already_linked_ids = persisted? ? OperationWithdrawal.where(operation_id: id).pluck(:withdrawal_id).to_set : Set.new
@@ -114,37 +119,38 @@ class Operation < ApplicationRecord
         errors.add(:withdrawal_ids, "prelievo di un altro utente")
         next
       end
-      if sign == '+' && w.amount != amount
-        errors.add(:withdrawal_ids, "il prelievo non corrisponde all'importo dell'entrata")
-      end
+      errors.add(:withdrawal_ids, "il prelievo non corrisponde all'importo dell'entrata") if sign == "+" && w.amount != amount
       # existing links may stay even if the withdrawal became complete in the meantime
       next if already_linked_ids.include?(w.id)
-      if w.complete?
-        errors.add(:withdrawal_ids, "prelievo completo")
-      end
-      next unless sign == '+'
-      if income_linked_ids.include?(w.id)
-        errors.add(:withdrawal_ids, "prelievo già associato a un'altra entrata")
-      end
+
+      errors.add(:withdrawal_ids, "prelievo completo") if w.complete?
+      next unless sign == "+"
+
+      errors.add(:withdrawal_ids, "prelievo già associato a un'altra entrata") if income_linked_ids.include?(w.id)
     end
     return if errors[:withdrawal_ids].any?
-    if sign == '+' && all_ids.size > 1
+
+    if sign == "+" && all_ids.size > 1
       errors.add(:withdrawal_ids, "un'entrata può collegare un solo prelievo")
       return
     end
-    if sign == '-'
-      remaining = selected.sum { |w| w.remaining_amount(except: self).to_f }
-      if remaining < amount.to_f
-        errors.add(:withdrawal_ids, "i prelievi selezionati non coprono l'importo")
-      end
-    end
+    return unless sign == "-"
+
+    remaining = selected.sum { |w| w.remaining_amount(except: self).to_f }
+    return unless remaining < amount.to_f
+
+    errors.add(:withdrawal_ids, "i prelievi selezionati non coprono l'importo")
   end
 
-  scope :by_month_and_sign, lambda { |year, month, sign| by_month(year, month).joins(:type, :user).where(sign: sign).order("types.name ASC, users.name ASC, operations.day ASC") }
+  scope :by_month_and_sign, lambda { |year, month, sign|
+    by_month(year, month).joins(:type, :user).where(sign: sign).order("types.name ASC, users.name ASC, operations.day ASC")
+  }
 
-  scope :by_month, lambda { |year, month| where(year: year, month: month) }
+  scope :by_month, ->(year, month) { where(year: year, month: month) }
 
-  scope :tot_operations_per_type_per_year, lambda { | year| select("*, sum(amount) sum_amount, master_types_types.name types_name").joins(:type).merge(Type.joins(:master_type)).order("master_types_types.name ASC").group("master_types_types.id").where(year: year) }
+  scope :tot_operations_per_type_per_year, lambda { |year|
+    select("*, sum(amount) sum_amount, master_types_types.name types_name").joins(:type).merge(Type.joins(:master_type)).order("master_types_types.name ASC").group("master_types_types.id").where(year: year)
+  }
 
   def self.maximum_update(year)
     if year.blank?
@@ -158,20 +164,25 @@ class Operation < ApplicationRecord
   # reimbursements/refunds, not income. Only pure-credit types count as income.
   # Inactive types still count historically — they are only blocked for new operations.
   def self.spending_type_ids
-    Type.joins(:operations).where(operations: { sign: '-' }).distinct.pluck(:id)
+    Type.joins(:operations).where(operations: { sign: "-" }).distinct.pluck(:id)
   end
 
   # Trailing 12 months: the window ends in the current month when it already
   # has income booked, otherwise in the previous month (a partial month
   # without income would lower the average).
   def self.avg_monthly_income_12m(today, spending_type_ids)
-    cy, cm = today.year, today.month
-    has_income_this_month = where(sign: '+').where.not(type_id: spending_type_ids)
-                                             .where(year: cy, month: cm).exists?
-    end_year, end_month = has_income_this_month ? [cy, cm] : (cm == 1 ? [cy - 1, 12] : [cy, cm - 1])
+    cy = today.year
+    cm = today.month
+    has_income_this_month = where(sign: "+").where.not(type_id: spending_type_ids)
+                                            .where(year: cy, month: cm).exists?
+    end_year, end_month = if has_income_this_month
+                            [cy, cm]
+                          else
+                            (cm == 1 ? [cy - 1, 12] : [cy, cm - 1])
+                          end
     end_idx = end_year * 12 + end_month
-    income_12m = where(sign: '+').where.not(type_id: spending_type_ids)
-                         .where('year * 12 + month BETWEEN ? AND ?', end_idx - 11, end_idx).sum(:amount)
+    income_12m = where(sign: "+").where.not(type_id: spending_type_ids)
+                                 .where("year * 12 + month BETWEEN ? AND ?", end_idx - 11, end_idx).sum(:amount)
     (income_12m / 12.0).round(2)
   end
 
@@ -179,7 +190,7 @@ class Operation < ApplicationRecord
   # current and future years use the trailing 12 months.
   def self.year_income_ref(year, today, spending_type_ids)
     if year < today.year
-      income = where(year: year, sign: '+').where.not(type_id: spending_type_ids).sum(:amount)
+      income = where(year: year, sign: "+").where.not(type_id: spending_type_ids).sum(:amount)
       (income / 12.0).round(2)
     else
       avg_monthly_income_12m(today, spending_type_ids)
@@ -192,15 +203,22 @@ class Operation < ApplicationRecord
   def self.planned_occurrences(from_date:, to_date:, include_realized: false)
     rules = RecurrenceRule.where(active: true).includes(:operation).to_a
     return [] if rules.empty?
+
     masters = where(id: rules.map(&:operation_id)).includes(:type, :user, :account).index_by(&:id)
-    realized = include_realized ? Set.new : where.not(source_operation_id: nil).pluck(:source_operation_id, :date).map { |mid, d| [mid, d] }.to_set
+    realized = include_realized ? Set.new : realized_occurrence_keys
     rules.flat_map do |rule|
       master = masters[rule.operation_id]
       next [] unless master
+
       Repeatable.occurrence_dates(rule.rule, master.start_date, to_date).filter_map do |d|
         next nil if d < from_date
         next nil if realized.include?([master.id, d])
+
         occ = master.dup
+        # dup drops the loaded association targets: reattach them to avoid N+1 in the views
+        occ.type = master.type
+        occ.user = master.user
+        occ.account = master.account
         occ.date = d
         occ.year = d.year
         occ.month = d.month
@@ -212,6 +230,48 @@ class Operation < ApplicationRecord
     end
   end
 
+  # [source_operation_id, date] pairs already realized as real operations
+  def self.realized_occurrence_keys
+    where.not(source_operation_id: nil).pluck(:source_operation_id, :date).map { |mid, d| [mid, d] }.to_set
+  end
+
+  # Net amount with sign: debits negative, credits positive
+  def self.signed_amount(o)
+    o.sign == "-" ? o.amount.to_f : -o.amount.to_f
+  end
+
+  # Planned occurrences of one side: spending (debits of spending types) or
+  # income (credits of pure-credit types)
+  def self.planned_of_kind(ops, spending_ids, kind)
+    ops.select do |o|
+      if kind == :spending
+        o.sign == "-" && spending_ids.include?(o.type_id)
+      else
+        o.sign == "+" && !spending_ids.include?(o.type_id)
+      end
+    end
+  end
+
+  # Operations whose date falls inside the month starting at month_start
+  def self.in_month(ops, month_start)
+    month_end = month_start.end_of_month
+    ops.select { |o| o.date >= month_start && o.date <= month_end }
+  end
+
+  # True when the period is entirely in the future (planned occurrences apply)
+  def self.future_period?(year, month, today = Date.current)
+    month ? (year > today.year || (year == today.year && month > today.month)) : year > today.year
+  end
+
+  # ActionCable payload shared by create/update/realize/materialize
+  def self.broadcast_change(op, method)
+    payload = op.as_json(include: { type: { only: %i[id name spending_roof spending_limit] }, user: { only: %i[id name] },
+                                    account: { only: %i[id name iban kind] } })
+    ActionCable.server.broadcast "operations",
+                                 { message: payload.merge("has_recurrence_rule" => op.recurrence_rule.present?), method: method, max: op.updated_at.to_i,
+                                   year: op.year }
+  end
+
   # Turns every occurrence of an active rule whose date has passed (<= today)
   # into a real operation linked to its master (source_operation_id), unless
   # already realized. Occurrences that fail validation are skipped, so this is
@@ -220,19 +280,25 @@ class Operation < ApplicationRecord
     created = []
     rules = RecurrenceRule.where(active: true).includes(:operation).to_a
     return created if rules.empty?
-    realized = where.not(source_operation_id: nil).pluck(:source_operation_id, :date).map { |mid, d| [mid, d] }.to_set
+
+    realized = realized_occurrence_keys
     rules.each do |rule|
       master = rule.operation
       next unless master
+
       Repeatable.occurrence_dates(rule.rule, master.start_date, today).each do |d|
         next if realized.include?([master.id, d])
+
         op = new(
           note: master.note, raw_note: master.raw_note, sign: master.sign, amount: master.amount,
           type_id: master.type_id, user_id: master.user_id, account_id: master.account_id,
           date: d, source_operation_id: master.id
         )
         begin
-          created << op if op.save
+          if op.save
+            created << op
+            broadcast_change(op, "create")
+          end
         rescue ActiveRecord::RecordNotUnique
           next
         end
@@ -242,8 +308,7 @@ class Operation < ApplicationRecord
   end
 
   def self.planned_spending(ops, spending_type_ids)
-    ops.select { |o| spending_type_ids.include?(o.type_id) }
-       .sum { |o| o.sign == '-' ? o.amount.to_f : -o.amount.to_f }
+    ops.select { |o| spending_type_ids.include?(o.type_id) }.sum { |o| signed_amount(o) }
   end
 
   def self.planned_entry(o)
@@ -255,10 +320,10 @@ class Operation < ApplicationRecord
   def self.planned_by_type(ops, spending_type_ids)
     groups = ops.select { |o| spending_type_ids.include?(o.type_id) }
                 .group_by(&:type_id)
-                .transform_values { |list| list.sum { |o| o.sign == '-' ? o.amount.to_f : -o.amount.to_f } }
+                .transform_values { |list| list.sum { |o| signed_amount(o) } }
     names = Type.where(id: groups.keys).index_by(&:id)
-    groups.map { |type_id, amount| { type_id: type_id, name: names[type_id]&.name || 'Altro', amount: amount.round(2) } }
-           .sort_by { |row| -row[:amount] }
+    groups.map { |type_id, amount| { type_id: type_id, name: names[type_id]&.name || "Altro", amount: amount.round(2) } }
+          .sort_by { |row| -row[:amount] }
   end
 
   # Ready-to-render card data for the year/month pages. A month summary
@@ -270,13 +335,13 @@ class Operation < ApplicationRecord
     month = month.to_i if month
     ids = spending_type_ids
     ref = year_income_ref(year, today, ids)
-    future = month ? (year > today.year || (year == today.year && month > today.month)) : year > today.year
+    future = future_period?(year, month, today)
     if month
       relation = by_month(year, month)
       income_ref = ref
     else
       relation = where(year: year)
-      income_ref = where(year: year, sign: '+').where.not(type_id: ids).sum(:amount)
+      income_ref = where(year: year, sign: "+").where.not(type_id: ids).sum(:amount)
     end
     total = net_spending(relation, ids)
     planned = []
@@ -297,12 +362,12 @@ class Operation < ApplicationRecord
         by_type: spending_by_type_detail(relation, ids, planned),
         planned_total: planned_spending(planned, ids).round(2),
         planned_by_type: planned_by_type(planned, ids),
-        planned: planned.map { |o| planned_entry(o) },
+        planned: planned.map { |o| planned_entry(o) }
       },
       limits: period_limits(year, ref),
       savings: period_savings(year, month),
       spending_top: period_spending_top(year, month, today),
-      income_by_user: income_by_user(year),
+      income_by_user: income_by_user(year)
     }
   end
 
@@ -310,8 +375,8 @@ class Operation < ApplicationRecord
   # sorted by amount desc. Disabled income types still count historically.
   def self.income_by_user(year)
     income_type_ids = Type.where(income: true).select(:id)
-    sums = where(sign: '+', year: year).where(type_id: income_type_ids)
-              .joins(:user).group('users.id').sum(:amount)
+    sums = where(sign: "+", year: year).where(type_id: income_type_ids)
+                                       .joins(:user).group("users.id").sum(:amount)
     names = User.where(id: sums.keys).index_by(&:id)
     sums.map { |uid, amount| { user_id: uid, name: names[uid]&.name, amount: amount.to_f } }
         .sort_by { |row| -row[:amount] }
@@ -325,47 +390,46 @@ class Operation < ApplicationRecord
     limit_of = ->(t) { month ? effective_monthly_limit(t, year, month) : yearly_limit(t, year) }
     limited = Type.where(disabled: false).select { |t| (t.master_type_id || t.id) == t.id }.filter_map do |t|
       l = limit_of.call(t)
-      (l && l > 0) ? { id: t.id, name: t.name, limit: l.round(2) } : nil
+      l&.positive? ? { id: t.id, name: t.name, limit: l.round(2) } : nil
     end
     spent_by_master = Hash.new(0.0)
     period_ops.each do |o|
-      delta = o.sign == '-' ? o.amount.to_f : -o.amount.to_f
-      spent_by_master[types[o.type_id]&.master_type_id || o.type_id] += delta
+      spent_by_master[types[o.type_id]&.master_type_id || o.type_id] += signed_amount(o)
     end
     rows_all = limited.map do |x|
       spent = spent_by_master[x[:id]].round(2)
       saved = (x[:limit] - spent).round(2)
       { type_id: x[:id], name: x[:name], limit: x[:limit], spent: spent, saved: saved, pct: (saved / x[:limit] * 100).round(2) }
     end
-    saved_rows = rows_all.select { |r| r[:saved] > 0 }.sort_by { |r| [-r[:saved], r[:name]] }
+    saved_rows = rows_all.select { |r| r[:saved].positive? }.sort_by { |r| [-r[:saved], r[:name]] }
     rows = saved_rows.first(5)
     rest = saved_rows.drop(5)
     altro = nil
     if rest.any?
       altro = {
-        type_id: -1, name: 'Altro',
+        type_id: -1, name: "Altro",
         limit: rest.sum { |r| r[:limit] }.round(2),
         spent: rest.sum { |r| r[:spent] }.round(2),
         saved: rest.sum { |r| r[:saved] }.round(2),
-        pct: (rest.sum { |r| r[:saved] } / rest.sum { |r| r[:limit] } * 100).round(2),
+        pct: (rest.sum { |r| r[:saved] } / rest.sum { |r| r[:limit] } * 100).round(2)
       }
     end
     total_limit = limited.sum { |x| x[:limit] }.round(2)
     total_spent = limited.sum { |x| spent_by_master[x[:id]] }.round(2)
     variance = (total_limit - total_spent).round(2)
-    { rows: rows, altro: altro, total_limit: total_limit, total_spent: total_spent, variance: variance, over: variance < 0 }
+    { rows: rows, altro: altro, total_limit: total_limit, total_spent: total_spent, variance: variance, over: variance.negative? }
   end
 
   def self.sum_expenses_by_type(ops)
-    ops.select { |o| o.sign == '-' }.group_by(&:type_id).transform_values { |list| list.sum { |o| o.amount.to_f } }
+    ops.select { |o| o.sign == "-" }.group_by(&:type_id).transform_values { |list| list.sum { |o| o.amount.to_f } }
   end
 
-  def self.spending_top_entry(type, total, year_avg, ref_date, year, base)
+  def self.spending_top_entry(type, total, year_avg, ref_date, _year, base)
     roof_val = effective_monthly_limit(type, ref_date.year, ref_date.month)
-    roof_val = nil if roof_val.present? && roof_val < 0
+    roof_val = nil if roof_val.present? && roof_val.negative?
     entry_at = limit_entries(type).select { |x| x[:year] < ref_date.year || (x[:year] == ref_date.year && x[:month] <= ref_date.month) }
-                                 .max_by { |x| [x[:year], x[:month]] }
-    roof_from = entry_at ? format('%04d-%02d', entry_at[:year], entry_at[:month]) : nil
+                                  .max_by { |x| [x[:year], x[:month]] }
+    roof_from = entry_at ? format("%04d-%02d", entry_at[:year], entry_at[:month]) : nil
     over = !base.nil? && total > base
     {
       type_id: type.id,
@@ -375,16 +439,16 @@ class Operation < ApplicationRecord
       roof: roof_val&.round(2),
       base: base&.round(2),
       over_amount: over ? (total - base).round(2) : nil,
-      over_pct: (over && base > 0) ? ((total - base) / base * 100).round(2) : nil,
+      over_pct: over && base.positive? ? ((total - base) / base * 100).round(2) : nil,
       roof_from: roof_from,
-      disabled: type.disabled == true,
+      disabled: type.disabled == true
     }
   end
 
   def self.top_lists(entries, limit = 5)
     top_absolute = entries.sort_by { |e| -e[:total] }.first(limit)
     over = entries.select { |e| e[:over_amount] }
-    near = entries.select { |e| !e[:over_amount] && e[:base] && e[:base] > 0 && e[:total] > 0 }
+    near = entries.select { |e| !e[:over_amount] && e[:base] && e[:base].positive? && e[:total].positive? }
                   .sort_by { |e| e[:base] - e[:total] }
     top_over_amount = (over.sort_by { |e| -e[:over_amount] } + near).first(limit)
     top_over_pct = (over.sort_by { |e| -(e[:over_pct] || 0) } + near.sort_by { |e| -(e[:total] / e[:base]) }).first(limit)
@@ -411,7 +475,7 @@ class Operation < ApplicationRecord
       month_entries = month_groups.map do |type_id, total|
         type = types_by_id[type_id]
         base = effective_monthly_limit(type, ref_date.year, ref_date.month)
-        base = nil if base.present? && base < 0
+        base = nil if base.present? && base.negative?
         spending_top_entry(type, total, (year_groups[type_id] || 0) / 12.0, ref_date, year, base)
       end
     end
@@ -421,12 +485,12 @@ class Operation < ApplicationRecord
       month: month_entries ? top_lists(month_entries) : nil,
       year: year_top,
       year_with_roof: year_top[:top_absolute].select { |e| e[:roof] }.first(5),
-      year_no_roof: year_entries.select { |e| e[:roof].nil? && !e[:disabled] }.sort_by { |e| -e[:total] }.first(5),
+      year_no_roof: year_entries.select { |e| e[:roof].nil? && !e[:disabled] }.sort_by { |e| -e[:total] }.first(5)
     }
   end
 
   MONTH_LABELS = %w[Gen Feb Mar Apr Mag Giu Lug Ago Set Ott Nov Dic].freeze
-  CHART_COLORS = ['#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF', '#FF9F40', '#C9CBCF', '#7BC8A4', '#E7E9ED', '#FDB45C'].freeze
+  CHART_COLORS = ["#FF6384", "#36A2EB", "#FFCE56", "#4BC0C0", "#9966FF", "#FF9F40", "#C9CBCF", "#7BC8A4", "#E7E9ED", "#FDB45C"].freeze
 
   # Aggregated chart data for the given years (per year, per month, per day averages)
   def self.chart_data(years, type_ids: [], today: Date.current)
@@ -436,16 +500,20 @@ class Operation < ApplicationRecord
     by_sign = ops.group_by(&:sign)
 
     per_year = {
-      labels: ops.map { |o| o.year }.uniq.sort.map(&:to_s),
+      labels: ops.map(&:year).uniq.sort.map(&:to_s),
       datasets: by_sign.sort.map do |sign, sign_ops|
-        label = sign == '-' ? 'Uscite' : 'Entrate'
+        label = sign == "-" ? "Uscite" : "Entrate"
         by_year = sign_ops.group_by(&:year)
-        { label: label, data: ops.map { |o| o.year }.uniq.sort.map { |y| (by_year[y] || []).sum { |o| o.amount.to_f }.round(2) }, background_color: sign == '-' ? '#FF6384' : '#36A2EB' }
-      end,
+        { label: label, data: ops.map(&:year).uniq.sort.map do |y|
+          (by_year[y] || []).sum do |o|
+            o.amount.to_f
+          end.round(2)
+        end, background_color: sign == "-" ? "#FF6384" : "#36A2EB" }
+      end
     }
 
     per_day_by_sign = by_sign.sort.map do |sign, sign_ops|
-      cat = sign == '-' ? 'Uscite' : 'Entrate'
+      cat = sign == "-" ? "Uscite" : "Entrate"
       by_type = sign_ops.group_by { |o| o.type.name }
       entries = by_type.sort.map do |type_name, type_ops|
         min_year = type_ops.map(&:year).min
@@ -458,13 +526,13 @@ class Operation < ApplicationRecord
         cat: cat,
         data: {
           labels: entries.map(&:first),
-          datasets: [{ label: cat, data: entries.map(&:last), background_color: CHART_COLORS.first(entries.size) }],
-        },
+          datasets: [{ label: cat, data: entries.map(&:last), background_color: CHART_COLORS.first(entries.size) }]
+        }
       }
     end
 
     per_month_by_sign = by_sign.sort.map do |sign, sign_ops|
-      cat = sign == '-' ? 'Uscite' : 'Entrate'
+      cat = sign == "-" ? "Uscite" : "Entrate"
       by_type = sign_ops.group_by { |o| o.type.name }
       year_map = Hash.new { |h, k| h[k] = [] }
       by_type.each do |type_name, type_ops|
@@ -476,22 +544,23 @@ class Operation < ApplicationRecord
       end
       {
         cat: cat,
-        by_year: year_map.sort.map { |year, datasets| { year: year.to_s, data: { labels: MONTH_LABELS, datasets: datasets } } },
+        by_year: year_map.sort.map { |year, datasets| { year: year.to_s, data: { labels: MONTH_LABELS, datasets: datasets } } }
       }
     end
 
-    today_key = today.year * 10000 + today.month * 100 + today.day
-    saldo_today = ops.select { |o| o.year * 10000 + o.month * 100 + o.day < today_key }
-                     .sum { |o| o.sign == '+' ? o.amount.to_f : -o.amount.to_f }.round(2)
+    today_key = today.year * 10_000 + today.month * 100 + today.day
+    saldo_today = ops.select { |o| o.year * 10_000 + o.month * 100 + o.day < today_key }
+                     .sum { |o| o.sign == "+" ? o.amount.to_f : -o.amount.to_f }.round(2)
 
     { per_year: per_year, per_day_by_sign: per_day_by_sign, per_month_by_sign: per_month_by_sign, saldo_today: saldo_today }
   end
 
   # Form warnings: effective limit and month/year totals for a would-be operation
   def self.spending_limit_status(type:, date:, amount:, sign:, exclude_id: nil)
-    year, month = date.year, date.month
-    month_ops = by_month(year, month).where(type_id: type.id, sign: '-')
-    year_ops = where(year: year, type_id: type.id, sign: '-')
+    year = date.year
+    month = date.month
+    month_ops = by_month(year, month).where(type_id: type.id, sign: "-")
+    year_ops = where(year: year, type_id: type.id, sign: "-")
     month_ops = month_ops.where.not(id: exclude_id) if exclude_id
     year_ops = year_ops.where.not(id: exclude_id) if exclude_id
     total_month = (month_ops.sum(:amount) + amount).to_f.round(2)
@@ -499,11 +568,11 @@ class Operation < ApplicationRecord
     max_month = [year_ops.maximum(:month) || month, month].max
     avg_month = (total_year / max_month).round(2)
     entry_at = limit_entries(type).select { |x| x[:year] < year || (x[:year] == year && x[:month] <= month) }
-                                 .max_by { |x| [x[:year], x[:month]] }
-    limit = entry_at ? { amount: entry_at[:amount].round(2), from: format('%04d-%02d', entry_at[:year], entry_at[:month]) } : nil
+                                  .max_by { |x| [x[:year], x[:month]] }
+    limit = entry_at ? { amount: entry_at[:amount].round(2), from: format("%04d-%02d", entry_at[:year], entry_at[:month]) } : nil
     roof = type.spending_roof&.to_f
     cap = nil
-    if sign == '-'
+    if sign == "-"
       if limit
         cap = limit[:amount] < total_month ? 1 : nil
       elsif roof && roof < total_month
@@ -518,7 +587,7 @@ class Operation < ApplicationRecord
   def self.period_limits(year, income_ref)
     by_type = Type.where(disabled: false).filter_map do |t|
       avg = monthly_limit_avg_for_year(t, year)
-      avg > 0 ? { type_id: t.id, name: t.name, amount: avg.to_f } : nil
+      avg.positive? ? { type_id: t.id, name: t.name, amount: avg.to_f } : nil
     end.sort_by { |row| -row[:amount] }
     total = by_type.sum(0.0) { |row| row[:amount] }.round(2)
     {
@@ -526,7 +595,7 @@ class Operation < ApplicationRecord
       income_ref: income_ref.to_f,
       total_limit: total,
       over: total > income_ref,
-      by_type: by_type,
+      by_type: by_type
     }
   end
 
@@ -539,23 +608,28 @@ class Operation < ApplicationRecord
     spending_ids = spending_type_ids
     avg_income = avg_monthly_income_12m(today, spending_ids)
 
-    cy, cm = today.year, today.month
-    has_income_this_month = where(sign: '+').where.not(type_id: spending_ids)
-                                           .where(year: cy, month: cm).exists?
-    end_year, end_month = has_income_this_month ? [cy, cm] : (cm == 1 ? [cy - 1, 12] : [cy, cm - 1])
+    cy = today.year
+    cm = today.month
+    has_income_this_month = where(sign: "+").where.not(type_id: spending_ids)
+                                            .where(year: cy, month: cm).exists?
+    end_year, end_month = if has_income_this_month
+                            [cy, cm]
+                          else
+                            (cm == 1 ? [cy - 1, 12] : [cy, cm - 1])
+                          end
     end_idx = end_year * 12 + end_month
     start_idx = end_idx - 11
 
     master_ids = RecurrenceRule.where(active: true).pluck(:operation_id)
     # masters with an active rule and their realized occurrences are projected
     # via the rule, so they are excluded from the historical average
-    window = where('year * 12 + month BETWEEN ? AND ?', start_idx, end_idx)
-               .where.not(id: master_ids)
-               .where('source_operation_id IS NULL OR source_operation_id NOT IN (?)', master_ids)
-    avg_spending_by_type = window.where(sign: '-').where(type_id: spending_ids)
+    window = where("year * 12 + month BETWEEN ? AND ?", start_idx, end_idx)
+             .where.not(id: master_ids)
+             .where("source_operation_id IS NULL OR source_operation_id NOT IN (?)", master_ids)
+    avg_spending_by_type = window.where(sign: "-").where(type_id: spending_ids)
                                  .group(:type_id).sum(:amount)
                                  .transform_values { |v| v / 12.0 }
-    avg_income_by_type = window.where(sign: '+').where.not(type_id: spending_ids)
+    avg_income_by_type = window.where(sign: "+").where.not(type_id: spending_ids)
                                .group(:type_id).sum(:amount)
                                .transform_values { |v| v / 12.0 }
 
@@ -567,35 +641,27 @@ class Operation < ApplicationRecord
     # when its date falls inside the forecast window (it is excluded from the
     # historical average, so without this it would be missing entirely)
     masters_in_window = where(id: master_ids).where(date: from..to).includes(:recurrence_rule).to_a
-                         .reject do |m|
-                           Array(m.recurrence_rule&.rule&.fetch('suppressed', nil))
-                             .filter_map { |d| Date.parse(d.to_s) rescue nil }
-                             .include?(m.date)
-                         end
-    planned_spending = planned.select { |o| o.sign == '-' && spending_ids.include?(o.type_id) } +
-                       masters_in_window.select { |o| o.sign == '-' && spending_ids.include?(o.type_id) }
-    planned_income = planned.select { |o| o.sign == '+' && !spending_ids.include?(o.type_id) } +
-                     masters_in_window.select { |o| o.sign == '+' && !spending_ids.include?(o.type_id) }
+                                             .reject { |m| Repeatable.parse_date_list(m.recurrence_rule&.rule&.fetch("suppressed", nil)).include?(m.date) }
+    planned_spending = planned_of_kind(planned + masters_in_window, spending_ids, :spending)
+    planned_income = planned_of_kind(planned + masters_in_window, spending_ids, :income)
 
     all_type_ids = (avg_spending_by_type.keys | planned.map(&:type_id)).uniq
     names = Type.where(id: all_type_ids).index_by(&:id)
 
     months = (0..11).map do |k|
       first = from >> k
-      month_end = first.end_of_month
-      recur = planned_spending.select { |o| o.date >= first && o.date <= month_end }
-                              .group_by(&:type_id)
-                              .transform_values { |list| list.sum { |o| o.amount.to_f } }
+      recur = in_month(planned_spending, first)
+              .group_by(&:type_id)
+              .transform_values { |list| list.sum { |o| o.amount.to_f } }
       type_ids = (avg_spending_by_type.keys | recur.keys).uniq
       by_type = type_ids.map do |tid|
         avg = avg_spending_by_type[tid] || 0.0
         rec = recur[tid] || 0.0
-        { type_id: tid, name: names[tid]&.name || 'Altro', amount: (avg + rec).round(2), average: avg.round(2), recurrence: rec.round(2) }
+        { type_id: tid, name: names[tid]&.name || "Altro", amount: (avg + rec).round(2), average: avg.round(2), recurrence: rec.round(2) }
       end.sort_by { |e| -e[:amount] }
       total = by_type.sum { |e| e[:amount] }
       rec_total = recur.values.sum
-      inc_recur = planned_income.select { |o| o.date >= first && o.date <= month_end }
-                                .sum { |o| o.amount.to_f }
+      inc_recur = in_month(planned_income, first).sum { |o| o.amount.to_f }
       inc_avg = avg_income_by_type.values.sum
       income = inc_recur + inc_avg
       {
@@ -609,7 +675,7 @@ class Operation < ApplicationRecord
         income_recurrences: inc_recur.round(2),
         income_averages: inc_avg.round(2),
         balance: (income - total).round(2),
-        over: total.round(2) > income.round(2),
+        over: total.round(2) > income.round(2)
       }
     end
 
@@ -624,7 +690,7 @@ class Operation < ApplicationRecord
       total_forecast_12m: total_12m.round(2),
       avg_monthly_forecast: (total_12m / 12.0).round(2),
       balance_12m: (income_12m - total_12m).round(2),
-      over: total_12m.round(2) > income_12m.round(2),
+      over: total_12m.round(2) > income_12m.round(2)
     }
   end
 
@@ -639,7 +705,7 @@ class Operation < ApplicationRecord
     month_planned = planned_occurrences(from_date: [today, month_start].max, to_date: month_start.end_of_month)
 
     cy_ops = where(year: today.year)
-    cy_income = cy_ops.where(sign: '+').where.not(type_id: spending_type_ids).sum(:amount)
+    cy_income = cy_ops.where(sign: "+").where.not(type_id: spending_type_ids).sum(:amount)
     cy_total = net_spending(cy_ops, spending_type_ids)
 
     {
@@ -652,17 +718,17 @@ class Operation < ApplicationRecord
         over: current_month_total.round(2) > avg_monthly_income,
         by_type: spending_by_type(current_month, spending_type_ids),
         planned_total: planned_spending(month_planned, spending_type_ids).round(2),
-        planned: month_planned.map { |o| planned_entry(o) },
+        planned: month_planned.map { |o| planned_entry(o) }
       },
       current_year: {
         year: today.year,
         income: cy_income.to_f,
         total_spending: cy_total.to_f,
         over: cy_total.round(2) > cy_income.round(2),
-        by_type: spending_by_type(cy_ops, spending_type_ids),
+        by_type: spending_by_type(cy_ops, spending_type_ids)
       },
       limits: limits_vs_income(today, avg_monthly_income),
-      current_year_by_user: income_by_user(today.year),
+      current_year_by_user: income_by_user(today.year)
     }
   end
 
@@ -675,9 +741,9 @@ class Operation < ApplicationRecord
   def self.limits_vs_income(today, avg_monthly_income)
     # disabled types never count toward limits; all active types do,
     # even without spending in the year (e.g. planning a future year)
-    by_type = Type.where('master_type_id = types.id').where(disabled: false).filter_map do |t|
+    by_type = Type.where("master_type_id = types.id").where(disabled: false).filter_map do |t|
       avg = monthly_limit_avg_for_year(t, today.year)
-      avg > 0 ? { type_id: t.id, name: t.name, amount: avg.to_f } : nil
+      avg.positive? ? { type_id: t.id, name: t.name, amount: avg.to_f } : nil
     end.sort_by { |row| -row[:amount] }
     total = by_type.sum(0.0) { |row| row[:amount] }.round(2)
     {
@@ -685,20 +751,26 @@ class Operation < ApplicationRecord
       income_ref: avg_monthly_income.to_f,
       total_limit: total,
       over: total > avg_monthly_income,
-      by_type: by_type,
+      by_type: by_type
     }
   end
 
   def self.limit_entries(type)
     raw = type.spending_limit
-    raw_entries = raw.is_a?(Array) ? raw : (raw.is_a?(Hash) ? raw.values : [])
+    raw_entries = if raw.is_a?(Array)
+                    raw
+                  else
+                    (raw.is_a?(Hash) ? raw.values : [])
+                  end
     raw_entries.filter_map do |e|
       next unless e.is_a?(Hash)
-      y = e['year'] || e[:year]
-      m = e['month'] || e[:month]
-      a = e['amount'] || e[:amount]
+
+      y = e["year"] || e[:year]
+      m = e["month"] || e[:month]
+      a = e["amount"] || e[:amount]
       next unless y.is_a?(Numeric) && m.is_a?(Numeric) && a.is_a?(Numeric)
       next unless m.to_i.between?(1, 12) && y.to_i >= 2000
+
       { year: y.to_i, month: m.to_i, amount: a.to_f }
     end
   end
@@ -727,38 +799,41 @@ class Operation < ApplicationRecord
   # Virtual planned occurrences are merged in when present.
   def self.spending_by_type_detail(relation, spending_type_ids, planned = [])
     sums = relation.where(type_id: spending_type_ids).joins(:type)
-                   .group('operations.type_id')
+                   .group("operations.type_id")
                    .sum("CASE WHEN operations.sign = '-' THEN operations.amount ELSE -operations.amount END")
     planned.each do |o|
       next unless spending_type_ids.include?(o.type_id)
-      sums[o.type_id] = (sums[o.type_id] || 0) + (o.sign == '-' ? o.amount.to_f : -o.amount.to_f)
+
+      sums[o.type_id] = (sums[o.type_id] || 0) + signed_amount(o)
     end
     names = Type.where(id: sums.keys).index_by(&:id)
-    sums.map { |type_id, amount| { type_id: type_id, name: names[type_id]&.name || 'Altro', amount: amount.to_f } }
+    sums.map { |type_id, amount| { type_id: type_id, name: names[type_id]&.name || "Altro", amount: amount.to_f } }
         .sort_by { |row| -row[:amount] }
   end
 
   def self.spending_by_type(relation, spending_type_ids)
     sums = relation.where(type_id: spending_type_ids).joins(:type)
-                   .group('types.master_type_id')
+                   .group("types.master_type_id")
                    .sum("CASE WHEN operations.sign = '-' THEN operations.amount ELSE -operations.amount END")
     names = Type.where(id: sums.keys).index_by(&:id)
-    sums.map { |master_id, amount| { type_id: master_id, name: names[master_id]&.name || 'Altro', amount: amount.to_f } }
-      .sort_by { |row| -row[:amount] }
+    sums.map { |master_id, amount| { type_id: master_id, name: names[master_id]&.name || "Altro", amount: amount.to_f } }
+        .sort_by { |row| -row[:amount] }
   end
 
   # A cash expense with no explicit withdrawals draws from the user's open
   # withdrawals FIFO (oldest first) until the amount is covered.
   def auto_link_cash_withdrawals_fifo
     return if cash_new_flow?
-    return if sign != '-' || !account&.cash? || amount.blank? || withdrawal_ids.any?
+    return if sign != "-" || !account&.cash? || amount.blank? || withdrawal_ids.any?
+
     open_withdrawals = Withdrawal.where(user_id: user_id, complete: false, archive: false)
                                  .includes(:operations).order(:date, :id)
-                                 .select { |w| w.remaining_amount > 0 }
+                                 .select { |w| w.remaining_amount.positive? }
     covered = 0.0
     selected = []
     open_withdrawals.each do |w|
       break if covered >= amount.to_f
+
       selected << w.id
       covered += w.remaining_amount.to_f
     end
@@ -770,8 +845,9 @@ class Operation < ApplicationRecord
   # Skipped when the income is linked to an existing withdrawal instead.
   def create_auto_withdrawal_for_cash_income
     return if cash_new_flow?
-    return unless sign == '+' && account&.cash?
+    return unless sign == "+" && account&.cash?
     return if withdrawal_ids.any?
+
     withdrawal = Withdrawal.create!(user: user, amount: amount, date: date, note: note, account: account, auto: true)
     operation_withdrawals.create!(withdrawal: withdrawal)
   end
@@ -788,8 +864,8 @@ class Operation < ApplicationRecord
   end
 
   before_save do
-     self.year = date.year
-     self.month = date.month
-     self.day = date.day
-   end
+    self.year = date.year
+    self.month = date.month
+    self.day = date.day
+  end
 end

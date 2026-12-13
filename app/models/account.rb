@@ -21,6 +21,22 @@ class Account < ApplicationRecord
     kind == 'cash'
   end
 
+  # Last date the account was touched by an operation or a transfer
+  # (drives the "stale value" hint on investment accounts)
+  def last_activity_date
+    self.class.last_activity_map[id]
+  end
+
+  # account_id => last activity date, from operations and transfers (both directions)
+  def self.last_activity_map
+    ops = Operation.where.not(account_id: nil).group(:account_id).maximum(:date)
+    incoming = Transfer.group(:to_account_id).maximum(:date)
+    outgoing = Transfer.group(:from_account_id).maximum(:date)
+    (ops.keys | incoming.keys | outgoing.keys).to_h do |id|
+      [id, [ops[id], incoming[id], outgoing[id]].compact.max]
+    end
+  end
+
   # Balance as of a date: opening (when reached) + operations on this account
   # + transfers in - transfers out, all within [opening_date, as_of].
   # Transfers are excluded from income/spending totals by design.

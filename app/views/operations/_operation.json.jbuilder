@@ -1,4 +1,6 @@
-cache_key = operation.persisted? ? operation : [:planned, operation.recurrence_master_id, operation.date]
+# planned rows are virtual dups of the master: include the master's updated_at
+# in the key so editing/suppressing the master invalidates the cached fragment
+cache_key = operation.persisted? ? operation : [:planned, operation.recurrence_master_id, operation.date, operation.updated_at]
 json.cache! cache_key do
   json.extract! operation, :id, :note, :sign, :type_id, :user_id, :account_id, :source_operation_id, :date, :year, :month, :day
   if operation.planned?
@@ -21,7 +23,7 @@ json.cache! cache_key do
       json.day_of_month_repeat r[:day_of_month]&.to_s
       json.last_date_repeat r[:last_date]
       json.suppressed r[:suppressed] || []
-      json.realized operation.realized_operations.order(:date).map { |o| { id: o.id, date: o.date.iso8601 } }
+      json.realized operation.realized_operations.sort_by(&:date).map { |o| { id: o.id, date: o.date.iso8601 } }
     end
   end
   json.type do
@@ -62,12 +64,12 @@ json.cache! cache_key do
         rule = rec_master.recurrence_rule
         if rule&.active?
           realized_iso = rec_master.realized_operations.map { |o| o.date.iso8601 }.to_set
-          suppressed = Array(rule.rule['suppressed']).to_set
-          json.suppressed suppressed.to_a.sort
+          suppressed = Repeatable.parse_date_list(rule.rule['suppressed'])
+          json.suppressed suppressed.to_a.map(&:iso8601).sort
           horizon = Date.current >> 12
           planned = Repeatable.occurrence_dates(rule.rule, rec_master.start_date, horizon).filter_map do |d|
             iso = d.iso8601
-            { date: iso, amount: rec_master.amount.to_f, sign: rec_master.sign } if d >= Date.current && !realized_iso.include?(iso) && !suppressed.include?(iso)
+            { date: iso, amount: rec_master.amount.to_f, sign: rec_master.sign } if d >= Date.current && !realized_iso.include?(iso) && !suppressed.include?(d)
           end
           json.planned planned
         else

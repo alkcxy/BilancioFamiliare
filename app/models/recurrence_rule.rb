@@ -12,6 +12,8 @@
 class RecurrenceRule < ApplicationRecord
   belongs_to :operation
 
+  # on MariaDB t.json is LONGTEXT + json_valid check: serialize is what makes
+  # the attribute round-trip as JSON through the text column
   serialize :rule, coder: JSON
 
   validates :rule, presence: true

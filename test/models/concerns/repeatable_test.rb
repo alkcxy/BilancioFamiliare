@@ -1,4 +1,4 @@
-require 'test_helper'
+require "test_helper"
 
 class RepeatableTest < ActiveSupport::TestCase
   setup do
@@ -9,9 +9,9 @@ class RepeatableTest < ActiveSupport::TestCase
 
   def create_master(**opts)
     attrs = {
-      amount: 100, date: Date.new(2026, 1, 15), sign: '-', user: @user, account: @account, type: @type,
-      repeat: '1', interval_repeat: '1', type_repeat: '3',
-      day_of_month_repeat: '15', last_date_repeat: '2026-07-15'
+      amount: 100, date: Date.new(2026, 1, 15), sign: "-", user: @user, account: @account, type: @type,
+      repeat: "1", interval_repeat: "1", type_repeat: "3",
+      day_of_month_repeat: "15", last_date_repeat: "2026-07-15"
     }.merge(opts)
     # create at the master date so no occurrence is due yet (auto-materialization)
     travel_to(attrs[:date]) { Operation.create!(attrs) }
@@ -29,24 +29,24 @@ class RepeatableTest < ActiveSupport::TestCase
     assert_empty payloads
 
     rule = op.recurrence_rule
-    assert rule, 'expected a persisted recurrence rule'
+    assert rule, "expected a persisted recurrence rule"
     assert rule.active?
-    assert_equal 1, rule.rule['interval']
-    assert_equal 3, rule.rule['type']
-    assert_equal 15, rule.rule['day_of_month']
-    assert_equal '2026-07-15', rule.rule['last_date']
+    assert_equal 1, rule.rule["interval"]
+    assert_equal 3, rule.rule["type"]
+    assert_equal 15, rule.rule["day_of_month"]
+    assert_equal "2026-07-15", rule.rule["last_date"]
   end
 
   test "repeat=0 on update deactivates the rule without deleting it" do
     op = create_master
-    op.update!(repeat: '0')
+    op.update!(repeat: "0")
     assert op.reload.recurrence_rule
     assert_not op.recurrence_rule.active?
   end
 
   test "saving without repeat params leaves the rule untouched" do
     op = create_master
-    op.update!(note: 'changed')
+    op.update!(note: "changed")
     assert op.reload.recurrence_rule.active?
   end
 
@@ -63,14 +63,14 @@ class RepeatableTest < ActiveSupport::TestCase
   end
 
   test "occurrence dates clamp to end of month when day does not exist" do
-    op = create_master(date: Date.new(2026, 1, 31), day_of_month_repeat: '31', last_date_repeat: '2026-03-31')
+    op = create_master(date: Date.new(2026, 1, 31), day_of_month_repeat: "31", last_date_repeat: "2026-03-31")
     dates = op.occurrence_dates(Date.new(2026, 12, 31))
     assert_equal [Date.new(2026, 2, 28), Date.new(2026, 3, 31)], dates
   end
 
   test "occurrence dates for weekday-based monthly repeat" do
     # 2026-01-05 is a Monday (wday=1)
-    op = create_master(date: Date.new(2026, 1, 5), day_of_month_repeat: nil, week_repeat: '1', wday_repeat: '1', last_date_repeat: '2026-03-31')
+    op = create_master(date: Date.new(2026, 1, 5), day_of_month_repeat: nil, week_repeat: "1", wday_repeat: "1", last_date_repeat: "2026-03-31")
     dates = op.occurrence_dates(Date.new(2026, 12, 31))
     assert_equal [Date.new(2026, 2, 2), Date.new(2026, 3, 2)], dates
     dates.each { |d| assert_equal 1, d.wday }
@@ -78,13 +78,13 @@ class RepeatableTest < ActiveSupport::TestCase
 
   test "occurrence dates for weekly repeat land on the chosen weekday" do
     # 2026-01-05 is a Monday; occurrences shift forward to Wednesday (wday=3)
-    op = create_master(date: Date.new(2026, 1, 5), type_repeat: '2', day_of_month_repeat: nil, wday_repeat: '3', last_date_repeat: '2026-02-01')
+    op = create_master(date: Date.new(2026, 1, 5), type_repeat: "2", day_of_month_repeat: nil, wday_repeat: "3", last_date_repeat: "2026-02-01")
     dates = op.occurrence_dates(Date.new(2026, 12, 31))
     assert_equal [Date.new(2026, 1, 14), Date.new(2026, 1, 21), Date.new(2026, 1, 28)], dates
   end
 
   test "occurrence dates for daily repeat" do
-    op = create_master(type_repeat: '1', interval_repeat: '2', day_of_month_repeat: nil, last_date_repeat: '2026-01-20')
+    op = create_master(type_repeat: "1", interval_repeat: "2", day_of_month_repeat: nil, last_date_repeat: "2026-01-20")
     dates = op.occurrence_dates(Date.new(2026, 12, 31))
     assert_equal [Date.new(2026, 1, 17), Date.new(2026, 1, 19)], dates
   end
@@ -96,7 +96,7 @@ class RepeatableTest < ActiveSupport::TestCase
   end
 
   test "invalid interval yields no occurrences" do
-    op = create_master(interval_repeat: '0')
+    op = create_master(interval_repeat: "0")
     assert_empty op.occurrence_dates(Date.new(2026, 12, 31))
   end
 
@@ -126,7 +126,7 @@ class RepeatableTest < ActiveSupport::TestCase
 
   test "planned_occurrences skips dates already realized as real operations" do
     op = create_master
-    Operation.create!(amount: op.amount, date: Date.new(2026, 3, 15), sign: '-', user: @user, account: @account, type: @type, source_operation_id: op.id)
+    Operation.create!(amount: op.amount, date: Date.new(2026, 3, 15), sign: "-", user: @user, account: @account, type: @type, source_operation_id: op.id)
     planned = Operation.planned_occurrences(from_date: Date.new(2026, 1, 1), to_date: Date.new(2026, 12, 31))
     assert_not_includes planned.map(&:date), Date.new(2026, 3, 15)
     assert_includes planned.map(&:date), Date.new(2026, 4, 15)
@@ -162,7 +162,7 @@ class RepeatableTest < ActiveSupport::TestCase
     travel_to Date.new(2026, 3, 20) do
       Operation.materialize_due!
       assert_equal [Date.new(2026, 2, 15), Date.new(2026, 3, 15)], Operation.where(source_operation_id: op.id).order(:date).map(&:date)
-      op.update!(repeat: '1', interval_repeat: '1', type_repeat: '3', day_of_month_repeat: '10', last_date_repeat: nil)
+      op.update!(repeat: "1", interval_repeat: "1", type_repeat: "3", day_of_month_repeat: "10", last_date_repeat: nil)
       realized = Operation.where(source_operation_id: op.id).order(:date).map(&:date)
       assert_includes realized, Date.new(2026, 2, 15)
       assert_includes realized, Date.new(2026, 3, 15)
@@ -173,7 +173,7 @@ class RepeatableTest < ActiveSupport::TestCase
 
   test "suppressed dates are skipped by occurrence_dates, planned_occurrences and materialize_due!" do
     op = create_master
-    op.recurrence_rule.update!(rule: op.recurrence_rule.rule.merge('suppressed' => ['2026-03-15']))
+    op.recurrence_rule.update!(rule: op.recurrence_rule.rule.merge("suppressed" => ["2026-03-15"]))
     assert_not_includes op.reload.occurrence_dates(Date.new(2026, 12, 31)), Date.new(2026, 3, 15)
     assert_includes op.occurrence_dates(Date.new(2026, 12, 31), include_suppressed: true), Date.new(2026, 3, 15)
     planned = Operation.planned_occurrences(from_date: Date.new(2026, 1, 1), to_date: Date.new(2026, 12, 31))
@@ -188,11 +188,11 @@ class RepeatableTest < ActiveSupport::TestCase
 
   test "re-saving the master with the same rule keeps the suppressed dates" do
     op = create_master
-    op.recurrence_rule.update!(rule: op.recurrence_rule.rule.merge('suppressed' => ['2026-03-15']))
+    op.recurrence_rule.update!(rule: op.recurrence_rule.rule.merge("suppressed" => ["2026-03-15"]))
     travel_to Date.new(2026, 1, 15) do
-      op.update!(repeat: '1', interval_repeat: '1', type_repeat: '3', day_of_month_repeat: '15', last_date_repeat: '2026-07-15')
+      op.update!(repeat: "1", interval_repeat: "1", type_repeat: "3", day_of_month_repeat: "15", last_date_repeat: "2026-07-15")
     end
-    assert_includes op.reload.recurrence_rule.rule['suppressed'], '2026-03-15'
+    assert_includes op.reload.recurrence_rule.rule["suppressed"], "2026-03-15"
     planned = Operation.planned_occurrences(from_date: Date.new(2026, 1, 1), to_date: Date.new(2026, 12, 31))
     assert_not_includes planned.map(&:date), Date.new(2026, 3, 15)
     assert_includes planned.map(&:date), Date.new(2026, 4, 15)
@@ -202,7 +202,7 @@ class RepeatableTest < ActiveSupport::TestCase
     op = create_master
     travel_to Date.new(2026, 3, 20) do
       Operation.materialize_due!
-      op.update!(repeat: '0')
+      op.update!(repeat: "0")
       assert_not op.reload.recurrence_rule.active?
       assert_equal 2, Operation.where(source_operation_id: op.id).count
       assert_empty Operation.planned_occurrences(from_date: Date.new(2026, 1, 1), to_date: Date.new(2026, 12, 31))
