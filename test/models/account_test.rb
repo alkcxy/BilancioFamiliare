@@ -100,7 +100,8 @@ class AccountTest < ActiveSupport::TestCase
   test "saving a transfer touches both accounts" do
     from = Account.create!(name: "Banca Tz7", opening_balance: 1000, opening_date: Date.today)
     to = Account.create!(name: "Contanti Tz7", opening_balance: 0, opening_date: Date.today)
-    b_from, b_to = from.updated_at, to.updated_at
+    b_from = from.updated_at
+    b_to = to.updated_at
     sleep 0.01
     Transfer.create!(from_account: from, to_account: to, amount: 100, date: Date.today, user: users(:one), note: "test")
     assert from.reload.updated_at > b_from
