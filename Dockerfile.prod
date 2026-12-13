@@ -4,7 +4,7 @@ WORKDIR /bilancio
 COPY package.json yarn.lock ./
 RUN yarn install --frozen-lockfile
 COPY . .
-RUN node_modules/.bin/vite build
+RUN RAILS_ENV=production node_modules/.bin/vite build
 
 # Stage 2: compilazione delle gem (toolchain completa, stage scartato)
 FROM ruby:3.2-bookworm AS gems
