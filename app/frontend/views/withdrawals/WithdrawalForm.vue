@@ -59,11 +59,15 @@ async function submit() {
     account_id: accountId.value,
   }
 
-  const saved = isEdit.value
-    ? await withdrawalService.put(route.params.id as string, payload)
-    : await withdrawalService.post(payload)
+  try {
+    const saved = isEdit.value
+      ? await withdrawalService.put(route.params.id as string, payload)
+      : await withdrawalService.post(payload)
 
-  router.push(`/withdrawals/${saved.id}`)
+    router.push(`/withdrawals/${saved.id}`)
+  } catch (e) {
+    errors.value.push(e instanceof Error ? e.message : 'Errore di salvataggio.')
+  }
 }
 </script>
 

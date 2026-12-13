@@ -104,6 +104,20 @@ describe('WithdrawalForm account select', () => {
     expect(mocks.wdPost.mock.calls[0][0].account_id).toBeNull()
   })
 
+  it('shows the server error and does not navigate when the save fails', async () => {
+    mocks.wdPost.mockRejectedValue(new Error('obbligatoria per un aggiustamento'))
+    const wrapper = mount(WithdrawalForm)
+    await flushPromises()
+
+    await wrapper.find('input#wd-amount').setValue(50)
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(mocks.wdPost).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('obbligatoria per un aggiustamento')
+    expect(mocks.push).not.toHaveBeenCalled()
+  })
+
   it('pre-fills the account in edit mode and keeps it on update', async () => {
     mocks.route.params = { id: '5' }
     mocks.wdGet.mockResolvedValue(EXISTING_WITHDRAWAL)
