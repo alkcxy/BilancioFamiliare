@@ -4,6 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { accountService } from '../../services/accountService'
 import { userService } from '../../services/userService'
 import type { Account, AccountKind, User } from '../../types'
+import { formatItAmount, parseItAmount } from '../../utils/format'
+
+const openingBalanceText = computed(() => formatItAmount(account.value.opening_balance))
+function onOpeningBalanceInput(e: Event) {
+  const n = parseItAmount((e.target as HTMLInputElement).value)
+  account.value.opening_balance = n === null ? 0 : n
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -107,7 +114,7 @@ async function submit() {
       <div class="row mb-3">
         <label for="account-opening-balance" class="col-sm-2 col-form-label required-star">Saldo iniziale</label>
         <div class="col-sm-10">
-          <input id="account-opening-balance" v-model.number="account.opening_balance" type="number" step="0.01" class="form-control" />
+          <input id="account-opening-balance" :value="openingBalanceText" @input="onOpeningBalanceInput" type="text" inputmode="decimal" class="form-control" />
         </div>
       </div>
 

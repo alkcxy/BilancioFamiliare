@@ -5,6 +5,26 @@ export function currency(value: number | string | null | undefined): string {
   return n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
 }
 
+export function parseItAmount(text: string): number | null {
+  const t = text.trim().replace(/[€\s]/g, '')
+  if (t === '') return null
+  let normalized: string
+  if (t.includes(',')) {
+    normalized = t.replace(/\./g, '').replace(',', '.')
+  } else if (/^\d+\.\d{3}$/.test(t)) {
+    normalized = t.replace('.', '')
+  } else {
+    normalized = t
+  }
+  const n = Number(normalized)
+  return Number.isFinite(n) ? n : null
+}
+
+export function formatItAmount(value: number | null | undefined): string {
+  if (value == null || Number.isNaN(value)) return ''
+  return value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
 export function formatDate(iso: string): string {
   const m = /^(\d{4})-(\d{2})-\d{2}/.exec(iso)
   if (!m) return iso
