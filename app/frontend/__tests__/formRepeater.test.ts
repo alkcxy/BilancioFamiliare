@@ -23,16 +23,16 @@ describe('FormRepeater date preview', () => {
       props: { ...baseProps, suppressed: ['2026-03-15'] },
     })
     const badges = badgeDates(wrapper)
-    expect(badges).toContain('15/2/2026')
-    expect(badges).toContain('15/4/2026')
-    expect(badges).toContain('15/5/2026')
-    expect(badges).not.toContain('15/3/2026')
+    expect(badges).toContain('15/02/2026')
+    expect(badges).toContain('15/04/2026')
+    expect(badges).toContain('15/05/2026')
+    expect(badges).not.toContain('15/03/2026')
     expect(wrapper.text()).toContain('1 data esclusa:')
   })
 
   it('shows all dates and no exclusion note when nothing is suppressed', () => {
     const wrapper = mount(FormRepeater, { props: { ...baseProps } })
-    expect(badgeDates(wrapper)).toEqual(['15/2/2026', '15/3/2026', '15/4/2026', '15/5/2026'])
+    expect(badgeDates(wrapper)).toEqual(['15/02/2026', '15/03/2026', '15/04/2026', '15/05/2026'])
     expect(wrapper.text()).not.toContain('esclusa')
   })
 
@@ -42,7 +42,7 @@ describe('FormRepeater date preview', () => {
     })
     const restoreBtn = wrapper.find('button[title="Ripristina questa data"]')
     expect(restoreBtn.exists()).toBe(true)
-    expect(wrapper.text()).toContain('15/3/2026')
+    expect(wrapper.text()).toContain('15/03/2026')
     await restoreBtn.trigger('click')
     expect(wrapper.emitted('unsuppress')).toEqual([['2026-03-15']])
   })
@@ -56,8 +56,8 @@ describe('FormRepeater date preview', () => {
     const links = wrapper.findAll('router-link-stub').map((w) => w.attributes('to'))
     expect(links).toContain('/operations/42')
     const badges = wrapper.findAll('.badge.text-bg-secondary').map((b) => b.text().replace(' ✕', ''))
-    expect(badges).not.toContain('15/2/2026')
-    expect(badges).toContain('15/3/2026')
+    expect(badges).not.toContain('15/02/2026')
+    expect(badges).toContain('15/03/2026')
   })
 
   it('each preview badge has an exclude button emitting suppress with the iso date', async () => {

@@ -11,6 +11,19 @@ export function formatDate(iso: string): string {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(iso.slice(8, 10))).toLocaleDateString('it-IT')
 }
 
+// Date -> ISO yyyy-mm-dd (local time, zero-padded)
+export function isoOf(dt: Date): string {
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+}
+
+// True when the activity date is missing or older than `days` days
+export function activityStale(iso: string | null | undefined, days = 30): boolean {
+  if (!iso) return true
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(d.getTime())) return true
+  return (Date.now() - d.getTime()) / 86_400_000 > days
+}
+
 export function formatYearMonth(ym: string): string {
   const m = /^(\d{4})-(\d{2})$/.exec(ym)
   if (!m) return ym

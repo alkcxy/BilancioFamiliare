@@ -1,7 +1,7 @@
 import { api } from '../lib/api'
 import { PER_PAGE } from '../lib/cachedList'
 import { useOperationsStore } from '../stores/operations'
-import type { ChartDatasets, ListPage, Operation, MaxEntry, OperationType, PeriodSummary, SpendingLimitStatus, SpendingVsIncome, Forecast } from '../types'
+import type { ChartDatasets, ListPage, Operation, MaxEntry, PeriodSummary, SpendingLimitStatus, SpendingVsIncome, Forecast } from '../types'
 
 export interface OperationPayload {
   date: string

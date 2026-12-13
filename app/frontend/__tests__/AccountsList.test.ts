@@ -6,6 +6,8 @@ const ACCOUNTS = [
   { id: 1, name: 'Conto UniCredit', iban: 'IT60X0542811101000000123456', kind: 'bank', allow_negative: false, opening_balance: 1000, opening_date: '2027-01-01', user_id: 1, user: { id: 1, name: 'User One' }, balance: 800, description: 'Conto principale', created_at: '', updated_at: '', url: '' },
   { id: 2, name: 'Contanti', iban: null, kind: 'cash', allow_negative: false, opening_balance: 0, opening_date: '2027-01-01', user_id: null, user: null, balance: 200, description: null, created_at: '', updated_at: '', url: '' },
   { id: 3, name: 'Conto Misterioso', iban: null, kind: 'bank', allow_negative: true, opening_balance: -50, opening_date: '2027-01-01', user_id: null, user: null, balance: -50, description: null, created_at: '', updated_at: '', url: '' },
+  { id: 4, name: 'Broker ETF', iban: null, kind: 'investment', allow_negative: false, opening_balance: 5000, opening_date: '2027-01-01', user_id: 1, user: { id: 1, name: 'User One' }, balance: 5200, last_activity_at: '2027-05-10', description: null, created_at: '', updated_at: '', url: '' },
+  { id: 5, name: 'Broker vecchio', iban: null, kind: 'investment', allow_negative: false, opening_balance: 1000, opening_date: '2027-01-01', user_id: 1, user: { id: 1, name: 'User One' }, balance: 900, last_activity_at: '2026-01-15', description: null, created_at: '', updated_at: '', url: '' },
 ]
 
 const SUMMARY = {
@@ -57,7 +59,7 @@ describe('AccountsList', () => {
     const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
     await flushPromises()
     const rows = wrapper.findAll('tbody tr')
-    expect(rows).toHaveLength(3)
+    expect(rows).toHaveLength(5)
     expect(wrapper.text()).toContain('Conto UniCredit')
     expect(wrapper.text()).toContain('IT60X0542811101000000123456')
     expect(wrapper.text()).toContain('Contanti')
@@ -78,6 +80,23 @@ describe('AccountsList', () => {
     expect(text).toContain('1000,00')
     expect(text).toContain('800,00')
     expect(text).toContain('consente negativo')
+  })
+
+  it('shows last activity on investment accounts and flags values older than 30 days', async () => {
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
+    await flushPromises()
+    const rows = wrapper.findAll('tbody tr')
+    const fresh = rows.find((r) => r.text().includes('Broker ETF'))!
+    const stale = rows.find((r) => r.text().includes('Broker vecchio'))!
+    const bank = rows.find((r) => r.text().includes('Conto UniCredit'))!
+
+    // fresh investment account: last activity shown, no warning
+    expect(fresh.text()).toContain('Ultimo aggiornamento:')
+    expect(fresh.text()).not.toContain('da aggiornare')
+    // stale investment account (> 30 days): warning badge
+    expect(stale.text()).toContain('da aggiornare')
+    // non-investment accounts: no activity line at all
+    expect(bank.text()).not.toContain('Ultimo aggiornamento')
   })
 
   it('shows the balance pie chart above the table using all accounts from the summary', async () => {

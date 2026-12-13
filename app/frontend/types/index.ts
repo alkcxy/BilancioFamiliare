@@ -137,6 +137,7 @@ export interface Account {
   user_id: number | null
   user?: { id: number; name: string } | null
   balance?: number
+  last_activity_at?: string | null
   description: string | null
   created_at: string
   updated_at: string
@@ -166,6 +167,7 @@ export interface AccountSummaryRow {
   name: string
   kind: AccountKind
   balance: number
+  last_activity_at?: string | null
 }
 
 export interface AccountSummary {

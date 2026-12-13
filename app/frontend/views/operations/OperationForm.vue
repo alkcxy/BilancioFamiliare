@@ -284,7 +284,7 @@ async function loadIncomeCandidates() {
   try {
     const res = await withdrawalService.incomeCandidates(uid, amt, opId)
     // drop stale responses: only the last issued request may update the list
-    if (seq === incomeSeq) incomeCandidates.value = res
+    if (seq === incomeSeq) incomeCandidates.value = Array.isArray(res) ? res : []
   } catch {
     // the picker stays usable with no candidates: the income just creates a
     // new automatic withdrawal

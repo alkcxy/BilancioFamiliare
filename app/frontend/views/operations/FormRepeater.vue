@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 import DateHelper from '../../lib/dateHelper'
+import { isoOf, formatDate } from '../../utils/format'
 
 const props = defineProps<{
   date: string
@@ -67,23 +68,14 @@ const allDates = computed(() => {
   }
 })
 
-const isoOf = (d: DateHelper): string => {
-  const dt = d.date_time
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
-}
-
 const preview = computed(() => {
   const suppressed = new Set(props.suppressed ?? [])
   const realized = new Set((props.realized ?? []).map((r) => r.date))
-  return allDates.value.filter((d) => !suppressed.has(isoOf(d)) && !realized.has(isoOf(d)))
+  return allDates.value.filter((d) => !suppressed.has(isoOf(d.date_time)) && !realized.has(isoOf(d.date_time)))
 })
 const previewShown = computed(() => preview.value.slice(0, PREVIEW_LIMIT))
 const suppressedDates = computed(() => props.suppressed ?? [])
 const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMIT))
-const formatIso = (iso: string): string => {
-  const [y, m, d] = iso.split('-').map(Number)
-  return `${d}/${m}/${y}`
-}
 </script>
 
 <template>
@@ -216,8 +208,8 @@ const formatIso = (iso: string): string => {
         <div class="col-sm-10">
           <div class="border rounded p-2 bg-body-tertiary" style="max-height: 132px; overflow-y: auto">
             <span v-for="(d, i) in previewShown" :key="i" class="badge text-bg-secondary me-1 mb-1 fw-normal">
-              {{ d.toDDMMYYYY() }}
-              <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.55rem; vertical-align: baseline" title="Escludi questa data" aria-label="Escludi questa data" @click="emit('suppress', isoOf(d))"></button>
+              {{ formatDate(isoOf(d.date_time)) }}
+              <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.55rem; vertical-align: baseline" title="Escludi questa data" aria-label="Escludi questa data" @click="emit('suppress', isoOf(d.date_time))"></button>
             </span>
             <span v-if="preview.length > previewShown.length" class="text-muted small">
               + {{ preview.length - previewShown.length }} altre
@@ -226,13 +218,13 @@ const formatIso = (iso: string): string => {
           <div v-if="realizedList.length" class="mt-1">
             <small class="text-muted me-1">Operazioni già create:</small>
             <span v-for="r in realizedList" :key="r.id" class="badge text-bg-success me-1 fw-normal">
-              <router-link :to="`/operations/${r.id}`" class="text-white text-decoration-none">{{ formatIso(r.date) }}</router-link>
+              <router-link :to="`/operations/${r.id}`" class="text-white text-decoration-none">{{ formatDate(r.date) }}</router-link>
             </span>
           </div>
           <div v-if="suppressedDates.length" class="mt-1">
             <small class="text-muted me-1">{{ suppressedDates.length }} {{ suppressedDates.length === 1 ? 'data esclusa' : 'date escluse' }}:</small>
             <span v-for="d in suppressedDates" :key="d" class="badge text-bg-light text-decoration-line-through me-1 fw-normal">
-              {{ formatIso(d) }}
+              {{ formatDate(d) }}
               <button type="button" class="btn btn-sm p-0 ms-1" style="color: inherit; font-size: 0.7rem; vertical-align: baseline" title="Ripristina questa data" @click="emit('unsuppress', d)">↺</button>
             </span>
           </div>

@@ -1,7 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import LoginView from '../views/LoginView.vue'
-import StubView from '../views/StubView.vue'
 import TypesList from '../views/types/TypesList.vue'
 import TypeShow from '../views/types/TypeShow.vue'
 import TypeForm from '../views/types/TypeForm.vue'

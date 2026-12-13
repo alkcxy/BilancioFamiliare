@@ -6,7 +6,8 @@ const SUMMARY = {
   accounts: [
     { id: 1, name: 'Conto UniCredit', kind: 'bank' as const, balance: 800 },
     { id: 2, name: 'Contanti', kind: 'cash' as const, balance: 200 },
-    { id: 3, name: 'Vuoto', kind: 'investment' as const, balance: 0 },
+    { id: 3, name: 'Vuoto', kind: 'investment' as const, balance: 0, last_activity_at: null },
+    { id: 4, name: 'Broker fresco', kind: 'investment' as const, balance: 5200, last_activity_at: '2026-12-01' },
   ],
   total_balance: 1000,
   cash_balance: 200,
@@ -26,5 +27,15 @@ describe('AccountsOverview', () => {
     expect(text).toContain('🏦 Banca')
     expect(text).toContain('💵 Contanti')
     expect(text).toContain('📈 Investimento')
+  })
+
+  it('flags investment accounts with no recent activity as da aggiornare', () => {
+    const wrapper = mount(AccountsOverview, { props: { summary: SUMMARY } })
+    const text = wrapper.text()
+    // Vuoto has last_activity_at null -> stale; Broker fresco is recent -> no badge
+    expect(text).toContain('Ultimo agg.: mai')
+    expect(text).toContain('da aggiornare')
+    const badges = wrapper.findAll('.badge.text-bg-warning')
+    expect(badges).toHaveLength(1)
   })
 })

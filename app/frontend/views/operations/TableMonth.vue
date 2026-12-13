@@ -121,7 +121,7 @@ function opKey(op: Operation): string {
             <td><router-link :to="`/operations/${op.id}/edit`" class="btn btn-warning btn-sm">✏</router-link></td>
             <td><button class="btn btn-danger btn-sm" @click="emit('destroy', op.id)">🗑</button></td>
           </template>
-          <td v-else colspan="3">
+          <td v-else-if="op.master_id != null" colspan="3">
             <div class="d-flex flex-wrap gap-1 align-items-center">
               <span class="badge text-bg-secondary" title="Occorrenza prevista dalla ricorrenza">prevista</span>
               <router-link
@@ -129,10 +129,11 @@ function opKey(op: Operation): string {
                 title="Modifica dettagli e conferma questa occorrenza"
                 :to="`/operations/new?from_planned=${op.master_id}&date=${op.date}`"
               >✏</router-link>
-              <button class="btn btn-success btn-sm" title="Conferma come operazione reale" @click="emit('realize', { id: op.master_id!, date: op.date })">✓</button>
-              <button class="btn btn-danger btn-sm" title="Elimina questa occorrenza prevista" @click="emit('suppress', { id: op.master_id!, date: op.date })">🗑</button>
+              <button class="btn btn-success btn-sm" title="Conferma come operazione reale" @click="emit('realize', { id: op.master_id, date: op.date })">✓</button>
+              <button class="btn btn-danger btn-sm" title="Elimina questa occorrenza prevista" @click="emit('suppress', { id: op.master_id, date: op.date })">🗑</button>
             </div>
           </td>
+          <td v-else colspan="3"></td>
         </tr>
       </tbody>
 

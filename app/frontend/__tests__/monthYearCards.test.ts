@@ -65,7 +65,6 @@ const ops2026 = [
 ]
 const ops2025 = [mk(50, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: 2025, month: 5 })]
 
-const emptyTop = { top_absolute: [], top_over_amount: [], top_over_pct: [] }
 const savingsEmpty = { rows: [], altro: null, total_limit: 0, total_spent: 0, variance: 0, over: false }
 
 const summary2026: PeriodSummary = {
