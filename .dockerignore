@@ -18,7 +18,6 @@ storage/*
 .ruby-gemset
 
 # --- Node/Frontend ---
-node_modules/
 /public/assets
 /public/packs
 /public/packs-test

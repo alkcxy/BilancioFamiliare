@@ -22,19 +22,17 @@ COPY Gemfile Gemfile.lock ./
 RUN bundle install --without development test --jobs 4 --retry 3
 
 # Stage 3: immagine finale slim, solo runtime
-FROM ruby:3.2-slim-bookworm
+FROM ruby:3.2-slim-bookworm AS runtime
 RUN apt-get update && apt-get install -y -qq \
     default-mysql-client \
     default-libmysqlclient-dev \
     ca-certificates \
     --no-install-recommends && \
     rm -rf /var/lib/apt/lists/*
-RUN gem install bundler:2.4.22 --no-document
 WORKDIR /bilancio
 COPY --from=gems /usr/local/bundle /usr/local/bundle
 COPY --from=assets /bilancio/public/vite ./public/vite
 COPY . .
-COPY entrypoint.prod.sh ./entrypoint.sh
-RUN chmod +x entrypoint.sh
+COPY --chmod=755 entrypoint.prod.sh ./entrypoint.sh
 EXPOSE 3000
 CMD ["./entrypoint.sh"]
