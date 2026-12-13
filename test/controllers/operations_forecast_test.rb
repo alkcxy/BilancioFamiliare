@@ -167,4 +167,66 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
       assert_equal "2026-06-20", cm["planned"].first["date"]
     end
   end
+
+  test "forecast blends the historical average toward the monthly limit instead of dropping it" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      RecurrenceRule.delete_all
+      type_in = Type.create!(name: "Stipendio", income: true)
+      type_food = Type.create!(name: "Alimentari", spending_roof: 100)
+      (0..11).each do |i|
+        create_op(sign: "+", amount: 1200, type: type_in, date: Date.new(2026, 6, 10) - i.months)
+        create_op(sign: "-", amount: 200, type: type_food, date: Date.new(2026, 6, 5) - i.months)
+      end
+
+      get "/operations/forecast.json", headers: @headers, as: :json
+      assert_response :success
+      june = JSON.parse(response.body)["months"].first
+      food = june["by_type"].find { |e| e["name"] == "Alimentari" }
+      # media 200, limite 100, blend 0.5 -> 100 + 0.5 * (200 - 100) = 150
+      assert_equal 150.0, food["average"].to_f
+      assert_equal 100.0, food["limit"].to_f
+      assert_equal 150.0, food["amount"].to_f
+    end
+  end
+
+  test "forecast keeps the full average when it is below the limit" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      RecurrenceRule.delete_all
+      type_in = Type.create!(name: "Stipendio", income: true)
+      type_food = Type.create!(name: "Alimentari", spending_roof: 500)
+      (0..11).each do |i|
+        create_op(sign: "+", amount: 1200, type: type_in, date: Date.new(2026, 6, 10) - i.months)
+        create_op(sign: "-", amount: 200, type: type_food, date: Date.new(2026, 6, 5) - i.months)
+      end
+
+      get "/operations/forecast.json", headers: @headers, as: :json
+      food = JSON.parse(response.body)["months"].first["by_type"].find { |e| e["name"] == "Alimentari" }
+      assert_equal 200.0, food["average"].to_f
+      assert_equal 200.0, food["amount"].to_f
+    end
+  end
+
+  test "cached month list invalidates when a recurrence rule changes" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      RecurrenceRule.delete_all
+      type_a = Type.create!(name: "Affitto")
+
+      get calendar_month_operations_path(year: 2026, month: 7), headers: @headers, as: :json
+      assert_response :success
+      assert_empty(JSON.parse(response.body).select { |o| o["planned"] == true })
+
+      master = create_op(sign: "-", amount: 800, type: type_a, date: Date.new(2026, 1, 1))
+      master.create_recurrence_rule!(rule: { "interval" => 1, "type" => 3, "week" => nil, "wday" => nil, "day_of_month" => 1, "last_date" => nil },
+                                     active: true)
+
+      get calendar_month_operations_path(year: 2026, month: 7), headers: @headers, as: :json
+      assert_response :success
+      planned = JSON.parse(response.body).select { |o| o["planned"] == true }
+      assert_equal 1, planned.size
+      assert_equal "2026-07-01", planned.first["date"]
+    end
+  end
 end

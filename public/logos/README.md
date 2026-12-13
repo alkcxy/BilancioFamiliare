@@ -1,6 +1,6 @@
 # Bank logos
 
-Drop bank/card logos here as `.svg` files, named exactly as referenced by
+Drop bank/card logos here as `.svg` (or `.png`) files, named exactly as referenced by
 `app/frontend/utils/bankLogo.ts`, e.g. `unicredit.svg`, `intesa-sanpaolo.svg`,
 `revolut.svg`. Files in `public/` are served statically at `/logos/<file>.svg`.
 
