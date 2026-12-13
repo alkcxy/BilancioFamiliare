@@ -167,4 +167,26 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
       assert_equal "2026-06-20", cm["planned"].first["date"]
     end
   end
+
+  test "cached month list invalidates when a recurrence rule changes" do
+    travel_to Date.new(2026, 6, 15) do
+      Operation.delete_all
+      RecurrenceRule.delete_all
+      type_a = Type.create!(name: "Affitto")
+
+      get calendar_month_operations_path(year: 2026, month: 7), headers: @headers, as: :json
+      assert_response :success
+      assert_empty(JSON.parse(response.body).select { |o| o["planned"] == true })
+
+      master = create_op(sign: "-", amount: 800, type: type_a, date: Date.new(2026, 1, 1))
+      master.create_recurrence_rule!(rule: { "interval" => 1, "type" => 3, "week" => nil, "wday" => nil, "day_of_month" => 1, "last_date" => nil },
+                                     active: true)
+
+      get calendar_month_operations_path(year: 2026, month: 7), headers: @headers, as: :json
+      assert_response :success
+      planned = JSON.parse(response.body).select { |o| o["planned"] == true }
+      assert_equal 1, planned.size
+      assert_equal "2026-07-01", planned.first["date"]
+    end
+  end
 end
