@@ -174,8 +174,10 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
       RecurrenceRule.delete_all
       type_in = Type.create!(name: "Stipendio", income: true)
       type_food = Type.create!(name: "Alimentari", spending_roof: 100)
-      (0..11).each { |i| create_op(sign: "+", amount: 1200, type: type_in, date: Date.new(2026, 6, 10) - i.months) }
-      (0..11).each { |i| create_op(sign: "-", amount: 200, type: type_food, date: Date.new(2026, 6, 5) - i.months) }
+      (0..11).each do |i|
+        create_op(sign: "+", amount: 1200, type: type_in, date: Date.new(2026, 6, 10) - i.months)
+        create_op(sign: "-", amount: 200, type: type_food, date: Date.new(2026, 6, 5) - i.months)
+      end
 
       get "/operations/forecast.json", headers: @headers, as: :json
       assert_response :success
@@ -194,8 +196,10 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
       RecurrenceRule.delete_all
       type_in = Type.create!(name: "Stipendio", income: true)
       type_food = Type.create!(name: "Alimentari", spending_roof: 500)
-      (0..11).each { |i| create_op(sign: "+", amount: 1200, type: type_in, date: Date.new(2026, 6, 10) - i.months) }
-      (0..11).each { |i| create_op(sign: "-", amount: 200, type: type_food, date: Date.new(2026, 6, 5) - i.months) }
+      (0..11).each do |i|
+        create_op(sign: "+", amount: 1200, type: type_in, date: Date.new(2026, 6, 10) - i.months)
+        create_op(sign: "-", amount: 200, type: type_food, date: Date.new(2026, 6, 5) - i.months)
+      end
 
       get "/operations/forecast.json", headers: @headers, as: :json
       food = JSON.parse(response.body)["months"].first["by_type"].find { |e| e["name"] == "Alimentari" }
