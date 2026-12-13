@@ -20,32 +20,6 @@ services:
     volumes:
       - ../../../shared/log:/bilancio/log
 
-  dj:
-    image: alkcxy/bilancio:${BILANCIO_VERSION}
-    restart: always
-    command: /bin/sh -c "rm -f tmp/pids/delayed*.pid && bundle exec bin/delayed_job run"
-    environment:
-      RAILS_ENV: production
-    env_file:
-      - .env
-    links:
-      - db
-    volumes:
-      - ../../../shared/log:/bilancio/log
-
-  pe:
-    image: alkcxy/bilancio:${BILANCIO_VERSION}
-    restart: always
-    command: /bin/sh -c "prometheus_exporter"
-    environment:
-      RAILS_ENV: production
-    env_file:
-      - .env
-    links:
-      - as
-    volumes:
-      - ../../../shared/log:/bilancio/log
-
   web:
     image: nginx
     restart: always
