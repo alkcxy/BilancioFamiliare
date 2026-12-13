@@ -121,8 +121,6 @@ watch(
               <router-link to="/withdrawals" class="dropdown-item" @click="close">Lista</router-link>
               <router-link to="/withdrawals/all" class="dropdown-item" @click="close">Tutti</router-link>
               <router-link to="/withdrawals/archive" class="dropdown-item" @click="close">Archivio</router-link>
-              <div class="dropdown-divider"></div>
-              <router-link to="/withdrawals/new" class="dropdown-item" @click="close">Nuovo prelievo</router-link>
             </div>
           </div>
 

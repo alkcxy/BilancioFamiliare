@@ -91,7 +91,6 @@ export const router = createRouter({
     { path: '/withdrawals', component: WithdrawalsList },
     { path: '/withdrawals/all', component: WithdrawalsAll },
     { path: '/withdrawals/archive', component: WithdrawalsArchive },
-    { path: '/withdrawals/new', component: WithdrawalForm },
     { path: '/withdrawals/:id/edit', component: WithdrawalForm },
     { path: '/withdrawals/:id', component: WithdrawalShow },
   ],

@@ -22,7 +22,7 @@ class Operation < ApplicationRecord
   set_start_date :date
   belongs_to :type, touch: true
   belongs_to :user, touch: true
-  belongs_to :account, optional: true
+  belongs_to :account, optional: true, touch: true
   # set when the operation was realized from a recurrence rule (planned occurrence confirmed)
   # touch: keeps the master's cache fresh when a child is created/destroyed (realize, materialize)
   belongs_to :source_operation, class_name: "Operation", optional: true, touch: true
@@ -158,6 +158,12 @@ class Operation < ApplicationRecord
     else
       Operation.where(year: year).maximum(:updated_at)
     end
+  end
+
+  # like cache_stamp but scoped to a year, for year-scoped cache keys
+  def self.cache_stamp_for(year)
+    scope = year.blank? ? all : where(year: year)
+    [scope.count, scope.maximum(:id), scope.maximum(:updated_at)&.to_i]
   end
 
   # A type with at least one debit is a spending category: its credits are

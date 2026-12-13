@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { currency } from '../utils/format'
+import { currency, parseItAmount, formatItAmount } from '../utils/format'
 
 describe('currency', () => {
   it('formats numbers with the Italian decimal comma, never a dot', () => {
@@ -18,5 +18,50 @@ describe('currency', () => {
     expect(currency(null)).toBe('')
     expect(currency(undefined)).toBe('')
     expect(currency('')).toBe('')
+  })
+})
+
+describe('parseItAmount', () => {
+  it('treats the comma as decimal separator', () => {
+    expect(parseItAmount('10,50')).toBe(10.5)
+    expect(parseItAmount('0,99')).toBe(0.99)
+  })
+
+  it('treats the dot as thousands separator when a comma is present', () => {
+    expect(parseItAmount('1.500,50')).toBe(1500.5)
+    expect(parseItAmount('1.234.567,89')).toBe(1234567.89)
+  })
+
+  it('treats a dot followed by exactly 3 digits as thousands separator', () => {
+    expect(parseItAmount('1.500')).toBe(1500)
+  })
+
+  it('keeps a dot as decimal separator otherwise', () => {
+    expect(parseItAmount('10.5')).toBe(10.5)
+  })
+
+  it('strips euro sign and spaces, handles empty and invalid', () => {
+    expect(parseItAmount(' 1.500,50 € ')).toBe(1500.5)
+    expect(parseItAmount('')).toBeNull()
+    expect(parseItAmount('abc')).toBeNull()
+  })
+
+  it('handles negative amounts and dot with 2 digits stays decimal', () => {
+    expect(parseItAmount('-1.500,50')).toBe(-1500.5)
+    expect(parseItAmount('-10,5')).toBe(-10.5)
+    expect(parseItAmount('1.50')).toBe(1.5)
+  })
+})
+
+describe('formatItAmount', () => {
+  it('formats with the Italian decimal comma, never a dot', () => {
+    expect(formatItAmount(1500.5)).toMatch(/500,50$/)
+    expect(formatItAmount(1500.5)).not.toMatch(/\.\d{2}$/)
+    expect(formatItAmount(0)).toBe('0,00')
+  })
+
+  it('handles null', () => {
+    expect(formatItAmount(null)).toBe('')
+    expect(formatItAmount(undefined)).toBe('')
   })
 })

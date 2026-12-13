@@ -20,5 +20,8 @@ if bundle exec rails db:migrate:status 2>/dev/null | grep -q 'down'; then
 fi
 echo "--- DB MIGRATION OK ---"
 
+echo "--- CACHE CLEAR ---"
+bundle exec rails runner "Rails.cache.clear" || echo "WARN: cache clear failed, continuing"
+
 echo "--- START SERVER ---"
 exec bundle exec rails s -p 3000 -b '0.0.0.0'

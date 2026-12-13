@@ -5,7 +5,6 @@ import { currency } from '../../utils/format'
 import { accountBadge } from '../../utils/bankLogo'
 import PaginationBar from '../../components/PaginationBar.vue'
 import { usePagedList } from '../../composables/usePagedList'
-import type { Withdrawal } from '../../types'
 
 const { items: withdrawals, page, total, totalPages, load, goTo } = usePagedList(withdrawalService.getArchive)
 
@@ -50,6 +49,5 @@ async function destroy(id: number) {
     <PaginationBar class="mt-2" :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <router-link to="/withdrawals" class="d-block mb-1">Mostra solo i prelievi non spesi</router-link>
     <router-link to="/withdrawals/all" class="d-block mb-1">Mostra tutti i prelievi non archiviati</router-link>
-    <router-link to="/withdrawals/new" class="btn btn-primary mt-2">Nuovo Prelievo</router-link>
   </div>
 </template>

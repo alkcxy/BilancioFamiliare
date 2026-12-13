@@ -38,7 +38,7 @@ const mocks = vi.hoisted(() => ({
   accGet: vi.fn(),
   accMovements: vi.fn(),
   push: vi.fn(),
-  route: { params: {} as Record<string, string> },
+  route: { params: {} as Record<string, string>, query: {} as Record<string, string> },
 }))
 
 vi.mock('vue-router', async (importOriginal) => {
@@ -105,6 +105,20 @@ describe('TransferForm', () => {
     await wrapper.find('input#transfer-adjustment').setValue(true)
     expect(wrapper.find('label[for="transfer-from"]').exists()).toBe(false)
     expect(wrapper.find('label[for="transfer-adjust-account"]').classes()).toContain('required-star')
+  })
+
+  it('preselects from/to account from query params (linked from account detail)', async () => {
+    mocks.route.query = { from: '1' }
+    const w1 = mount(TransferForm)
+    await flushPromises()
+    expect((w1.find('select#transfer-from').element as HTMLSelectElement).value).toBe('1')
+
+    mocks.route.query = { to: '2' }
+    const w2 = mount(TransferForm)
+    await flushPromises()
+    expect((w2.find('select#transfer-to').element as HTMLSelectElement).value).toBe('2')
+
+    mocks.route.query = {}
   })
 
   it('rejects from == to', async () => {
@@ -181,6 +195,18 @@ describe('AccountMovements', () => {
     expect(link.attributes('to')).toBe('/operations/42')
     expect(link.text()).toContain('Alimentari')
     expect(rows[1].find('a').exists()).toBe(false)
+    mocks.route.params = {}
+  })
+
+  it('offers transfer buttons preselected on this account', async () => {
+    mocks.route.params = { id: '1' }
+    mocks.accGet.mockResolvedValue({ id: 1, name: 'Conto UniCredit', kind: 'bank', balance: 800 })
+    mocks.accMovements.mockResolvedValue([])
+    const wrapper = mount(AccountMovements, { global: { stubs: { RouterLink: routerLinkStub } } })
+    await flushPromises()
+    const tos = wrapper.findAll('a').map(a => a.attributes('to'))
+    expect(tos).toContain('/transfers/new?from=1')
+    expect(tos).toContain('/transfers/new?to=1')
     mocks.route.params = {}
   })
 })

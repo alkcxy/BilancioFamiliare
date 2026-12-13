@@ -1,22 +1,28 @@
-ENV['RAILS_ENV'] ||= 'test'
-require File.expand_path('../../config/environment', __FILE__)
-require 'rails/test_help'
-require 'minitest/mock'
+ENV["RAILS_ENV"] ||= "test"
+require File.expand_path("../config/environment", __dir__)
+require "rails/test_help"
+require "minitest/mock"
 
-class ActiveSupport::TestCase
-  # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
-  fixtures :all
+module ActiveSupport
+  class TestCase
+    # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
+    fixtures :all
 
-  def auth_headers(user)
-    token = JWT.encode({user: {id: user.id, name: user.name, email: user.email}}, Rails.application.config.bilancio[:token_key_base], 'HS512')
-    { authorization: "Bearer #{token}" }
-  end
+    setup { Rails.cache.clear }
 
-  def with_env(vars)
-    original = vars.keys.to_h { |k| [k, ENV[k]] }
-    vars.each { |k, v| v.nil? ? ENV.delete(k) : ENV[k] = v }
-    yield
-  ensure
-    original.each { |k, v| v.nil? ? ENV.delete(k) : ENV[k] = v }
+    setup { Rails.cache.clear }
+
+    def auth_headers(user)
+      token = JWT.encode({ user: { id: user.id, name: user.name, email: user.email } }, Rails.application.config.bilancio[:token_key_base], "HS512")
+      { authorization: "Bearer #{token}" }
+    end
+
+    def with_env(vars)
+      original = vars.keys.to_h { |k| [k, ENV[k]] }
+      vars.each { |k, v| v.nil? ? ENV.delete(k) : ENV[k] = v }
+      yield
+    ensure
+      original.each { |k, v| v.nil? ? ENV.delete(k) : ENV[k] = v }
+    end
   end
 end

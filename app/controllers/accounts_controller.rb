@@ -84,7 +84,7 @@ class AccountsController < ApplicationController
   private
 
   def set_balance_stamp
-    @balance_stamp = [Operation.maximum_update(nil), Transfer.maximum(:updated_at)]
+    @balance_stamp = [Operation.cache_stamp, Transfer.cache_stamp]
     @last_activity = Account.last_activity_map
   end
 
