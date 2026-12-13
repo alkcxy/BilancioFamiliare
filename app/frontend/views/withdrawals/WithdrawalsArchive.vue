@@ -50,6 +50,5 @@ async function destroy(id: number) {
     <PaginationBar class="mt-2" :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <router-link to="/withdrawals" class="d-block mb-1">Mostra solo i prelievi non spesi</router-link>
     <router-link to="/withdrawals/all" class="d-block mb-1">Mostra tutti i prelievi non archiviati</router-link>
-    <router-link to="/withdrawals/new" class="btn btn-primary mt-2">Nuovo Prelievo</router-link>
   </div>
 </template>

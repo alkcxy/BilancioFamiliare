@@ -23,6 +23,13 @@ const errors = ref<string[]>([])
 
 onMounted(async () => {
   accounts.value = await accountService.getList()
+  if (!isEdit.value) {
+    const q = route.query ?? {}
+    const fromQ = Number(q.from)
+    const toQ = Number(q.to)
+    if (Number.isInteger(fromQ) && fromQ > 0 && accounts.value.some(a => a.id === fromQ)) fromId.value = fromQ
+    if (Number.isInteger(toQ) && toQ > 0 && accounts.value.some(a => a.id === toQ)) toId.value = toQ
+  }
   if (isEdit.value) {
     const t = await transferService.get(route.params.id as string)
     amount.value = t.amount

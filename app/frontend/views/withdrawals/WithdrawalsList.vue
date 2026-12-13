@@ -65,6 +65,5 @@ async function archive(id: number) {
     <PaginationBar class="mt-2" :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <router-link to="/withdrawals/all" class="d-block mb-1">Mostra anche i prelievi spesi e non archiviati</router-link>
     <router-link to="/withdrawals/archive" class="d-block mb-1">Mostra solo i prelievi archiviati</router-link>
-    <router-link to="/withdrawals/new" class="btn btn-primary mt-2">Nuovo Prelievo</router-link>
   </div>
 </template>

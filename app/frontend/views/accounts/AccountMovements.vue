@@ -48,5 +48,7 @@ onMounted(async () => {
       </table>
     </div>
     <router-link to="/accounts" class="btn btn-secondary">Indietro</router-link>
+    <router-link :to="`/transfers/new?from=${account.id}`" class="btn btn-primary ms-2">Trasferisci da questo conto</router-link>
+    <router-link :to="`/transfers/new?to=${account.id}`" class="btn btn-outline-primary ms-2">Ricevi su questo conto</router-link>
   </div>
 </template>
