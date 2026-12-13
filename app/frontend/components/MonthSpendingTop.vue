@@ -203,7 +203,7 @@ onUnmounted(() => {
                     title="Mostra le operazioni dell'anno per questa categoria"
                     aria-label="Mostra le operazioni dell'anno per questa categoria"
                     @click="openModal(e)"
-                  >📋 Operazioni</button>
+                  >📋</button>
                 </span>
               </div>
               <small class="text-muted d-block">tetto {{ currency(e.roof) }}/mese</small>
@@ -225,13 +225,13 @@ onUnmounted(() => {
                 title="Mostra le operazioni dell'anno per questa categoria"
                 aria-label="Mostra le operazioni dell'anno per questa categoria"
                 @click="openModal(e)"
-              >📋 Operazioni</button>
+              >📋</button>
               <router-link
                 :to="`/types/${e.type_id}/edit`"
                 class="btn btn-outline-secondary btn-sm"
                 title="Modifica la categoria e il suo tetto di spesa"
                 aria-label="Modifica la categoria e il suo tetto di spesa"
-              >✏️ Modifica</router-link>
+              >✏️</router-link>
             </span>
           </div>
           <small class="text-muted d-block">senza tetto</small>
