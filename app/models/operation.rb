@@ -22,7 +22,7 @@ class Operation < ApplicationRecord
   set_start_date :date
   belongs_to :type, touch: true
   belongs_to :user, touch: true
-  belongs_to :account, optional: true
+  belongs_to :account, optional: true, touch: true
   # set when the operation was realized from a recurrence rule (planned occurrence confirmed)
   # touch: keeps the master's cache fresh when a child is created/destroyed (realize, materialize)
   belongs_to :source_operation, class_name: "Operation", optional: true, touch: true

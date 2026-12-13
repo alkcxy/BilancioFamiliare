@@ -22,8 +22,8 @@
 # required so every movement is explained. Transfers are never income or
 # spending: summaries ignore this table.
 class Transfer < ApplicationRecord
-  belongs_to :from_account, class_name: "Account", optional: true
-  belongs_to :to_account, class_name: "Account", optional: true
+  belongs_to :from_account, class_name: "Account", optional: true, touch: true
+  belongs_to :to_account, class_name: "Account", optional: true, touch: true
   belongs_to :user, touch: true
 
   validates :amount, presence: true, numericality: { greater_than: 0 }
