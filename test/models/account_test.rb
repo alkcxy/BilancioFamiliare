@@ -51,4 +51,20 @@ class AccountTest < ActiveSupport::TestCase
     end
     assert_nil w.reload.account_id
   end
+
+  test "balance counts operations up to today only; future-dated operations are excluded by default" do
+    travel_to Date.new(2026, 6, 15) do
+      a = Account.create!(name: "Conto saldo", opening_balance: 1000, opening_date: Date.new(2026, 1, 1), allow_negative: true)
+      type = types(:one)
+      user = users(:one)
+      Operation.create!(sign: '-', amount: 100, type: type, user: user, account: a, date: Date.new(2026, 6, 15))
+      Operation.create!(sign: '-', amount: 50, type: type, user: user, account: a, date: Date.new(2026, 6, 14))
+      Operation.create!(sign: '-', amount: 999, type: type, user: user, account: a, date: Date.new(2026, 6, 16))
+      # default as_of = today: domani resta fuori
+      assert_equal 850.0, a.balance.to_f
+      assert_equal 850.0, a.balance(Date.new(2026, 6, 15)).to_f
+      # con as_of futuro esplicito viene contata anche l'operazione di domani
+      assert_equal(-149.0, a.balance(Date.new(2026, 6, 16)).to_f)
+    end
+  end
 end
