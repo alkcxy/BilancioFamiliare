@@ -28,6 +28,7 @@ gem 'prometheus-client', '~> 2.1'
 
 group :development, :test do
   gem 'byebug', platform: :mri
+  gem 'rubocop', '~> 1.81', require: false
 end
 
 group :development do

@@ -1,12 +1,18 @@
-require 'ostruct'
-
 module Repeatable
   extend ActiveSupport::Concern
 
+  MAX_OCCURRENCES = 2000
+  REPEAT_TYPES = [1, 2, 3].freeze # 1 days, 2 weeks, 3 months
+
   included do
     attr_accessor :repeat, :interval_repeat, :type_repeat, :week_repeat, :wday_repeat, :last_date_repeat, :day_of_month_repeat
+    attr_accessor :planned, :recurrence_master_id
 
-    def self.set_start_date s_date=nil
+    has_one :recurrence_rule, dependent: :destroy
+
+    after_save :sync_recurrence_rule
+
+    def self.set_start_date(s_date = nil)
       @s_date = s_date
       def self.s_date
         @s_date
@@ -14,89 +20,126 @@ module Repeatable
     end
 
     def start_date
-      ((self.class.s_date && method(self.class.s_date).call) || super)
+      (self.class.s_date && method(self.class.s_date).call) || super
     end
 
-    def start_date= start_date
-      ((self.class.s_date && method("#{self.class.s_date}=").call(start_date)) || super)
+    def start_date=(start_date)
+      (self.class.s_date && method("#{self.class.s_date}=").call(start_date)) || super
     end
+  end
 
-    after_create do
-      if repeat.to_i == 1
-        type = type_repeat_by_id(type_repeat)
-        type_method = case type.name.downcase
-          when "giorni" then "days"
-          when "mesi" then "months"
-          when "settimane" then "weeks"
-          else "days"
-        end
-        date_parse = nil
-        i = 1
-        while true
-          repeatable = self.dup
-          repeatable.repeat = 0
-          date_repeat = (interval_repeat.to_i*i).method(type_method).call
+  def planned?
+    !!@planned
+  end
 
-          date_parse = start_date+date_repeat
+  # Virtual occurrences of this master up to horizon (inclusive). A missing
+  # rule, an inactive rule or an invalid interval yield no occurrences; a
+  # missing/invalid last_date means "repeat until the horizon". Dates listed
+  # in the rule's suppressed array are skipped unless include_suppressed.
+  def occurrence_dates(horizon, include_suppressed: false)
+    rule = recurrence_rule
+    return [] unless rule&.active?
 
-          if type_method == "months"
-            date_parse = date_parse.beginning_of_month
-            if day_of_month_repeat.present?
-              target = [day_of_month_repeat.to_i, date_parse.end_of_month.day].min
-              date_parse = date_parse + (target - 1).days
-            else
-              while date_parse.wday.to_i != wday_repeat.to_i
-                date_parse += 1.day
-              end
-              actual_month = date_parse.month
-              date_parse += (week_repeat.to_i-1).weeks
-              if actual_month != date_parse.month
-                date_parse -= 1.week
-              end
-            end
-          elsif type_method == "weeks"
-            while date_parse.wday.to_i != wday_repeat.to_i
-              date_parse += 1.day
-            end
-          end
+    Repeatable.occurrence_dates(rule.rule, start_date, horizon, include_suppressed: include_suppressed)
+  end
 
-          repeatable.start_date = date_parse
-          # continue to next loop if last_date_repeat is greatr than start_date (or for any other error)
-          i = i+1
-          break if repeatable.start_date > Date.parse(last_date_repeat)
-          if repeatable.save
-            operation = repeatable.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name]} })
-            ActionCable.server.broadcast 'operations', { message: operation, method: "create", max: Operation.where(year: repeatable.year).maximum(:updated_at).to_i, year: repeatable.year }
-            next
-          end
-        end
+  def planned_occurrence?(date)
+    return false if date.nil?
+
+    rule = recurrence_rule
+    rule&.active? && occurrence_dates(date).include?(date)
+  end
+
+  # Parses a list of date strings (e.g. the rule's suppressed array) into a
+  # Set of Date, skipping unparseable entries.
+  def self.parse_date_list(list)
+    Array(list).filter_map do |d|
+      Date.parse(d.to_s)
+    rescue StandardError
+      nil
+    end.to_set
+  end
+
+  def self.align_to_wday(d, wday)
+    d += 1.day while d.wday != wday
+    d
+  end
+
+  def self.occurrence_dates(rule, start_date, horizon, include_suppressed: false)
+    return [] if rule.blank? || start_date.blank? || horizon.blank?
+
+    r = rule.with_indifferent_access
+    interval = r[:interval].to_i
+    return [] if interval < 1 || !REPEAT_TYPES.include?(r[:type].to_i)
+
+    last_date = begin
+      Date.parse(r[:last_date].to_s)
+    rescue ArgumentError, TypeError
+      nil
+    end
+    suppressed = parse_date_list(r[:suppressed])
+    dates = []
+    i = 1
+    while i <= MAX_OCCURRENCES
+      d = occurrence_date_at(r, start_date, i)
+      break if d.nil?
+      break if last_date && d > last_date
+      break if d > horizon
+
+      dates << d if include_suppressed || !suppressed.include?(d)
+      i += 1
+    end
+    dates
+  end
+
+  def self.occurrence_date_at(r, start_date, i)
+    interval = r[:interval].to_i
+    case r[:type].to_i
+    when 1
+      start_date + (interval * i).days
+    when 2
+      align_to_wday(start_date + (interval * i).weeks, r[:wday].to_i)
+    when 3
+      d = (start_date + (interval * i).months).beginning_of_month
+      if r[:day_of_month].present?
+        target = [r[:day_of_month].to_i, d.end_of_month.day].min
+        d + (target - 1).days
+      else
+        d = align_to_wday(d, r[:wday].to_i)
+        month = d.month
+        d += (r[:week].to_i - 1).weeks
+        d -= 1.week if d.month != month
+        d
       end
     end
+  end
 
-    def types_repeat
-      [OpenStruct.new({id: 1, name: "Giorni"}),OpenStruct.new({id: 2, name: "Settimane"}),OpenStruct.new({id: 3, name: "Mesi"})]
-    end
+  private
 
-    def weeks_repeat
-      [
-        OpenStruct.new({id: 1, name: "Primo"}),OpenStruct.new({id: 2, name: "Secondo"}),OpenStruct.new({id: 3, name: "Terzo"}),
-        OpenStruct.new({id: 4, name: "Quarto"}),OpenStruct.new({id: 5, name: "Ultimo"})
-        ]
-    end
+  # The rule is persisted only when the form sends repeat params, so plain
+  # saves/touches of an operation never deactivate an existing rule.
+  def sync_recurrence_rule
+    return if repeat.nil?
 
-    def wdays_repeat
-      [
-        OpenStruct.new({id: 1, name: "Lunedì"}),OpenStruct.new({id: 2, name: "Martedì"}),OpenStruct.new({id: 3, name: "Mercoledì"}),
-        OpenStruct.new({id: 4, name: "Giovedì"}),OpenStruct.new({id: 5, name: "Venerdì"}),OpenStruct.new({id: 6, name: "Sabato"}),
-        OpenStruct.new({id: 0, name: "Domenica"})
-        ]
-    end
-
-    def type_repeat_by_id id
-      self.types_repeat.each do |type|
-        return type if type.id.to_i == id.to_i
+    if repeat.to_i == 1
+      rule = {
+        "interval" => interval_repeat.to_i,
+        "type" => type_repeat.to_i,
+        "week" => week_repeat.presence&.to_i,
+        "wday" => wday_repeat.presence&.to_i,
+        "day_of_month" => day_of_month_repeat.presence&.to_i,
+        "last_date" => last_date_repeat.presence
+      }
+      if recurrence_rule
+        # merge over the stored rule: server-managed keys (e.g. suppressed) survive a re-save
+        recurrence_rule.update!(rule: recurrence_rule.rule.merge(rule), active: true)
+      else
+        create_recurrence_rule!(rule: rule, active: true)
       end
-      return nil
+      # occurrences whose date has already passed become real immediately
+      Operation.materialize_due!
+    elsif recurrence_rule&.active?
+      recurrence_rule.update!(active: false)
     end
   end
 end

@@ -1,4 +1,4 @@
-require 'test_helper'
+require "test_helper"
 
 class AccountTest < ActiveSupport::TestCase
   test "valid account with iban" do
@@ -46,9 +46,46 @@ class AccountTest < ActiveSupport::TestCase
   test "destroying an account nullifies its withdrawals" do
     a = Account.create!(name: "Contanti tmp", kind: "cash")
     w = Withdrawal.create!(amount: 10, date: Date.today, user: users(:one), account: a)
-    assert_no_difference('Withdrawal.count') do
+    assert_no_difference("Withdrawal.count") do
       a.destroy
     end
     assert_nil w.reload.account_id
+  end
+
+  test "last_activity_date is the max date of operations and transfers (both directions) on the account" do
+    a = Account.create!(name: "Broker", kind: "investment", opening_balance: 0, opening_date: Date.new(2026, 1, 1))
+    b = Account.create!(name: "Banca", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
+    type = types(:one)
+    user = users(:one)
+    Operation.create!(sign: "+", amount: 100, type: type, user: user, account: a, date: Date.new(2026, 3, 10))
+    Operation.create!(sign: "-", amount: 10, type: type, user: user, account: a, date: Date.new(2026, 5, 20))
+    Transfer.create!(from_account: b, to_account: a, amount: 500, date: Date.new(2026, 6, 2), user: user, note: "giroconto")
+    assert_equal Date.new(2026, 6, 2), a.last_activity_date
+    map = Account.last_activity_map
+    assert_equal Date.new(2026, 6, 2), map[a.id]
+    assert_equal Date.new(2026, 6, 2), map[b.id]
+    assert_nil map[999_999]
+  end
+
+  test "last_activity_date falls back to opening_date when there are no operations or transfers" do
+    a = Account.create!(name: "Broker nuovo", kind: "investment", opening_balance: 5000, opening_date: Date.current)
+    assert_equal Date.current, a.last_activity_date
+    assert_equal Date.current, Account.last_activity_map[a.id]
+  end
+
+  test "balance counts operations up to today only; future-dated operations are excluded by default" do
+    travel_to Date.new(2026, 6, 15) do
+      a = Account.create!(name: "Conto saldo", opening_balance: 1000, opening_date: Date.new(2026, 1, 1), allow_negative: true)
+      type = types(:one)
+      user = users(:one)
+      Operation.create!(sign: "-", amount: 100, type: type, user: user, account: a, date: Date.new(2026, 6, 15))
+      Operation.create!(sign: "-", amount: 50, type: type, user: user, account: a, date: Date.new(2026, 6, 14))
+      Operation.create!(sign: "-", amount: 999, type: type, user: user, account: a, date: Date.new(2026, 6, 16))
+      # default as_of = today: domani resta fuori
+      assert_equal 850.0, a.balance.to_f
+      assert_equal 850.0, a.balance(Date.new(2026, 6, 15)).to_f
+      # con as_of futuro esplicito viene contata anche l'operazione di domani
+      assert_equal(-149.0, a.balance(Date.new(2026, 6, 16)).to_f)
+    end
   end
 end

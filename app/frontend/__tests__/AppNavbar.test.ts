@@ -103,6 +103,16 @@ describe('App navbar year/month selection', () => {
     expect(toggles).toContain('Anno')
     expect(toggles).toContain('Mese')
   })
+
+  it('has a top-level Previsione nav link to /forecast', () => {
+    const wrapper = mountApp()
+    const links = wrapper.findAllComponents(RouterLinkStub)
+    const prev = links.find((l) => l.props('to') === '/forecast')
+    expect(prev).toBeTruthy()
+    expect(prev!.text()).toBe('Previsione')
+    // top-level item: not inside any dropdown menu
+    expect(prev!.element.closest('.dropdown-menu')).toBeNull()
+  })
 })
 
 describe('App navbar sticky behaviour', () => {

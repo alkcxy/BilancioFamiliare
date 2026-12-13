@@ -1,13 +1,12 @@
 name: Run Tests
 
-# Manual test execution only - automatic tests are handled by:
-# - docker-build.yml (on push to master or tags v*)
-# - pr-gate.yml (on pull requests to master)
+# Runs on every push to a pull request targeting master, plus manually.
+# docker-build.yml still handles push to master and tags v*.
 on:
   pull_request:
     branches:
       - master
-    types: [labeled]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 jobs:
@@ -15,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     if: |
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'run-tests'))
+      github.event_name == 'pull_request'
 
     services:
       mysql:

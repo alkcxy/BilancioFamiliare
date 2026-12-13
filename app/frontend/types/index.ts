@@ -48,6 +48,39 @@ export interface Operation {
   created_at: number
   updated_at: number
   url: string
+  planned?: boolean
+  master_id?: number | null
+  source_operation_id?: number | null
+  repeat?: number
+  interval_repeat?: number
+  type_repeat?: string
+  week_repeat?: string
+  wday_repeat?: string
+  day_of_month_repeat?: string
+  last_date_repeat?: string
+  suppressed?: string[]
+  realized?: { id: number; date: string }[]
+  recurrence?: {
+    master_id: number
+    master_date?: string
+    siblings: { id: number; date: string; amount: number; sign: '+' | '-' }[]
+    planned: { date: string; amount: number; sign: '+' | '-' }[]
+    suppressed: string[]
+  }
+}
+
+export interface PlannedEntry {
+  id: null
+  master_id: number
+  planned: true
+  date: string
+  year: number
+  month: number
+  day: number
+  amount: number
+  sign: '+' | '-'
+  type_id: number
+  note: string | null
 }
 
 export interface MaxEntry {
@@ -71,6 +104,8 @@ export interface SpendingVsIncome {
     total_spending: number
     over: boolean
     by_type: SpendingSegment[]
+    planned_total: number
+    planned: PlannedEntry[]
   }
   current_year: {
     year: number
@@ -102,6 +137,7 @@ export interface Account {
   user_id: number | null
   user?: { id: number; name: string } | null
   balance?: number
+  last_activity_at?: string | null
   description: string | null
   created_at: string
   updated_at: string
@@ -131,6 +167,7 @@ export interface AccountSummaryRow {
   name: string
   kind: AccountKind
   balance: number
+  last_activity_at?: string | null
 }
 
 export interface AccountSummary {
@@ -158,6 +195,9 @@ export interface PeriodSummary {
     total_spending: number
     over: boolean
     by_type: SpendingSegment[]
+    planned_total: number
+    planned_by_type: SpendingSegment[]
+    planned: PlannedEntry[]
   }
   limits: {
     year: number
@@ -232,7 +272,7 @@ export interface SpendingLimitStatus {
 
 export interface CablePayload {
   method: 'create' | 'update' | 'destroy'
-  message: Operation | Operation[]
+  message: (Operation & { has_recurrence_rule?: boolean }) | (Operation & { has_recurrence_rule?: boolean })[]
   year: number
   max: number
 }
@@ -318,4 +358,38 @@ export interface IncomeCandidate {
   account_id: number | null
   auto: boolean
   account?: { id: number; name: string; kind?: string; cash?: boolean } | null
+}
+
+export interface ForecastTypeEntry {
+  type_id: number
+  name: string
+  amount: number
+  average: number
+  recurrence: number
+}
+
+export interface ForecastMonth {
+  year: number
+  month: number
+  total: number
+  recurrences: number
+  averages: number
+  by_type: ForecastTypeEntry[]
+  income: number
+  income_recurrences: number
+  income_averages: number
+  balance: number
+  over: boolean
+}
+
+export interface Forecast {
+  today: string
+  avg_monthly_income_12m: number
+  avg_monthly_income_forecast: number
+  income_forecast_12m: number
+  months: ForecastMonth[]
+  total_forecast_12m: number
+  avg_monthly_forecast: number
+  balance_12m: number
+  over: boolean
 }

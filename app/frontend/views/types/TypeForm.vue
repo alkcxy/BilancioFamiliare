@@ -79,7 +79,7 @@ async function submit() {
     </div>
     <form novalidate @submit.prevent="submit">
       <div class="row mb-3">
-        <label for="type-name" class="col-sm-2 col-form-label">Nome</label>
+        <label for="type-name" class="col-sm-2 col-form-label required-star">Nome</label>
         <div class="col-sm-10">
           <input id="type-name" v-model="type.name" type="text" class="form-control" required />
           <div v-if="submitted && !type.name?.trim()" class="alert alert-danger mt-1 mb-0 py-1">

@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   opPost: vi.fn().mockResolvedValue({ id: 99 }),
   opPut: vi.fn().mockResolvedValue({ id: 5 }),
   opGet: vi.fn(),
+  opSuppress: vi.fn(),
+  opUnsuppress: vi.fn(),
   wdGetList: vi.fn(),
   wdIncomeCandidates: vi.fn(),
   apiPost: vi.fn(),
@@ -55,6 +57,8 @@ vi.mock('../services/operationService', () => ({
     post: mocks.opPost,
     put: mocks.opPut,
     get: mocks.opGet,
+    suppress: mocks.opSuppress,
+    unsuppress: mocks.opUnsuppress,
     spendingLimitStatus: vi.fn().mockResolvedValue({ cap: null, total_month: 0, avg_month: 0, limit: null, roof: null }),
     month: vi.fn().mockResolvedValue([]),
     year: vi.fn().mockResolvedValue([]),
@@ -824,5 +828,79 @@ describe('inactive categories', () => {
     const labels = wrapper.findAll('ul li').map((li) => li.text())
     expect(labels.some((l) => l.includes('Alimentari'))).toBe(true)
     expect(labels.some((l) => l.includes('Disabilitata'))).toBe(false)
+  })
+
+  describe('from_planned / recurrence wiring', () => {
+    beforeEach(() => {
+      vi.clearAllMocks()
+      mocks.route.params = {}
+      mocks.route.query = {}
+      mocks.wdGetList.mockResolvedValue(WITHDRAWALS)
+      mocks.apiPost.mockResolvedValue([])
+    })
+
+    const MASTER = {
+      id: 42, note: 'affitto', raw_note: '', sign: '-', amount: 800, type_id: 1, user_id: 1, account_id: 7,
+      year: 2026, month: 1, day: 1, date: '2026-01-01', withdrawal_ids: [], suppressed: [], realized: [],
+    }
+
+    it('pre-fills from the master and sends source_operation_id + repeat=0 on submit', async () => {
+      mocks.route.query = { from_planned: '42', date: '2026-08-01' }
+      mocks.opGet.mockResolvedValue(MASTER)
+      const wrapper = await mountForm()
+      await flushPromises()
+
+      expect(mocks.opGet).toHaveBeenCalledWith('42')
+      expect((wrapper.find('#op-date').element as HTMLInputElement).value).toBe('2026-08-01')
+      expect((wrapper.find('#op-amount').element as HTMLInputElement).value).toBe('800')
+      expect((wrapper.find('#op-sign').element as HTMLSelectElement).value).toBe('-')
+
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({
+        source_operation_id: 42,
+        date: '2026-08-01',
+        amount: 800,
+        type_id: 1,
+        sign: '-',
+        repeat: 0,
+      }))
+    })
+
+    it('wires FormRepeater suppress/unsuppress to the service with the master id', async () => {
+      mocks.route.query = { from_planned: '42', date: '2026-08-01' }
+      mocks.opGet.mockResolvedValue(MASTER)
+      mocks.opSuppress.mockResolvedValue({ operation_id: 42, suppressed: ['2026-08-01'] })
+      mocks.opUnsuppress.mockResolvedValue({ operation_id: 42, suppressed: [] })
+      const repeaterStub = {
+        props: ['suppressed', 'realized'],
+        emits: ['suppress', 'unsuppress'],
+        template: `<div>
+          <button class="stub-sup" @click="$emit('suppress', '2026-08-01')">s</button>
+          <button class="stub-unsup" @click="$emit('unsuppress', '2026-08-01')">u</button>
+        </div>`,
+      }
+      const wrapper = mount(OperationForm, { global: { stubs: { FormRepeater: repeaterStub, RouterLink: { template: '<a><slot /></a>' } } } })
+      await flushPromises()
+
+      await wrapper.find('.stub-sup').trigger('click')
+      await flushPromises()
+      expect(mocks.opSuppress).toHaveBeenCalledWith(42, '2026-08-01')
+
+      await wrapper.find('.stub-unsup').trigger('click')
+      await flushPromises()
+      expect(mocks.opUnsuppress).toHaveBeenCalledWith(42, '2026-08-01')
+    })
+
+    it('sends repeat=0 on edit when the operation has no active rule (deactivates it server-side)', async () => {
+      mocks.route.params = { id: '5' }
+      mocks.opGet.mockResolvedValue({ ...MASTER, id: 5, repeat: 0 })
+      const wrapper = await mountForm()
+      await flushPromises()
+
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ repeat: 0 }))
+    })
   })
 })

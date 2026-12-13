@@ -6,7 +6,11 @@ import { currency } from '../../utils/format'
 import type { Operation } from '../../types'
 
 const props = defineProps<{ operations: Operation[] }>()
-const emit = defineEmits<{ destroy: [id: number] }>()
+const emit = defineEmits<{
+  destroy: [id: number]
+  realize: [payload: { id: number; date: string }]
+  suppress: [payload: { id: number; date: string }]
+}>()
 
 const grouped = computed(() => filterOperationsMonth(props.operations))
 const sortedSigns = computed(() => (['-', '+'] as const).filter((s) => Object.keys(grouped.value[s] ?? {}).length))
@@ -42,6 +46,10 @@ const activeNote = ref<number | null>(null)
 function toggleNote(id: number) {
   activeNote.value = activeNote.value === id ? null : id
 }
+
+function opKey(op: Operation): string {
+  return op.planned ? `planned-${op.master_id}-${op.date}` : `op-${op.id}`
+}
 </script>
 
 <template>
@@ -69,7 +77,7 @@ function toggleNote(id: number) {
         v-for="[typeName, typeOps] in sortedTypes(grouped[sign])"
         :key="`${sign}-${typeName}`"
       >
-        <tr v-for="(op, i) in typeOps" :key="op.id" :class="i === 0 ? spendingLimitClass(typeOps) : ''">
+        <tr v-for="(op, i) in typeOps" :key="opKey(op)" :class="[i === 0 ? spendingLimitClass(typeOps) : '', op.planned ? 'table-secondary' : '']">
           <td v-if="i === 0" :rowspan="typeOps.length">
             {{ typeName }}
             <router-link
@@ -95,7 +103,7 @@ function toggleNote(id: number) {
           <td>{{ op.account?.name ?? '' }}</td>
           <td :class="op.sign === '-' ? 'negative' : ''">{{ currency(op.amount) }}</td>
           <td>
-            <div v-if="op.note" style="position:relative">
+            <div v-if="op.note && !op.planned" style="position:relative">
               <button type="button" class="btn btn-info btn-sm" @click.stop="toggleNote(op.id)">Note</button>
               <div
                 v-if="activeNote === op.id"
@@ -108,9 +116,24 @@ function toggleNote(id: number) {
               </div>
             </div>
           </td>
-          <td><router-link :to="`/operations/${op.id}`" class="btn btn-primary btn-sm">ℹ</router-link></td>
-          <td><router-link :to="`/operations/${op.id}/edit`" class="btn btn-warning btn-sm">✏</router-link></td>
-          <td><button class="btn btn-danger btn-sm" @click="emit('destroy', op.id)">🗑</button></td>
+          <template v-if="!op.planned">
+            <td><router-link :to="`/operations/${op.id}`" class="btn btn-primary btn-sm">ℹ</router-link></td>
+            <td><router-link :to="`/operations/${op.id}/edit`" class="btn btn-warning btn-sm">✏</router-link></td>
+            <td><button class="btn btn-danger btn-sm" @click="emit('destroy', op.id)">🗑</button></td>
+          </template>
+          <td v-else-if="op.master_id != null" colspan="3">
+            <div class="d-flex flex-wrap gap-1 align-items-center">
+              <span class="badge text-bg-secondary" title="Occorrenza prevista dalla ricorrenza">prevista</span>
+              <router-link
+                class="btn btn-warning btn-sm"
+                title="Modifica dettagli e conferma questa occorrenza"
+                :to="`/operations/new?from_planned=${op.master_id}&date=${op.date}`"
+              >✏</router-link>
+              <button class="btn btn-success btn-sm" title="Conferma come operazione reale" @click="emit('realize', { id: op.master_id, date: op.date })">✓</button>
+              <button class="btn btn-danger btn-sm" title="Elimina questa occorrenza prevista" @click="emit('suppress', { id: op.master_id, date: op.date })">🗑</button>
+            </div>
+          </td>
+          <td v-else colspan="3"></td>
         </tr>
       </tbody>
 

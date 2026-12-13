@@ -1,4 +1,4 @@
-require 'test_helper'
+require "test_helper"
 
 class AccountsControllerTest < ActionDispatch::IntegrationTest
   setup do
@@ -7,17 +7,68 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     @headers = auth_headers(@user)
   end
 
+  test "index balance is not stale after a new operation (cache key includes operations/transfers stamp)" do
+    account = Account.create!(name: "Conto fresco", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
+    type = Type.create!(name: "Spesa test")
+    old_caching = ActionController::Base.perform_caching
+    old_cache = Rails.cache
+    ActionController::Base.perform_caching = true
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    begin
+      get accounts_path, headers: @headers, as: :json
+      assert_response :success
+      before = JSON.parse(response.body)["accounts"].find { |a| a["id"] == account.id }["balance"]
+      assert_equal 1000.0, before
+
+      op = Operation.create!(sign: "-", amount: 50, type_id: type.id, user_id: @user.id, account_id: account.id, date: Date.new(2026, 6, 10))
+      # fixtures carry ~now timestamps: bump the stamp so the cache key changes
+      op.update_column(:updated_at, Time.current + 60)
+
+      get accounts_path, headers: @headers, as: :json
+      assert_response :success
+      after = JSON.parse(response.body)["accounts"].find { |a| a["id"] == account.id }["balance"]
+      assert_equal 950.0, after
+    ensure
+      ActionController::Base.perform_caching = old_caching
+      Rails.cache = old_cache
+    end
+  end
+
   test "should get index" do
     @account.update!(user: users(:one))
     get accounts_path, headers: @headers, as: :json
     assert_response :success
     json = JSON.parse(response.body)
-    assert json['accounts'].any? { |a| a['id'] == @account.id }
-    assert json['accounts'].all? { |a| a.key?('name') && a.key?('iban') }
-    owned = json['accounts'].find { |a| a['id'] == @account.id }
-    assert_equal users(:one).id, owned['user_id']
-    assert_equal users(:one).name, owned['user']['name']
-    assert_nil json['accounts'].find { |a| a['id'] == accounts(:cash).id }['user']
+    assert(json["accounts"].any? { |a| a["id"] == @account.id })
+    assert(json["accounts"].all? { |a| a.key?("name") && a.key?("iban") })
+    # opening_balance must be a JSON number, not a string with a dot decimal separator
+    assert(json["accounts"].all? { |a| a["opening_balance"].is_a?(Numeric) })
+    owned = json["accounts"].find { |a| a["id"] == @account.id }
+    assert_equal users(:one).id, owned["user_id"]
+    assert_equal users(:one).name, owned["user"]["name"]
+    assert_nil json["accounts"].find { |a| a["id"] == accounts(:cash).id }["user"]
+  end
+
+  test "index json includes last_activity_at per account (last operation/transfer date, opening_date as fallback)" do
+    account = Account.create!(name: "Broker test", kind: "investment", opening_balance: 0, opening_date: Date.new(2026, 1, 1))
+    type = Type.create!(name: "Versamento test")
+    Operation.create!(sign: "+", amount: 100, type: type, user_id: @user.id, account_id: account.id, date: Date.new(2026, 5, 20))
+    fresh = Account.create!(name: "Broker nuovo", kind: "investment", opening_balance: 5000, opening_date: Date.current)
+
+    get accounts_path, headers: @headers, as: :json
+    assert_response :success
+    rows = JSON.parse(response.body)["accounts"]
+    assert_equal "2026-05-20", rows.find { |a| a["id"] == account.id }["last_activity_at"]
+    # no operations/transfers: the opening balance date is the last activity
+    assert_equal Date.current.iso8601, rows.find { |a| a["id"] == fresh.id }["last_activity_at"]
+  end
+
+  test "summary json includes last_activity_at per account" do
+    account = accounts(:one)
+    get summary_accounts_path, headers: @headers, as: :json
+    assert_response :success
+    row = JSON.parse(response.body)["accounts"].find { |a| a["id"] == account.id }
+    assert row.key?("last_activity_at")
   end
 
   test "index paginates with 30 per page by default and exposes total" do
@@ -25,52 +76,52 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     get accounts_path, headers: @headers, as: :json
     assert_response :success
     json = JSON.parse(response.body)
-    assert_equal 1, json['page']
-    assert_equal 30, json['per_page']
-    assert_equal 30, json['accounts'].size
-    assert_equal Account.count, json['total']
+    assert_equal 1, json["page"]
+    assert_equal 30, json["per_page"]
+    assert_equal 30, json["accounts"].size
+    assert_equal Account.count, json["total"]
 
     get accounts_path(page: 2), headers: @headers, as: :json
     json2 = JSON.parse(response.body)
-    assert_equal 2, json2['page']
-    assert_equal json['total'] - 30, json2['accounts'].size
+    assert_equal 2, json2["page"]
+    assert_equal json["total"] - 30, json2["accounts"].size
   end
 
   test "should create account with iban" do
-    assert_difference('Account.count') do
+    assert_difference("Account.count") do
       post accounts_path, params: { account: { name: "Carta Amex", iban: "IT02L0542811101000000000010" } }, headers: @headers, as: :json
     end
     assert_response :created
     json = JSON.parse(response.body)
-    assert_equal "Carta Amex", json['name']
-    assert_equal "IT02L0542811101000000000010", json['iban']
+    assert_equal "Carta Amex", json["name"]
+    assert_equal "IT02L0542811101000000000010", json["iban"]
   end
 
   test "create without iban is allowed" do
     post accounts_path, params: { account: { name: "Contanti" } }, headers: @headers, as: :json
     assert_response :created
-    assert_nil JSON.parse(response.body)['iban']
+    assert_nil JSON.parse(response.body)["iban"]
   end
 
   test "description is optional and returned in the JSON" do
     post accounts_path, params: { account: { name: "Conto note", description: "Conto per le spese comuni" } }, headers: @headers, as: :json
     assert_response :created
-    assert_equal "Conto per le spese comuni", JSON.parse(response.body)['description']
+    assert_equal "Conto per le spese comuni", JSON.parse(response.body)["description"]
 
     post accounts_path, params: { account: { name: "Senza descrizione" } }, headers: @headers, as: :json
     assert_response :created
-    assert_nil JSON.parse(response.body)['description']
+    assert_nil JSON.parse(response.body)["description"]
   end
 
   test "create with duplicate name returns 422" do
-    assert_no_difference('Account.count') do
+    assert_no_difference("Account.count") do
       post accounts_path, params: { account: { name: @account.name.upcase } }, headers: @headers, as: :json
     end
     assert_response :unprocessable_content
   end
 
   test "create with any iban string (even empty or duplicate) is accepted" do
-    assert_difference('Account.count', 3) do
+    assert_difference("Account.count", 3) do
       post accounts_path, params: { account: { name: "Conto A", iban: "non un iban" } }, headers: @headers, as: :json
       assert_response :created
       post accounts_path, params: { account: { name: "Conto B", iban: @account.iban } }, headers: @headers, as: :json
@@ -81,7 +132,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create without name returns 422" do
-    assert_no_difference('Account.count') do
+    assert_no_difference("Account.count") do
       post accounts_path, params: { account: { iban: "IT02L0542811101000000000010" } }, headers: @headers, as: :json
     end
     assert_response :unprocessable_content
@@ -90,7 +141,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   test "should show account" do
     get account_path(@account), headers: @headers, as: :json
     assert_response :success
-    assert_equal @account.iban, JSON.parse(response.body)['iban']
+    assert_equal @account.iban, JSON.parse(response.body)["iban"]
   end
 
   test "should update account" do
@@ -107,7 +158,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     old_updated_at = op.updated_at
     # travel forward so updated_at (second precision in the DB) is always greater
     travel_to(1.minute.from_now) do
-      assert_difference('Account.count', -1) do
+      assert_difference("Account.count", -1) do
         delete account_path(@account), headers: @headers, as: :json
       end
       assert_response :no_content
@@ -128,27 +179,27 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   test "create with cash returns cash in JSON" do
     post accounts_path, params: { account: { name: "Contanti", kind: "cash" } }, headers: @headers, as: :json
     assert_response :created
-    assert_equal 'cash', JSON.parse(response.body)['kind']
+    assert_equal "cash", JSON.parse(response.body)["kind"]
   end
 
   test "cash defaults to false when not sent" do
     post accounts_path, params: { account: { name: "Solo nome" } }, headers: @headers, as: :json
     assert_response :created
-    assert_equal 'bank', JSON.parse(response.body)['kind']
+    assert_equal "bank", JSON.parse(response.body)["kind"]
   end
 
   test "update can toggle cash" do
     patch account_path(@account), params: { account: { kind: "cash" } }, headers: @headers, as: :json
     assert_response :success
     assert_equal true, @account.reload.cash?
-    assert_equal 'cash', JSON.parse(response.body)['kind']
+    assert_equal "cash", JSON.parse(response.body)["kind"]
   end
 
   test "index includes the cash flag for every account" do
     get accounts_path, headers: @headers, as: :json
     assert_response :success
-    json = JSON.parse(response.body)['accounts']
+    json = JSON.parse(response.body)["accounts"]
     assert json.any?
-    assert json.all? { |a| a.key?('kind') }
+    assert(json.all? { |a| a.key?("kind") })
   end
 end

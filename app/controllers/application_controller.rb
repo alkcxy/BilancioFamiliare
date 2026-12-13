@@ -2,6 +2,7 @@ class ApplicationController < ActionController::Base
   skip_forgery_protection
 
   private
+
   def hmac_secret
     @hmac_secret ||= Rails.application.config.bilancio[:token_key_base]
   end
@@ -13,22 +14,26 @@ class ApplicationController < ActionController::Base
     "TypesController" => { "index" => "types:read", "create" => "types:create", "update" => "types:update" },
     "AccountsController" => { "index" => "accounts:read", "show" => "accounts:read", "create" => "accounts:create", "update" => "accounts:update" },
     "UsersController" => { "index" => "users:read" },
-    "OperationsController" => { "index" => "operations:read", "calendar_month" => "operations:read", "calendar_year" => "operations:read", "period_summary" => "operations:read", "chart_data" => "operations:read", "spending_limit_status" => "operations:read", "update" => "operations:update" },
-    "WithdrawalsController" => { "index" => "withdrawals:read", "all" => "withdrawals:read", "archive" => "withdrawals:read", "income_candidates" => "withdrawals:read", "show" => "withdrawals:read", "create" => "withdrawals:create", "update" => "withdrawals:update" }
+    "OperationsController" => { "index" => "operations:read", "calendar_month" => "operations:read", "calendar_year" => "operations:read",
+                                "period_summary" => "operations:read", "forecast" => "operations:read", "chart_data" => "operations:read", "spending_limit_status" => "operations:read", "update" => "operations:update", "realize" => "operations:create", "suppress" => "operations:update", "unsuppress" => "operations:update" },
+    "WithdrawalsController" => { "index" => "withdrawals:read", "all" => "withdrawals:read", "archive" => "withdrawals:read",
+                                 "income_candidates" => "withdrawals:read", "show" => "withdrawals:read", "create" => "withdrawals:create", "update" => "withdrawals:update" }
   }.freeze
 
   def authorize
-    return if User.count == 0
-    token = request.headers["Authorization"].to_s.split(' ').last
+    return if User.count.zero?
+
+    token = request.headers["Authorization"].to_s.split(" ").last
     ok = authenticate_with_jwt(token) || authenticate_with_api_token(token)
-    return render json: { error: 'Not Authorized' }, status: 401 unless ok
+    return render json: { error: "Not Authorized" }, status: 401 unless ok
+
     enforce_api_token_scope! if @api_token
   end
 
   def enforce_api_token_scope!
     scope = API_TOKEN_ACTION_SCOPES.dig(self.class.name, action_name)
     if scope.nil?
-      render json: { error: 'Not allowed for API tokens' }, status: :forbidden
+      render json: { error: "Not allowed for API tokens" }, status: :forbidden
     else
       require_scope!(scope)
     end
@@ -40,7 +45,7 @@ class ApplicationController < ActionController::Base
   helper_method :current_user
 
   def authenticate_with_jwt(token)
-    payload = JWT.decode token, hmac_secret, true, { exp_leeway: 30, algorithm: 'HS512' }
+    payload = JWT.decode token, hmac_secret, true, { exp_leeway: 30, algorithm: "HS512" }
     @current_user_record = User.where(blocked: false).find(payload[0]["user"]["id"])
     true
   rescue JWT::DecodeError, ActiveRecord::RecordNotFound
@@ -49,9 +54,11 @@ class ApplicationController < ActionController::Base
 
   def authenticate_with_api_token(token)
     return false if token.blank?
+
     api_token = ApiToken.authenticate_by_token(token)
     return false unless api_token
     return false if api_token.user.blocked?
+
     api_token.touch_last_used!
     @api_token = api_token
     @current_user_record = api_token.user
@@ -62,6 +69,7 @@ class ApplicationController < ActionController::Base
   def require_scope!(scope)
     return true unless @api_token
     return true if @api_token.allows?(scope)
+
     render json: { error: "Token missing required scope '#{scope}'" }, status: :forbidden
     false
   end
@@ -76,17 +84,17 @@ class ApplicationController < ActionController::Base
   end
 
   def years
-    @years ||= Operation.distinct('year').pluck(:year)
+    @years ||= Operation.distinct("year").pluck(:year)
   end
   helper_method :years
 
   def months
-    @months ||= Operation.distinct('month').pluck(:month)
+    @months ||= Operation.distinct("month").pluck(:month)
   end
   helper_method :months
 
   def types
-    @Type ||= Type.joins(:operations).distinct('id, name').pluck(:id, :name)
+    @types ||= Type.joins(:operations).distinct("id, name").pluck(:id, :name)
   end
   helper_method :types
 end

@@ -22,6 +22,7 @@ const month = computed(() => parseInt(route.params.month as string))
 
 const selectedTypes = ref<Type[]>([])
 const failed = ref(false)
+const realizeError = ref('')
 const summary = ref<PeriodSummary | null>(null)
 
 const allOps = computed(() => (store.byYear.get(year.value) ?? []).filter((o) => o.month === month.value))
@@ -63,6 +64,27 @@ async function destroy(id: number) {
   if (!confirm('Sei sicuro?')) return
   await operationService.destroy(id)
 }
+
+async function realize(payload: { id: number; date: string }) {
+  await plannedAction(() => operationService.realize(payload.id, payload.date), 'Errore di conferma.')
+}
+
+async function suppress(payload: { id: number; date: string }) {
+  if (!confirm('Eliminare questa occorrenza prevista?')) return
+  await plannedAction(() => operationService.suppress(payload.id, payload.date), 'Errore di eliminazione.')
+}
+
+async function plannedAction(action: () => Promise<unknown>, fallback: string) {
+  realizeError.value = ''
+  try {
+    await action()
+    // the server no longer projects that date as planned: refetch the year
+    store.invalidateYear(year.value)
+    await loadAll()
+  } catch (e) {
+    realizeError.value = e instanceof Error ? e.message : fallback
+  }
+}
 </script>
 
 <template>
@@ -88,6 +110,9 @@ async function destroy(id: number) {
     <div v-if="failed" class="alert alert-danger">
       Impossibile caricare le operazioni. Ricarica la pagina.
     </div>
-    <TableMonth :operations="filteredOps" @destroy="destroy" />
+    <div v-if="realizeError" class="alert alert-danger">
+      {{ realizeError }}
+    </div>
+    <TableMonth :operations="filteredOps" @destroy="destroy" @realize="realize" @suppress="suppress" />
   </div>
 </template>

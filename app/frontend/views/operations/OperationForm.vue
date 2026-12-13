@@ -36,7 +36,14 @@ const existingWithdrawalIds = ref<number[]>([])
 const existingIncomeWithdrawalId = ref<number | null>(null)
 const incomeCandidates = ref<IncomeCandidate[]>([])
 
-// repeater fields (only on create)
+// set when creating from a planned occurrence (edit-and-confirm flow)
+const sourceOperationId = ref<number | null>(null)
+// suppressed occurrence dates of the persisted rule (for the preview)
+const suppressedDates = ref<string[]>([])
+// already-realized occurrences of the rule (shown as links in the preview)
+const realizedDates = ref<{ id: number; date: string }[]>([])
+
+// repeater fields (prefilled from the persisted rule on edit)
 const repeat = ref(0)
 const intervalRepeat = ref<number | null>(null)
 const typeRepeat = ref('')
@@ -277,7 +284,7 @@ async function loadIncomeCandidates() {
   try {
     const res = await withdrawalService.incomeCandidates(uid, amt, opId)
     // drop stale responses: only the last issued request may update the list
-    if (seq === incomeSeq) incomeCandidates.value = res
+    if (seq === incomeSeq) incomeCandidates.value = Array.isArray(res) ? res : []
   } catch {
     // the picker stays usable with no candidates: the income just creates a
     // new automatic withdrawal
@@ -307,8 +314,31 @@ onMounted(async () => {
     note.value = op.note
     existingWithdrawalIds.value = op.withdrawal_ids ?? []
     if (op.sign === '+') existingIncomeWithdrawalId.value = (op.withdrawal_ids ?? [])[0] ?? null
+    repeat.value = op.repeat ?? 0
+    intervalRepeat.value = op.interval_repeat ?? null
+    typeRepeat.value = op.type_repeat ?? ''
+    weekRepeat.value = op.week_repeat ?? ''
+    wdayRepeat.value = op.wday_repeat ?? ''
+    lastDateRepeat.value = op.last_date_repeat ?? ''
+    dayOfMonthRepeat.value = op.day_of_month_repeat ?? ''
+    suppressedDates.value = op.suppressed ?? []
+    realizedDates.value = op.realized ?? []
   } else {
     const q = route.query
+    if (q.from_planned) {
+      // edit-and-confirm a planned occurrence: prefill from the master, date from the query
+      const master = await operationService.get(q.from_planned as string)
+      sourceOperationId.value = Number(q.from_planned)
+      if (q.date) date.value = q.date as string
+      typeId.value = master.type_id
+      userId.value = master.user_id
+      accountId.value = master.account_id ?? null
+      sign.value = master.sign
+      amount.value = master.amount
+      note.value = master.note ?? ''
+      suppressedDates.value = master.suppressed ?? []
+      realizedDates.value = master.realized ?? []
+    }
     if (q.type_id) {
       const qt = types.value.find((t) => t.id === Number(q.type_id))
       if (qt && qt.disabled !== true && !parentTypeIds.value.has(qt.id)) typeId.value = qt.id
@@ -346,6 +376,25 @@ const payloadWithdrawalIds = computed<number[]>(() => {
   return existingIncomeWithdrawalId.value != null ? [existingIncomeWithdrawalId.value] : []
 })
 
+async function ruleDateAction(action: 'suppress' | 'unsuppress', date: string) {
+  const id = isEdit.value ? Number(route.params.id) : sourceOperationId.value
+  if (!id) return
+  try {
+    const res = await operationService[action](id, date)
+    suppressedDates.value = res.suppressed
+  } catch (e) {
+    errors.value.push(e instanceof Error ? e.message : 'Errore.')
+  }
+}
+
+async function unsuppress(date: string) {
+  await ruleDateAction('unsuppress', date)
+}
+
+async function suppressDate(date: string) {
+  await ruleDateAction('suppress', date)
+}
+
 async function submit() {
   submitted.value = true
   errors.value = []
@@ -369,9 +418,11 @@ async function submit() {
     note: note.value,
     withdrawal_ids: payloadWithdrawalIds.value,
   }
+  if (sourceOperationId.value) payload.source_operation_id = sourceOperationId.value
 
-  if (!isEdit.value && repeat.value === 1) {
-    payload.repeat = 1
+  // always sent, also on edit: repeat=0 deactivates an existing rule
+  payload.repeat = repeat.value === 1 ? 1 : 0
+  if (repeat.value === 1) {
     payload.interval_repeat = intervalRepeat.value ?? undefined
     payload.type_repeat = typeRepeat.value
     payload.wday_repeat = wdayRepeat.value
@@ -402,15 +453,13 @@ async function submit() {
     <form novalidate @submit.prevent="submit">
 
       <div class="row mb-3">
-        <label for="op-date" class="col-sm-2 col-form-label">Data</label>
+        <label for="op-date" class="col-sm-2 col-form-label required-star">Data</label>
         <div class="col-sm-10">
           <input id="op-date" v-model="date" type="date" class="form-control" required />
         </div>
       </div>
 
-      <!-- FormRepeater shown only on create -->
       <FormRepeater
-        v-if="!isEdit"
         :date="date"
         :repeat="repeat"
         :interval-repeat="intervalRepeat"
@@ -419,6 +468,10 @@ async function submit() {
         :wday-repeat="wdayRepeat"
         :last-date-repeat="lastDateRepeat"
         :day-of-month-repeat="dayOfMonthRepeat"
+        :suppressed="suppressedDates"
+        :realized="realizedDates"
+        @unsuppress="unsuppress"
+        @suppress="suppressDate"
         @update:repeat="repeat = $event"
         @update:interval-repeat="intervalRepeat = $event"
         @update:type-repeat="typeRepeat = $event"
@@ -429,7 +482,7 @@ async function submit() {
       />
 
       <div class="row mb-3">
-        <label for="op-type" class="col-sm-2 col-form-label">Tipo</label>
+        <label for="op-type" class="col-sm-2 col-form-label required-star">Tipo</label>
         <div class="col-sm-10">
           <div class="position-relative">
             <input id="op-type" v-model="typeQuery" type="text" class="form-control"
@@ -450,7 +503,7 @@ async function submit() {
       </div>
 
       <div class="row mb-3">
-        <label for="op-user" class="col-sm-2 col-form-label">Utente</label>
+        <label for="op-user" class="col-sm-2 col-form-label required-star">Utente</label>
         <div class="col-sm-10">
           <select id="op-user" v-model.number="userId" class="form-control" required>
             <option :value="null" disabled>Seleziona</option>
@@ -460,7 +513,7 @@ async function submit() {
       </div>
 
       <div class="row mb-3">
-        <label for="op-account" class="col-sm-2 col-form-label">Conto</label>
+        <label for="op-account" class="col-sm-2 col-form-label" :class="{ 'required-star': !isEdit }">Conto</label>
         <div class="col-sm-10">
           <select id="op-account" v-model.number="accountId" class="form-control">
             <option :value="null">Nessuno</option>
@@ -470,7 +523,7 @@ async function submit() {
       </div>
 
       <div class="row mb-3">
-        <label for="op-sign" class="col-sm-2 col-form-label">Segno</label>
+        <label for="op-sign" class="col-sm-2 col-form-label required-star">Segno</label>
         <div class="col-sm-10">
           <select id="op-sign" v-model="sign" class="form-control" required>
             <option value="">Seleziona</option>
@@ -481,7 +534,7 @@ async function submit() {
       </div>
 
       <div class="row mb-3">
-        <label for="op-amount" class="col-sm-2 col-form-label">Importo</label>
+        <label for="op-amount" class="col-sm-2 col-form-label required-star">Importo</label>
         <div class="col-sm-10">
           <input id="op-amount" v-model.number="amount" type="number" step="0.01" class="form-control mb-2" required />
 

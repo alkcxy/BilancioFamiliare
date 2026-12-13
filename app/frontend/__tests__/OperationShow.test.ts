@@ -74,4 +74,45 @@ describe('OperationShow', () => {
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
     expect(hrefs.some((h) => h?.startsWith('/withdrawals/'))).toBe(false)
   })
+
+  it('shows the recurrence group: link to the master, sibling operations and planned occurrences', async () => {
+    mocks.get.mockResolvedValue({
+      ...BASE_OP,
+      source_operation_id: 3,
+      recurrence: {
+        master_id: 3,
+        master_date: '2026-01-01',
+        siblings: [{ id: 8, date: '2026-02-15', amount: 800, sign: '-' }],
+        planned: [{ date: '2026-04-15', amount: 800, sign: '-' }],
+      },
+    })
+    const wrapper = mount(OperationShow, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Ricorrenza')
+    expect(wrapper.text()).toContain('operazione n. 3 del 01/01/2026')
+    expect(wrapper.text()).toContain('Altre operazioni create')
+    expect(wrapper.text()).toContain('Prossime occorrenze previste')
+    const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
+    expect(hrefs).toContain('/operations/3')
+    expect(hrefs).toContain('/operations/8')
+  })
+
+  it('shows the removed (suppressed) dates in the recurrence card', async () => {
+    mocks.get.mockResolvedValue({
+      ...BASE_OP,
+      recurrence: {
+        master_id: 3,
+        siblings: [],
+        planned: [{ date: '2026-04-15', amount: 800, sign: '-' }],
+        suppressed: ['2026-03-15'],
+      },
+    })
+    const wrapper = mount(OperationShow, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Date rimosse:')
+    expect(wrapper.text()).toContain('15/03/2026')
+    expect(wrapper.find('.text-decoration-line-through').exists()).toBe(true)
+  })
 })

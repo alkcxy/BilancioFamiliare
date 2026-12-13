@@ -1,0 +1,48 @@
+AllCops:
+  TargetRubyVersion: 3.2
+  NewCops: disable
+  SuggestExtensions: false
+  Exclude:
+    - 'db/schema.rb'
+    - 'bin/**/*'
+    - 'node_modules/**/*'
+    - 'app/frontend/**/*'
+    - 'public/**/*'
+    - 'vendor/**/*'
+    - 'tmp/**/*'
+    - 'log/**/*'
+    - 'coverage/**/*'
+
+Metrics:
+  Enabled: false
+
+Style/Documentation:
+  Enabled: false
+
+# the codebase consistently uses double quotes and no magic comments
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+
+Style/FrozenStringLiteralComment:
+  Enabled: false
+
+# the existing codebase already has 300+ char lines, single-letter params,
+# %s format tokens, multi-line block chains and float equality in tests:
+# the gate checks changed files against these conventions, not against new ones
+Layout/LineLength:
+  Enabled: false
+
+Naming/MethodParameterName:
+  MinNameLength: 1
+
+Lint/NestedMethodDefinition:
+  Enabled: false
+
+Style/FormatStringToken:
+  Enabled: false
+
+Style/MultilineBlockChain:
+  Enabled: false
+
+Lint/FloatComparison:
+  Enabled: false

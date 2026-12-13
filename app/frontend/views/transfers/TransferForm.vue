@@ -46,14 +46,14 @@ async function submit() {
     errors.value.push("L'importo deve essere positivo.")
     return
   }
-  let payload: { from_account_id: number | null; to_account_id: number | null; amount: number; date: string; note: string | null }
+  if (!note.value.trim()) {
+    errors.value.push('La nota è obbligatoria.')
+    return
+  }
+  let payload: { from_account_id: number | null; to_account_id: number | null; amount: number; date: string; note: string }
   if (adjustment.value) {
     if (adjustAccountId.value === null) {
       errors.value.push("Seleziona il conto dell'aggiustamento.")
-      return
-    }
-    if (!note.value.trim()) {
-      errors.value.push('La nota è obbligatoria per un aggiustamento.')
       return
     }
     payload = adjustDirection.value === 'in'
@@ -68,7 +68,7 @@ async function submit() {
       errors.value.push('Origine e destinazione coincidono.')
       return
     }
-    payload = { from_account_id: fromId.value, to_account_id: toId.value, amount: Number(amount.value), date: date.value, note: note.value.trim() || null }
+    payload = { from_account_id: fromId.value, to_account_id: toId.value, amount: Number(amount.value), date: date.value, note: note.value.trim() }
   }
 
   try {
@@ -92,7 +92,7 @@ async function submit() {
     </div>
     <form novalidate @submit.prevent="submit">
       <div v-if="!adjustment" class="row mb-3">
-        <label for="transfer-from" class="col-sm-2 col-form-label">Da conto</label>
+        <label for="transfer-from" class="col-sm-2 col-form-label" :class="{ 'required-star': !adjustment }">Da conto</label>
         <div class="col-sm-10">
           <select id="transfer-from" v-model="fromId" class="form-select">
             <option :value="null">—</option>
@@ -101,7 +101,7 @@ async function submit() {
         </div>
       </div>
       <div v-if="!adjustment" class="row mb-3">
-        <label for="transfer-to" class="col-sm-2 col-form-label">A conto</label>
+        <label for="transfer-to" class="col-sm-2 col-form-label" :class="{ 'required-star': !adjustment }">A conto</label>
         <div class="col-sm-10">
           <select id="transfer-to" v-model="toId" class="form-select">
             <option :value="null">—</option>
@@ -110,7 +110,7 @@ async function submit() {
         </div>
       </div>
       <div v-if="adjustment" class="row mb-3">
-        <label for="transfer-adjust-account" class="col-sm-2 col-form-label">Conto</label>
+        <label for="transfer-adjust-account" class="col-sm-2 col-form-label" :class="{ 'required-star': adjustment }">Conto</label>
         <div class="col-sm-10">
           <select id="transfer-adjust-account" v-model="adjustAccountId" class="form-select">
             <option :value="null">—</option>
@@ -130,26 +130,26 @@ async function submit() {
         <div class="offset-sm-2 col-sm-10">
           <div class="form-check">
             <input id="transfer-adjustment" v-model="adjustment" type="checkbox" class="form-check-input" />
-            <label for="transfer-adjustment" class="form-check-label">Aggiustamento di saldo (un solo conto, note obbligatoria)</label>
+            <label for="transfer-adjustment" class="form-check-label">Aggiustamento di saldo (un solo conto)</label>
           </div>
         </div>
       </div>
       <div class="row mb-3">
-        <label for="transfer-amount" class="col-sm-2 col-form-label">Importo</label>
+        <label for="transfer-amount" class="col-sm-2 col-form-label required-star">Importo</label>
         <div class="col-sm-10">
           <input id="transfer-amount" v-model="amount" type="number" step="0.01" min="0.01" class="form-control" required />
         </div>
       </div>
       <div class="row mb-3">
-        <label for="transfer-date" class="col-sm-2 col-form-label">Data</label>
+        <label for="transfer-date" class="col-sm-2 col-form-label required-star">Data</label>
         <div class="col-sm-10">
           <input id="transfer-date" v-model="date" type="date" class="form-control" required />
         </div>
       </div>
       <div class="row mb-3">
-        <label for="transfer-note" class="col-sm-2 col-form-label">Note</label>
+        <label for="transfer-note" class="col-sm-2 col-form-label required-star">Note</label>
         <div class="col-sm-10">
-          <input id="transfer-note" v-model="note" type="text" class="form-control" maxlength="4000" />
+          <input id="transfer-note" v-model="note" type="text" class="form-control" maxlength="4000" required />
         </div>
       </div>
       <div class="row mb-3">

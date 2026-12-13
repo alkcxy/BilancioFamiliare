@@ -94,12 +94,26 @@ describe('TransferForm', () => {
     mocks.post.mockResolvedValue({ id: 9 })
   })
 
+  it('marks required fields with the red-asterisk class', async () => {
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    for (const id of ['transfer-amount', 'transfer-date', 'transfer-note']) {
+      expect(wrapper.find(`label[for="${id}"]`).classes()).toContain('required-star')
+    }
+    // from/to are required only when not an adjustment
+    expect(wrapper.find('label[for="transfer-from"]').classes()).toContain('required-star')
+    await wrapper.find('input#transfer-adjustment').setValue(true)
+    expect(wrapper.find('label[for="transfer-from"]').exists()).toBe(false)
+    expect(wrapper.find('label[for="transfer-adjust-account"]').classes()).toContain('required-star')
+  })
+
   it('rejects from == to', async () => {
     const wrapper = mount(TransferForm)
     await flushPromises()
     await wrapper.find('select#transfer-from').setValue('1')
     await wrapper.find('select#transfer-to').setValue('1')
     await wrapper.find('input#transfer-amount').setValue('10')
+    await wrapper.find('input#transfer-note').setValue('nota')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(mocks.post).not.toHaveBeenCalled()
@@ -118,6 +132,18 @@ describe('TransferForm', () => {
     expect(mocks.post).toHaveBeenCalledTimes(1)
     expect(mocks.post.mock.calls[0][0]).toMatchObject({ from_account_id: 1, to_account_id: 2, amount: 200, note: 'prelievo' })
     expect(mocks.push).toHaveBeenCalledWith('/transfers')
+  })
+
+  it('normal transfer without a note shows the required-note error and does not post', async () => {
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('select#transfer-from').setValue('1')
+    await wrapper.find('select#transfer-to').setValue('2')
+    await wrapper.find('input#transfer-amount').setValue('200')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.post).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('obbligatoria')
   })
 
   it('adjustment requires a note and posts one-sided transfer', async () => {

@@ -27,7 +27,7 @@ function summaryOf(year: number, month: number | null, savings: SavingsSummary):
     year,
     month,
     consolidated: false,
-    spending: { income_ref: 0, total_spending: 0, over: false, by_type: [] },
+    spending: { income_ref: 0, total_spending: 0, over: false, by_type: [], planned_total: 0, planned_by_type: [], planned: [] },
     limits: { year, income_ref: 0, total_limit: 0, over: false, by_type: [] },
     savings,
     spending_top: { month: month ? emptyTop : null, year: emptyTop, year_with_roof: [], year_no_roof: [] },
@@ -63,6 +63,7 @@ vi.mock('../services/operationService', () => ({
     getMax: vi.fn(),
     destroy: vi.fn(),
     spendingVsIncome: vi.fn().mockResolvedValue(null),
+    forecast: vi.fn().mockResolvedValue(null),
     periodSummary: vi.fn(),
     chartData: vi.fn().mockResolvedValue({
       per_year: { labels: [], datasets: [] },

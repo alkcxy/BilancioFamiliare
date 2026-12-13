@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { currency } from '../utils/format'
+import { currency, formatDate, activityStale } from '../utils/format'
 import type { AccountSummary } from '../types'
 
 defineProps<{ summary: AccountSummary }>()
@@ -25,6 +25,14 @@ function kindLabel(kind: string): string {
               <span class="badge bg-secondary">{{ kindLabel(a.kind) }}</span>
             </div>
             <div class="fs-5">{{ currency(a.balance) }}</div>
+            <div v-if="a.kind === 'investment'" class="small text-muted">
+              Ultimo agg.: {{ a.last_activity_at ? formatDate(a.last_activity_at) : 'mai' }}
+              <span
+                v-if="activityStale(a.last_activity_at)"
+                class="badge text-bg-warning"
+                title="L'ultimo movimento sul conto risale a più di 30 giorni fa: aggiorna il valore"
+              >da aggiornare</span>
+            </div>
           </div>
         </div>
         <div class="col-6 col-md-4 col-lg-3">

@@ -22,6 +22,8 @@ vi.mock('../services/operationService', () => ({
     month: vi.fn(),
     getMax: vi.fn(),
     destroy: vi.fn(),
+    realize: vi.fn().mockResolvedValue({}),
+    suppress: vi.fn().mockResolvedValue({ operation_id: 1, suppressed: [] }),
     periodSummary: vi.fn(),
     chartData: vi.fn().mockResolvedValue({
       per_year: { labels: [], datasets: [] },
@@ -63,7 +65,6 @@ const ops2026 = [
 ]
 const ops2025 = [mk(50, { sign: '+', amount: 1200, typeId: 9, t: STIPENDIO, year: 2025, month: 5 })]
 
-const emptyTop = { top_absolute: [], top_over_amount: [], top_over_pct: [] }
 const savingsEmpty = { rows: [], altro: null, total_limit: 0, total_spent: 0, variance: 0, over: false }
 
 const summary2026: PeriodSummary = {
@@ -78,6 +79,9 @@ const summary2026: PeriodSummary = {
       { type_id: 1, name: 'Casa', amount: 300 },
       { type_id: 2, name: 'Auto', amount: 200 },
     ],
+    planned_total: 0,
+    planned_by_type: [],
+    planned: [],
   },
   limits: {
     year: 2026,
@@ -174,6 +178,79 @@ describe('MonthView cards', () => {
     expect(vi.mocked(operationService.month)).toHaveBeenCalledWith(2026, 3)
     wrapper.unmount()
   })
+
+  it('confirming a planned occurrence refetches the year so the planned row disappears', async () => {
+    route.params = { year: '2026', month: '3' }
+    const store = useOperationsStore()
+    const planned = op({ id: null as unknown as number, planned: true, master_id: 1, date: '2026-03-15', year: 2026, month: 3, day: 15, amount: 800 })
+    const withPlanned = [...ops2026, planned] as never[]
+    store.setYear(2026, withPlanned as never)
+    let yearCalls = 0
+    vi.mocked(operationService.year).mockImplementation(async (y: number) => {
+      yearCalls++
+      // the server no longer projects the confirmed date as planned
+      const ops = y === 2026 ? (yearCalls === 1 ? withPlanned : ops2026) : ops2025
+      if (y === 2026) store.setYear(2026, ops as never)
+      return ops as never
+    })
+    vi.mocked(operationService.month).mockImplementation(async (y: number, m: number) =>
+      (store.byYear.get(y) ?? []).filter((o) => o.month === m) as never,
+    )
+    vi.mocked(operationService.realize).mockResolvedValue(op({ id: 500, date: '2026-03-15' }))
+
+    const wrapper = mount(MonthView, { global: { stubs } })
+    await flush()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('prevista')
+
+    const btn = wrapper.find('button[title="Conferma come operazione reale"]')
+    expect(btn.exists()).toBe(true)
+    await btn.trigger('click')
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    expect(vi.mocked(operationService.realize)).toHaveBeenCalledWith(1, '2026-03-15')
+    expect(yearCalls).toBeGreaterThanOrEqual(2)
+    expect(wrapper.text()).not.toContain('prevista')
+    wrapper.unmount()
+  })
+
+  it('a planned row has an edit link and a delete button; suppress removes the planned row', async () => {
+    route.params = { year: '2026', month: '3' }
+    vi.stubGlobal('confirm', () => true)
+    const store = useOperationsStore()
+    const planned = op({ id: null as unknown as number, planned: true, master_id: 1, date: '2026-03-15', year: 2026, month: 3, day: 15, amount: 800 })
+    const withPlanned = [...ops2026, planned] as never[]
+    store.setYear(2026, withPlanned as never)
+    let yearCalls = 0
+    vi.mocked(operationService.year).mockImplementation(async (y: number) => {
+      yearCalls++
+      const ops = y === 2026 ? (yearCalls === 1 ? withPlanned : ops2026) : ops2025
+      if (y === 2026) store.setYear(2026, ops as never)
+      return ops as never
+    })
+    vi.mocked(operationService.month).mockImplementation(async (y: number, m: number) =>
+      (store.byYear.get(y) ?? []).filter((o) => o.month === m) as never,
+    )
+
+    const wrapper = mount(MonthView, { global: { stubs } })
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    const editLinks = wrapper.findAll('router-link-stub').map((w) => w.attributes('to') ?? '')
+    expect(editLinks.some((to) => to.includes('/operations/new?from_planned=1&date=2026-03-15'))).toBe(true)
+
+    const delBtn = wrapper.find('button[title="Elimina questa occorrenza prevista"]')
+    expect(delBtn.exists()).toBe(true)
+    await delBtn.trigger('click')
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    expect(vi.mocked(operationService.suppress)).toHaveBeenCalledWith(1, '2026-03-15')
+    expect(wrapper.text()).not.toContain('prevista')
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
 })
 
 describe('YearView cards', () => {
@@ -213,7 +290,7 @@ describe('YearView cards', () => {
       ...summary2026,
       year: 2027,
       month: null,
-      spending: { income_ref: 0, total_spending: 0, over: false, by_type: [] },
+      spending: { income_ref: 0, total_spending: 0, over: false, by_type: [], planned_total: 0, planned_by_type: [], planned: [] },
       limits: { year: 2027, income_ref: 100, total_limit: 600, over: true, by_type: summary2026.limits.by_type },
     } as never)
     const wrapper = mount(YearView, { global: { stubs } })

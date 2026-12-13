@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 import DateHelper from '../../lib/dateHelper'
+import { isoOf, formatDate } from '../../utils/format'
 
 const props = defineProps<{
   date: string
@@ -11,6 +12,8 @@ const props = defineProps<{
   wdayRepeat: string
   lastDateRepeat: string
   dayOfMonthRepeat: string
+  suppressed?: string[]
+  realized?: { id: number; date: string }[]
 }>()
 
 const emit = defineEmits<{
@@ -21,6 +24,8 @@ const emit = defineEmits<{
   'update:wdayRepeat': [v: string]
   'update:lastDateRepeat': [v: string]
   'update:dayOfMonthRepeat': [v: string]
+  unsuppress: [date: string]
+  suppress: [date: string]
 }>()
 
 const typesRepeat = [
@@ -37,7 +42,9 @@ const wdaysRepeat = [
   { id: '4', name: 'Giovedì' }, { id: '5', name: 'Venerdì' }, { id: '6', name: 'Sabato' }, { id: '0', name: 'Domenica' },
 ]
 
-const preview = computed(() => {
+const PREVIEW_LIMIT = 12
+
+const allDates = computed(() => {
   if (
     !props.repeat ||
     !props.intervalRepeat ||
@@ -60,6 +67,15 @@ const preview = computed(() => {
     return []
   }
 })
+
+const preview = computed(() => {
+  const suppressed = new Set(props.suppressed ?? [])
+  const realized = new Set((props.realized ?? []).map((r) => r.date))
+  return allDates.value.filter((d) => !suppressed.has(isoOf(d.date_time)) && !realized.has(isoOf(d.date_time)))
+})
+const previewShown = computed(() => preview.value.slice(0, PREVIEW_LIMIT))
+const suppressedDates = computed(() => props.suppressed ?? [])
+const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMIT))
 </script>
 
 <template>
@@ -187,12 +203,31 @@ const preview = computed(() => {
         </div>
       </div>
 
-      <div v-if="preview.length" class="row mb-3">
+      <div v-if="allDates.length" class="row mb-3">
         <label class="col-sm-2 col-form-label">Anteprima date</label>
         <div class="col-sm-10">
-          <ul class="list-unstyled mb-0">
-            <li v-for="(d, i) in preview" :key="i" class="text-muted small">{{ d.toDDMMYYYY() }}</li>
-          </ul>
+          <div class="border rounded p-2 bg-body-tertiary" style="max-height: 132px; overflow-y: auto">
+            <span v-for="(d, i) in previewShown" :key="i" class="badge text-bg-secondary me-1 mb-1 fw-normal">
+              {{ formatDate(isoOf(d.date_time)) }}
+              <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.55rem; vertical-align: baseline" title="Escludi questa data" aria-label="Escludi questa data" @click="emit('suppress', isoOf(d.date_time))"></button>
+            </span>
+            <span v-if="preview.length > previewShown.length" class="text-muted small">
+              + {{ preview.length - previewShown.length }} altre
+            </span>
+          </div>
+          <div v-if="realizedList.length" class="mt-1">
+            <small class="text-muted me-1">Operazioni già create:</small>
+            <span v-for="r in realizedList" :key="r.id" class="badge text-bg-success me-1 fw-normal">
+              <router-link :to="`/operations/${r.id}`" class="text-white text-decoration-none">{{ formatDate(r.date) }}</router-link>
+            </span>
+          </div>
+          <div v-if="suppressedDates.length" class="mt-1">
+            <small class="text-muted me-1">{{ suppressedDates.length }} {{ suppressedDates.length === 1 ? 'data esclusa' : 'date escluse' }}:</small>
+            <span v-for="d in suppressedDates" :key="d" class="badge text-bg-light text-decoration-line-through me-1 fw-normal">
+              {{ formatDate(d) }}
+              <button type="button" class="btn btn-sm p-0 ms-1" style="color: inherit; font-size: 0.7rem; vertical-align: baseline" title="Ripristina questa data" @click="emit('unsuppress', d)">↺</button>
+            </span>
+          </div>
         </div>
       </div>
     </template>

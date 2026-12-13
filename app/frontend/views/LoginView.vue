@@ -72,11 +72,11 @@ async function login() {
         <div v-if="error" class="alert alert-danger">{{ error }}</div>
         <form @submit.prevent="login">
           <div class="mb-2">
-            <label for="login-email">Email</label>
+            <label for="login-email" class="required-star">Email</label>
             <input id="login-email" v-model="email" type="email" class="form-control" required autofocus />
           </div>
           <div class="mt-2 mb-2">
-            <label for="login-password">Password</label>
+            <label for="login-password" class="required-star">Password</label>
             <input id="login-password" v-model="password" type="password" class="form-control" required />
           </div>
           <button type="submit" class="btn btn-primary mt-3 w-100">Accedi</button>

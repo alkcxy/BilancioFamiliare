@@ -1,9 +1,31 @@
-json.cache! operation do
-  json.extract! operation, :id, :note, :sign, :type_id, :user_id, :account_id, :date, :year, :month, :day
-  json.withdrawal_ids operation.withdrawal_ids
-  json.withdrawals operation.withdrawals.map { |w|
-    { id: w.id, date: w.date, amount: w.amount.to_f, remaining: w.remaining_amount.to_f }
-  }
+# planned rows are virtual dups of the master: include the master's updated_at
+# in the key so editing/suppressing the master invalidates the cached fragment
+cache_key = operation.persisted? ? operation : [:planned, operation.recurrence_master_id, operation.date, operation.updated_at]
+json.cache! cache_key do
+  json.extract! operation, :id, :note, :sign, :type_id, :user_id, :account_id, :source_operation_id, :date, :year, :month, :day
+  if operation.planned?
+    json.planned true
+    json.master_id operation.recurrence_master_id
+    json.withdrawal_ids []
+    json.withdrawals []
+  else
+    json.withdrawal_ids operation.withdrawal_ids
+    json.withdrawals operation.withdrawals.map { |w|
+      { id: w.id, date: w.date, amount: w.amount.to_f, remaining: w.remaining_amount.to_f }
+    }
+    if operation.recurrence_rule
+      r = operation.recurrence_rule.rule.with_indifferent_access
+      json.repeat operation.recurrence_rule.active? ? 1 : 0
+      json.interval_repeat r[:interval]
+      json.type_repeat r[:type]&.to_s
+      json.week_repeat r[:week]&.to_s
+      json.wday_repeat r[:wday]&.to_s
+      json.day_of_month_repeat r[:day_of_month]&.to_s
+      json.last_date_repeat r[:last_date]
+      json.suppressed r[:suppressed] || []
+      json.realized operation.realized_operations.sort_by(&:date).map { |o| { id: o.id, date: o.date.iso8601 } }
+    end
+  end
   json.type do
     json.id operation.type.id
     json.name operation.type.name
@@ -29,5 +51,32 @@ json.cache! operation do
   json.amount operation.amount.to_f
   json.created_at operation.created_at.to_i
   json.updated_at operation.updated_at.to_i
-  json.url operation_url(operation, format: :json)
+  json.url(operation.persisted? ? operation_url(operation, format: :json) : nil)
+  # recurrence group (master or realized child): siblings + future planned occurrences
+  if !operation.planned? && params[:action] == 'show'
+    rec_master = operation.recurrence_rule ? operation : operation.source_operation
+    if rec_master
+      json.recurrence do
+        json.master_id rec_master.id
+        json.master_date rec_master.date.iso8601
+        json.siblings rec_master.realized_operations.reject { |o| o.id == operation.id }.sort_by(&:date)
+                             .map { |o| { id: o.id, date: o.date.iso8601, amount: o.amount.to_f, sign: o.sign } }
+        rule = rec_master.recurrence_rule
+        if rule&.active?
+          realized_iso = rec_master.realized_operations.map { |o| o.date.iso8601 }.to_set
+          suppressed = Repeatable.parse_date_list(rule.rule['suppressed'])
+          json.suppressed suppressed.to_a.map(&:iso8601).sort
+          horizon = Date.current >> 12
+          planned = Repeatable.occurrence_dates(rule.rule, rec_master.start_date, horizon).filter_map do |d|
+            iso = d.iso8601
+            { date: iso, amount: rec_master.amount.to_f, sign: rec_master.sign } if d >= Date.current && !realized_iso.include?(iso) && !suppressed.include?(d)
+          end
+          json.planned planned
+        else
+          json.planned []
+          json.suppressed []
+        end
+      end
+    end
+  end
 end

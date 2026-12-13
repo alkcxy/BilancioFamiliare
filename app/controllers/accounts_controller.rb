@@ -1,6 +1,9 @@
 class AccountsController < ApplicationController
   before_action :authorize
-  before_action :set_account, only: [:show, :update, :destroy]
+  before_action :set_account, only: %i[show update destroy]
+  # operations/transfers change balances without touching the account row:
+  # their max updated_at is part of the cache key so cached pages never go stale
+  before_action :set_balance_stamp, only: %i[index show movements]
 
   # GET /accounts.json
   def index
@@ -9,15 +12,15 @@ class AccountsController < ApplicationController
   end
 
   # GET /accounts/1.json
-  def show
-  end
+  def show; end
 
   # GET /accounts/summary.json — per-account balances, total and cash balance
   def summary
     accounts = Account.order(:name).to_a
-    @rows = accounts.map { |a| { account: a, balance: a.balance } }
+    @last_activity = Account.last_activity_map
+    @rows = accounts.map { |a| { account: a, balance: a.balance, last_activity: @last_activity[a.id] } }
     @total_balance = @rows.sum { |r| r[:balance] }
-    cash = accounts.find { |a| a.cash? }
+    cash = accounts.find(&:cash?)
     @cash_balance = cash ? cash.balance : 0
   end
 
@@ -25,12 +28,14 @@ class AccountsController < ApplicationController
   def movements
     @account = Account.find(params[:id])
     from = @account.opening_date
-    ops = Operation.where(account_id: @account.id).where('date >= ?', from).includes(:type, :user).order(date: :desc, id: :desc).limit(50).map do |o|
-      { kind: 'operation', id: o.id, date: o.date, amount: (o.sign == '+' ? o.amount : -o.amount), note: o.note, type_name: o.type&.name, sign: o.sign }
+    ops = Operation.where(account_id: @account.id).where("date >= ?", from).includes(:type, :user).order(date: :desc, id: :desc).limit(50).map do |o|
+      { kind: "operation", id: o.id, date: o.date, amount: (o.sign == "+" ? o.amount : -o.amount), note: o.note, type_name: o.type&.name, sign: o.sign }
     end
-    trs = Transfer.where('(from_account_id = ? OR to_account_id = ?) AND date >= ?', @account.id, @account.id, from).includes(:from_account, :to_account, :user).order(date: :desc, id: :desc).limit(50).map do |t|
+    trs = Transfer.where("(from_account_id = ? OR to_account_id = ?) AND date >= ?", @account.id, @account.id, from).includes(:from_account, :to_account, :user).order(
+      date: :desc, id: :desc
+    ).limit(50).map do |t|
       amount = t.to_account_id == @account.id ? t.amount : -t.amount
-      { kind: t.adjustment? ? 'adjustment' : 'transfer', id: t.id, date: t.date, amount: amount, note: t.note, sign: amount >= 0 ? '+' : '-' }
+      { kind: t.adjustment? ? "adjustment" : "transfer", id: t.id, date: t.date, amount: amount, note: t.note, sign: amount >= 0 ? "+" : "-" }
     end
     @movements = (ops + trs).sort_by { |m| [m[:date], m[:id]] }.reverse.first(100)
   end
@@ -66,9 +71,10 @@ class AccountsController < ApplicationController
     ops.each { |o| o.update_column(:updated_at, updated_at) }
     ops.group_by(&:year).each do |year, year_ops|
       payload = year_ops.map do |o|
-        o.as_json(include: { type: { only: [:id, :name, :spending_roof, :spending_limit] }, user: { only: [:id, :name] }, account: { only: [:id, :name, :iban, :kind, :user_id, :description] } })
+        o.as_json(include: { type: { only: %i[id name spending_roof spending_limit] }, user: { only: %i[id name] },
+                             account: { only: %i[id name iban kind user_id description] } })
       end
-      ActionCable.server.broadcast 'operations', { method: 'update', message: payload, max: updated_at.to_i, year: year }
+      ActionCable.server.broadcast "operations", { method: "update", message: payload, max: updated_at.to_i, year: year }
     end
     respond_to do |format|
       format.json { head :no_content }
@@ -76,11 +82,17 @@ class AccountsController < ApplicationController
   end
 
   private
-    def set_account
-      @account = Account.find(params[:id])
-    end
 
-    def account_params
-      params.require(:account).permit(:name, :iban, :kind, :allow_negative, :opening_balance, :opening_date, :user_id, :description)
-    end
+  def set_balance_stamp
+    @balance_stamp = [Operation.maximum_update(nil), Transfer.maximum(:updated_at)]
+    @last_activity = Account.last_activity_map
+  end
+
+  def set_account
+    @account = Account.find(params[:id])
+  end
+
+  def account_params
+    params.require(:account).permit(:name, :iban, :kind, :allow_negative, :opening_balance, :opening_date, :user_id, :description)
+  end
 end

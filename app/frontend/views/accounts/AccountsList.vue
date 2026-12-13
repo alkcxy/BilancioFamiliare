@@ -5,7 +5,7 @@ import { bankLogoPath, accountIcon } from '../../utils/bankLogo'
 import PaginationBar from '../../components/PaginationBar.vue'
 import DoughnutChart from '../../components/charts/DoughnutChart.vue'
 import { usePagedList } from '../../composables/usePagedList'
-import { currency } from '../../utils/format'
+import { currency, formatDate, activityStale } from '../../utils/format'
 import { accountsPieData } from '../../utils/accountPie'
 import type { Account, AccountSummary } from '../../types'
 
@@ -77,6 +77,15 @@ async function destroy(id: number) {
           <td>
             <router-link :to="`/accounts/${account.id}`">{{ account.name }}</router-link>
             <div v-if="account.description" class="text-muted small">{{ account.description }}</div>
+            <div v-if="account.kind === 'investment'" class="small">
+              Ultimo aggiornamento:
+              {{ account.last_activity_at ? formatDate(account.last_activity_at) : 'mai' }}
+              <span
+                v-if="activityStale(account.last_activity_at)"
+                class="badge text-bg-warning ms-1"
+                title="L'ultimo movimento sul conto risale a più di 30 giorni fa: aggiorna il valore"
+              >da aggiornare</span>
+            </div>
           </td>
           <td>
             <span v-if="account.kind === 'cash'" class="badge bg-info">💵 Contanti</span>
