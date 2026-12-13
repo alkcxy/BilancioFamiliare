@@ -5,7 +5,6 @@ import { currency } from '../../utils/format'
 import { accountBadge } from '../../utils/bankLogo'
 import PaginationBar from '../../components/PaginationBar.vue'
 import { usePagedList } from '../../composables/usePagedList'
-import type { Withdrawal } from '../../types'
 
 const { items: withdrawals, page, total, totalPages, load, goTo } = usePagedList(withdrawalService.getArchive)
 
