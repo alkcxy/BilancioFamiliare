@@ -49,15 +49,18 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_nil json["accounts"].find { |a| a["id"] == accounts(:cash).id }["user"]
   end
 
-  test "index json includes last_activity_at per account (last operation/transfer date)" do
+  test "index json includes last_activity_at per account (last operation/transfer date, opening_date as fallback)" do
     account = Account.create!(name: "Broker test", kind: "investment", opening_balance: 0, opening_date: Date.new(2026, 1, 1))
     type = Type.create!(name: "Versamento test")
     Operation.create!(sign: "+", amount: 100, type: type, user_id: @user.id, account_id: account.id, date: Date.new(2026, 5, 20))
+    fresh = Account.create!(name: "Broker nuovo", kind: "investment", opening_balance: 5000, opening_date: Date.current)
 
     get accounts_path, headers: @headers, as: :json
     assert_response :success
-    json = JSON.parse(response.body)["accounts"].find { |a| a["id"] == account.id }
-    assert_equal "2026-05-20", json["last_activity_at"]
+    rows = JSON.parse(response.body)["accounts"]
+    assert_equal "2026-05-20", rows.find { |a| a["id"] == account.id }["last_activity_at"]
+    # no operations/transfers: the opening balance date is the last activity
+    assert_equal Date.current.iso8601, rows.find { |a| a["id"] == fresh.id }["last_activity_at"]
   end
 
   test "summary json includes last_activity_at per account" do

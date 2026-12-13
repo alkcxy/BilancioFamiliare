@@ -67,6 +67,12 @@ class AccountTest < ActiveSupport::TestCase
     assert_nil map[999_999]
   end
 
+  test "last_activity_date falls back to opening_date when there are no operations or transfers" do
+    a = Account.create!(name: "Broker nuovo", kind: "investment", opening_balance: 5000, opening_date: Date.current)
+    assert_equal Date.current, a.last_activity_date
+    assert_equal Date.current, Account.last_activity_map[a.id]
+  end
+
   test "balance counts operations up to today only; future-dated operations are excluded by default" do
     travel_to Date.new(2026, 6, 15) do
       a = Account.create!(name: "Conto saldo", opening_balance: 1000, opening_date: Date.new(2026, 1, 1), allow_negative: true)

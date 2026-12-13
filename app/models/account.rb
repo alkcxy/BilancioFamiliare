@@ -27,13 +27,16 @@ class Account < ApplicationRecord
     self.class.last_activity_map[id]
   end
 
-  # account_id => last activity date, from operations and transfers (both directions)
+  # account_id => last activity date: opening_date is the baseline (the opening
+  # balance itself is an update of the value), then operations and transfers
+  # in both directions
   def self.last_activity_map
+    opening = pluck(:id, :opening_date).to_h
     ops = Operation.where.not(account_id: nil).group(:account_id).maximum(:date)
     incoming = Transfer.group(:to_account_id).maximum(:date)
     outgoing = Transfer.group(:from_account_id).maximum(:date)
-    (ops.keys | incoming.keys | outgoing.keys).to_h do |id|
-      [id, [ops[id], incoming[id], outgoing[id]].compact.max]
+    opening.keys.to_h do |id|
+      [id, [opening[id], ops[id], incoming[id], outgoing[id]].compact.max]
     end
   end
 
