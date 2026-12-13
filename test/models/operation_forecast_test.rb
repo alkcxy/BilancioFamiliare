@@ -33,11 +33,15 @@ class OperationForecastTest < ActiveSupport::TestCase
       f = Operation.forecast_12m(Date.new(2026, 6, 15))
       assert_equal 12, f[:months].size
       assert_equal 1200.0, f[:avg_monthly_income_12m].to_f
+      assert_in_delta 1200.0, f[:avg_monthly_income_forecast].to_f, 0.01
+      assert_in_delta 1200.0 * 12, f[:income_forecast_12m].to_f, 0.01
 
       june = f[:months].first
       assert_equal 2026, june[:year]
       assert_equal 6, june[:month]
-      assert_equal 1200.0, june[:income_ref].to_f
+      assert_equal 1200.0, june[:income].to_f
+      assert_equal 0.0, june[:income_recurrences].to_f
+      assert_equal 1200.0, june[:income_averages].to_f
 
       rent = june[:by_type].find { |t| t[:type_id] == @type_rent.id }
       assert_equal 'Affitto', rent[:name]
@@ -106,6 +110,29 @@ class OperationForecastTest < ActiveSupport::TestCase
       old = june[:by_type].find { |t| t[:name] == 'Vecchia categoria' }
       assert_in_delta 60.0, old[:average].to_f, 0.01
       assert_in_delta 60.0 + 500.0 / 12, june[:total].to_f, 0.01
+    end
+  end
+
+  test "income recurrence projects as planned income and is excluded from the income average" do
+    travel_to Date.new(2026, 6, 15) do
+      (0..11).each { |i| op(sign: '+', amount: 1200, type: @type_in, date: Date.new(2026, 6, 10) - i.months) }
+      salary_master = op(sign: '+', amount: 1300, type: @type_in, date: Date.new(2026, 1, 10))
+      make_recurring(salary_master, day_of_month: 10)
+      master = op(sign: '-', amount: 800, type: @type_rent, date: Date.new(2026, 1, 1))
+      make_recurring(master)
+
+      f = Operation.forecast_12m(Date.new(2026, 6, 15))
+      june = f[:months].first
+      # income = historical average (1200, master excluded) + recurrence (1300)
+      assert_equal 1200.0, june[:income_averages].to_f
+      assert_equal 1300.0, june[:income_recurrences].to_f
+      assert_equal 2500.0, june[:income].to_f
+      assert_equal 800.0, june[:total].to_f
+      assert_equal 1700.0, june[:balance].to_f
+      assert_equal false, june[:over]
+      assert_in_delta 2500.0 * 12, f[:income_forecast_12m].to_f, 0.01
+      assert_in_delta 2500.0, f[:avg_monthly_income_forecast].to_f, 0.01
+      assert_in_delta 2500.0 * 12 - 800.0 * 12, f[:balance_12m].to_f, 0.01
     end
   end
 

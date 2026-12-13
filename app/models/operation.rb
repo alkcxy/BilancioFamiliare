@@ -530,10 +530,11 @@ class Operation < ApplicationRecord
     }
   end
 
-  # Derived (not saved) 12-month expense forecast: explicit recurrence
-  # occurrences plus the trailing-12m average per spending type (masters with
-  # an active rule are excluded from the average to avoid double counting),
-  # compared per month against avg_monthly_income_12m.
+  # Derived (not saved) 12-month forecast on both sides: explicit recurrence
+  # occurrences plus the trailing-12m average per type — expenses (debits of
+  # spending types) and income (credits of pure-credit types). Masters with an
+  # active rule are projected via the rule and excluded from the historical
+  # average, so nothing is double counted. Per-month balance = income - total.
   def self.forecast_12m(today = Date.current)
     spending_ids = spending_type_ids
     avg_income = avg_monthly_income_12m(today, spending_ids)
@@ -548,35 +549,43 @@ class Operation < ApplicationRecord
     master_ids = RecurrenceRule.where(active: true).pluck(:operation_id)
     # masters with an active rule and their realized occurrences are projected
     # via the rule, so they are excluded from the historical average
-    hist = where(sign: '-').where(type_id: spending_ids)
-             .where('year * 12 + month BETWEEN ? AND ?', start_idx, end_idx)
-             .where.not(id: master_ids)
-             .where('source_operation_id IS NULL OR source_operation_id NOT IN (?)', master_ids)
-             .group(:type_id).sum(:amount)
-    avg_by_type = hist.transform_values { |v| v / 12.0 }
+    window = where('year * 12 + month BETWEEN ? AND ?', start_idx, end_idx)
+               .where.not(id: master_ids)
+               .where('source_operation_id IS NULL OR source_operation_id NOT IN (?)', master_ids)
+    avg_spending_by_type = window.where(sign: '-').where(type_id: spending_ids)
+                                 .group(:type_id).sum(:amount)
+                                 .transform_values { |v| v / 12.0 }
+    avg_income_by_type = window.where(sign: '+').where.not(type_id: spending_ids)
+                               .group(:type_id).sum(:amount)
+                               .transform_values { |v| v / 12.0 }
 
     from = Date.new(cy, cm, 1)
     to = (from >> 11).end_of_month
     planned = planned_occurrences(from_date: from, to_date: to, include_realized: true)
-                 .select { |o| o.sign == '-' && spending_ids.include?(o.type_id) }
+    planned_spending = planned.select { |o| o.sign == '-' && spending_ids.include?(o.type_id) }
+    planned_income = planned.select { |o| o.sign == '+' && !spending_ids.include?(o.type_id) }
 
-    all_type_ids = (avg_by_type.keys | planned.map(&:type_id)).uniq
+    all_type_ids = (avg_spending_by_type.keys | planned.map(&:type_id)).uniq
     names = Type.where(id: all_type_ids).index_by(&:id)
 
     months = (0..11).map do |k|
       first = from >> k
       month_end = first.end_of_month
-      recur = planned.select { |o| o.date >= first && o.date <= month_end }
-                     .group_by(&:type_id)
-                     .transform_values { |list| list.sum { |o| o.amount.to_f } }
-      type_ids = (avg_by_type.keys | recur.keys).uniq
+      recur = planned_spending.select { |o| o.date >= first && o.date <= month_end }
+                              .group_by(&:type_id)
+                              .transform_values { |list| list.sum { |o| o.amount.to_f } }
+      type_ids = (avg_spending_by_type.keys | recur.keys).uniq
       by_type = type_ids.map do |tid|
-        avg = avg_by_type[tid] || 0.0
+        avg = avg_spending_by_type[tid] || 0.0
         rec = recur[tid] || 0.0
         { type_id: tid, name: names[tid]&.name || 'Altro', amount: (avg + rec).round(2), average: avg.round(2), recurrence: rec.round(2) }
       end.sort_by { |e| -e[:amount] }
       total = by_type.sum { |e| e[:amount] }
       rec_total = recur.values.sum
+      inc_recur = planned_income.select { |o| o.date >= first && o.date <= month_end }
+                                .sum { |o| o.amount.to_f }
+      inc_avg = avg_income_by_type.values.sum
+      income = inc_recur + inc_avg
       {
         year: first.year,
         month: first.month,
@@ -584,21 +593,26 @@ class Operation < ApplicationRecord
         recurrences: rec_total.round(2),
         averages: (total - rec_total).round(2),
         by_type: by_type,
-        income_ref: avg_income.to_f,
-        balance: (avg_income - total).round(2),
-        over: total.round(2) > avg_income.round(2),
+        income: income.round(2),
+        income_recurrences: inc_recur.round(2),
+        income_averages: inc_avg.round(2),
+        balance: (income - total).round(2),
+        over: total.round(2) > income.round(2),
       }
     end
 
     total_12m = months.sum { |m| m[:total] }
+    income_12m = months.sum { |m| m[:income] }
     {
       today: today.iso8601,
       avg_monthly_income_12m: avg_income.to_f,
+      avg_monthly_income_forecast: (income_12m / 12.0).round(2),
+      income_forecast_12m: income_12m.round(2),
       months: months,
       total_forecast_12m: total_12m.round(2),
       avg_monthly_forecast: (total_12m / 12.0).round(2),
-      balance_12m: (avg_income * 12 - total_12m).round(2),
-      over: total_12m.round(2) > (avg_income * 12).round(2),
+      balance_12m: (income_12m - total_12m).round(2),
+      over: total_12m.round(2) > income_12m.round(2),
     }
   end
 

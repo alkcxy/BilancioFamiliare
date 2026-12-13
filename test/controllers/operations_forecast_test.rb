@@ -29,9 +29,14 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
       json = JSON.parse(response.body)
       assert_equal 12, json['months'].size
       assert_equal 1200.0, json['avg_monthly_income_12m'].to_f
+      assert_equal 1200.0, json['avg_monthly_income_forecast'].to_f
+      assert_equal 14400.0, json['income_forecast_12m'].to_f
       june = json['months'].first
       assert_equal 6, june['month']
       assert_equal 800.0, june['total'].to_f
+      assert_equal 1200.0, june['income'].to_f
+      assert_equal 1200.0, june['income_averages'].to_f
+      assert_equal 0.0, june['income_recurrences'].to_f
       assert_equal 400.0, june['balance'].to_f
       assert_equal false, june['over']
       assert june['by_type'].all? { |t| t.key?('name') && t.key?('recurrence') && t.key?('average') }

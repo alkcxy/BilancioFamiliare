@@ -373,7 +373,9 @@ export interface ForecastMonth {
   recurrences: number
   averages: number
   by_type: ForecastTypeEntry[]
-  income_ref: number
+  income: number
+  income_recurrences: number
+  income_averages: number
   balance: number
   over: boolean
 }
@@ -381,6 +383,8 @@ export interface ForecastMonth {
 export interface Forecast {
   today: string
   avg_monthly_income_12m: number
+  avg_monthly_income_forecast: number
+  income_forecast_12m: number
   months: ForecastMonth[]
   total_forecast_12m: number
   avg_monthly_forecast: number
