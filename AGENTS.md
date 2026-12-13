@@ -75,6 +75,7 @@ The Rails 5.2 → 8.1 upgrade and the AngularJS → Vue 3/Vite rewrite (PR #84) 
 ## Development Conventions
 
 - **Backend:** Standard Rails conventions. Models use `before_save` hooks to normalize `year`, `month`, `day` columns for efficient querying.
+- **Business logic lives in the backend, never in the frontend.** Totals, averages, balances, summaries and any derived figure are computed server-side and sent ready to render; the frontend only displays them and handles pure presentation (formatting, sorting of the current page, local form state). Never recompute aggregates client-side from raw rows — add/extend a JSON endpoint instead. BigDecimal fields are serialized as JSON numbers, not strings.
 - **Frontend:** Vue 3 SFCs in `app/frontend/` (entry point `app/frontend/entrypoints/application.ts`), served via `vite_javascript_tag` from the `vue` layout (`app/views/layouts/vue.html.erb`).
 - **API/Auth:** JWT (token in `sessionStorage`, sent through the `lib/api.ts` fetch wrapper and the `stores/auth.ts` Pinia store) plus Authelia SSO (`SsoController`; see `docs/authelia-production-setup.md`).
 - **Naming:** Model names are English (`Operation`, `Withdrawal`), but some DB/domain terminology uses Italian context (`Bilancio`, `Operazioni`).
