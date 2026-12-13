@@ -85,6 +85,7 @@ watch(
               <router-link to="/operations" class="dropdown-item" @click="close">Lista</router-link>
               <router-link to="/operations/new" class="dropdown-item" @click="close">Nuova operazione</router-link>
               <router-link to="/operations/import" class="dropdown-item" @click="close">Importa da estratto conto</router-link>
+              <router-link to="/forecast" class="dropdown-item" @click="close">Previsione</router-link>
             </div>
           </div>
 

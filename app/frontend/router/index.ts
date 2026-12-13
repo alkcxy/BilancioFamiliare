@@ -25,6 +25,7 @@ import OperationForm from '../views/operations/OperationForm.vue'
 import ImportView from '../views/operations/ImportView.vue'
 import MonthView from '../views/operations/MonthView.vue'
 import YearView from '../views/operations/YearView.vue'
+import ForecastView from '../views/ForecastView.vue'
 import HomeView from '../views/HomeView.vue'
 
 export function handleLogout() {
@@ -58,6 +59,7 @@ export const router = createRouter({
     { path: '/logout', component: LoginView, beforeEnter: handleLogout },
 
     { path: '/', component: HomeView },
+    { path: '/forecast', name: 'forecast', component: ForecastView },
     { path: '/operations', component: OperationsList },
     { path: '/operations/new', name: 'operations-new', component: OperationForm },
     { path: '/operations/import', component: ImportView },

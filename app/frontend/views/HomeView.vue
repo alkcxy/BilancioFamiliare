@@ -11,10 +11,9 @@ import MonthSpendingTop from '../components/MonthSpendingTop.vue'
 import SpendingVsIncomeBar from '../components/SpendingVsIncomeBar.vue'
 import SavingsVsLimitsCard from '../components/SavingsVsLimitsCard.vue'
 import AccountsOverview from '../components/AccountsOverview.vue'
-import ForecastCard from '../components/ForecastCard.vue'
 import BarChart from '../components/charts/BarChart.vue'
 import LineChart from '../components/charts/LineChart.vue'
-import type { ChartDatasets, PeriodSummary, Type, SpendingVsIncome, AccountSummary, Forecast } from '../types'
+import type { ChartDatasets, PeriodSummary, Type, SpendingVsIncome, AccountSummary } from '../types'
 
 const store = useOperationsStore()
 
@@ -22,7 +21,6 @@ const selectedYears = ref<number[]>([])
 const selectedTypes = ref<Type[]>([])
 const failed = ref(false)
 const spendingVsIncome = ref<SpendingVsIncome | null>(null)
-const forecast = ref<Forecast | null>(null)
 const yearSummary = ref<PeriodSummary | null>(null)
 const monthSummary = ref<PeriodSummary | null>(null)
 const charts = ref<ChartDatasets | null>(null)
@@ -44,17 +42,15 @@ const chartData = computed(() => charts.value)
 
 async function loadSummary() {
   summaryFailed.value = false
-  const [svi, ys, ms, fc] = await Promise.allSettled([
+  const [svi, ys, ms] = await Promise.allSettled([
     operationService.spendingVsIncome(),
     operationService.periodSummary(currentYear),
     operationService.periodSummary(currentYear, currentMonth),
-    operationService.forecast(),
   ])
   if (svi.status === 'fulfilled') spendingVsIncome.value = svi.value
   if (ys.status === 'fulfilled') yearSummary.value = ys.value
   if (ms.status === 'fulfilled') monthSummary.value = ms.value
-  if (fc.status === 'fulfilled') forecast.value = fc.value
-  if (svi.status === 'rejected' || ys.status === 'rejected' || ms.status === 'rejected' || fc.status === 'rejected') {
+  if (svi.status === 'rejected' || ys.status === 'rejected' || ms.status === 'rejected') {
     summaryFailed.value = true
   }
 }
@@ -146,8 +142,6 @@ watch(selectedTypes, () => {
     </div>
 
     <AccountsOverview v-if="accountsSummary" :summary="accountsSummary" />
-
-    <ForecastCard v-if="forecast" :forecast="forecast" />
 
     <template v-if="spendingVsIncome">
       <SpendingVsIncomeBar
