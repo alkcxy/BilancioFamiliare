@@ -2,7 +2,7 @@
 # in the key so editing/suppressing the master invalidates the cached fragment.
 # type/user/withdrawals are in the key because the fragment embeds their data.
 base_key = operation.persisted? ? operation : [:planned, operation.recurrence_master_id, operation.date, operation.updated_at]
-cache_key = [base_key, operation.type, operation.user, *operation.withdrawals]
+cache_key = [base_key, operation.type, operation.user, operation.account, *(operation.withdrawals if operation.persisted?)].compact
 json.cache! cache_key do
   json.extract! operation, :id, :note, :sign, :type_id, :user_id, :account_id, :source_operation_id, :date, :year, :month, :day
   if operation.planned?

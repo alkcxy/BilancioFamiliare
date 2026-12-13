@@ -6,10 +6,17 @@ import { userService } from '../../services/userService'
 import type { Account, AccountKind, User } from '../../types'
 import { formatItAmount, parseItAmount } from '../../utils/format'
 
-const openingBalanceText = computed(() => formatItAmount(account.value.opening_balance))
+const openingBalanceText = ref('')
+function syncOpeningText() {
+  openingBalanceText.value = formatItAmount(account.value.opening_balance)
+}
 function onOpeningBalanceInput(e: Event) {
-  const n = parseItAmount((e.target as HTMLInputElement).value)
-  account.value.opening_balance = n === null ? 0 : n
+  openingBalanceText.value = (e.target as HTMLInputElement).value
+  const n = parseItAmount(openingBalanceText.value)
+  if (n !== null) account.value.opening_balance = n
+}
+function onOpeningBalanceBlur() {
+  syncOpeningText()
 }
 
 const route = useRoute()
@@ -32,6 +39,7 @@ onMounted(async () => {
   if (isEdit.value) {
     account.value = await accountService.get(route.params.id as string)
   }
+  syncOpeningText()
 })
 
 async function submit() {
@@ -114,7 +122,7 @@ async function submit() {
       <div class="row mb-3">
         <label for="account-opening-balance" class="col-sm-2 col-form-label required-star">Saldo iniziale</label>
         <div class="col-sm-10">
-          <input id="account-opening-balance" :value="openingBalanceText" @input="onOpeningBalanceInput" type="text" inputmode="decimal" class="form-control" />
+          <input id="account-opening-balance" :value="openingBalanceText" @input="onOpeningBalanceInput" @blur="onOpeningBalanceBlur" type="text" inputmode="decimal" class="form-control" />
         </div>
       </div>
 

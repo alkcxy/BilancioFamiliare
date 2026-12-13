@@ -45,6 +45,12 @@ describe('parseItAmount', () => {
     expect(parseItAmount('')).toBeNull()
     expect(parseItAmount('abc')).toBeNull()
   })
+
+  it('handles negative amounts and dot with 2 digits stays decimal', () => {
+    expect(parseItAmount('-1.500,50')).toBe(-1500.5)
+    expect(parseItAmount('-10,5')).toBe(-10.5)
+    expect(parseItAmount('1.50')).toBe(1.5)
+  })
 })
 
 describe('formatItAmount', () => {

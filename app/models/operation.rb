@@ -160,6 +160,12 @@ class Operation < ApplicationRecord
     end
   end
 
+  # like cache_stamp but scoped to a year, for year-scoped cache keys
+  def self.cache_stamp_for(year)
+    scope = year.blank? ? all : where(year: year)
+    [scope.count, scope.maximum(:id), scope.maximum(:updated_at)&.to_i]
+  end
+
   # A type with at least one debit is a spending category: its credits are
   # reimbursements/refunds, not income. Only pure-credit types count as income.
   # Inactive types still count historically — they are only blocked for new operations.

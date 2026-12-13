@@ -24,14 +24,14 @@ class OperationsController < ApplicationController
 
   def max
     respond_to do |format|
-      format.json { render json: cached_json(['operations-max', Operation.maximum(:updated_at)]) { Operation.select("id, year, FROM_UNIXTIME(max(updated_at)) max").group(:year).to_json } }
+      format.json { render json: cached_json(["operations-max", Operation.cache_stamp]) { Operation.select("id, year, FROM_UNIXTIME(max(updated_at)) max").group(:year).to_json } }
     end
   end
 
   # GET /operations/spending_vs_income.json
   def spending_vs_income
     respond_to do |format|
-      format.json { render json: cached_json(['spending-vs-income', Operation.maximum(:updated_at), Type.maximum(:updated_at)]) { Operation.spending_vs_income } }
+      format.json { render json: cached_json(["spending-vs-income", Operation.cache_stamp, Type.cache_stamp, User.cache_stamp, RecurrenceRule.cache_stamp]) { Operation.spending_vs_income } }
     end
   end
 
@@ -53,7 +53,7 @@ class OperationsController < ApplicationController
     year = year_raw.to_i
     month = month_raw.present? ? month_raw.to_i : nil
     respond_to do |format|
-      format.json { render json: cached_json(['period-summary', year, month, Operation.maximum_update(year), Type.maximum(:updated_at)]) { Operation.period_summary(year: year, month: month) } }
+      format.json { render json: cached_json(["period-summary", year, month, Operation.cache_stamp_for(year), Type.cache_stamp, User.cache_stamp, RecurrenceRule.cache_stamp]) { Operation.period_summary(year: year, month: month) } }
     end
   end
 
@@ -64,7 +64,7 @@ class OperationsController < ApplicationController
 
     type_ids = params[:type_ids].to_s.split(",").map(&:to_i).uniq
     respond_to do |format|
-      format.json { render json: cached_json(['chart-data', years.sort, type_ids.sort, Operation.where(year: years).maximum(:updated_at), Type.maximum(:updated_at)]) { Operation.chart_data(years, type_ids: type_ids) } }
+      format.json { render json: cached_json(["chart-data", years.sort, type_ids.sort, Operation.where(year: years).cache_stamp, Type.cache_stamp, User.cache_stamp]) { Operation.chart_data(years, type_ids: type_ids) } }
     end
   end
 
@@ -82,7 +82,7 @@ class OperationsController < ApplicationController
 
     respond_to do |format|
       format.json do
-        render json: cached_json(['spending-limit-status', type.id, type.updated_at, date, amount, sign, params[:exclude_id].presence&.to_i, Operation.maximum_update(date.year)]) { Operation.spending_limit_status(type: type, date: date, amount: amount, sign: sign, exclude_id: params[:exclude_id].presence&.to_i) }
+        render json: cached_json(["spending-limit-status", type.id, type.updated_at.to_f, date, amount, sign, params[:exclude_id].presence&.to_i, Operation.cache_stamp_for(date.year), User.cache_stamp]) { Operation.spending_limit_status(type: type, date: date, amount: amount, sign: sign, exclude_id: params[:exclude_id].presence&.to_i) }
       end
     end
   end
@@ -367,13 +367,13 @@ class OperationsController < ApplicationController
 
   private
 
-  def cached_json(key)
-    Rails.cache.fetch(key) { yield }
+  def cached_json(key, &block)
+    Rails.cache.fetch(key, expires_in: 7.days, &block)
   end
 
   # Use callbacks to share common setup or constraints between actions.
   def set_operation
-    @operation = Operation.includes(:account, withdrawals: :operations).find(params[:id])
+    @operation = Operation.includes(:type, :user, :account, withdrawals: :operations).find(params[:id])
   end
 
   def extract_prompt(type_names, history = {}, patterns = {})
