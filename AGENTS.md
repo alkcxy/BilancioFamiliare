@@ -63,6 +63,7 @@ yarn vite dev   # frontend HMR dev server
 
 ## Production and CI
 
+- **Before tagging a release, the local default branch must be clean and in sync**: `git fetch origin`, then `git status` clean and `git rev-parse HEAD` == `git rev-parse origin/master`. After tagging, verify `git rev-parse vX.Y.Z^{commit}` points at the intended merge commit. Never tag from a stale or dirty checkout — a tag on the wrong commit publishes a wrong image.
 - The production image is built by the `docker-build.yml` GitHub Actions workflow from **`Dockerfile.prod`** (pushed to Docker Hub as `alkcxy/bilancio:<tag>` on push to `master`, tags `v*`, or PRs labeled `build-docker`).
 - Production runs via `docker compose -f docker-compose.yml -f docker-compose.prod.yml up` with `BILANCIO_VERSION` set. The `as` service must keep the image default CMD (`entrypoint.prod.sh`, which runs `db:migrate` before `rails s`) — see the Migrations section. **Image change = deploy**: bump `BILANCIO_VERSION`, `pull`, `up -d as`; migrations run automatically at container start. Never set `command:` on `as` in any compose file (the image has no ENTRYPOINT, so `command:` would replace the CMD and skip `db:migrate` — this already happened on the fahrenhe stack). After an up, verify `docker compose logs as | grep "DB MIGRATION"` and `db:migrate:status` shows no `down`.
 - `pr-gate.yml` runs on every PR to `master`: Rails tests, frontend tests, Dockerfile base-image check, and the `migration-guard` job (`bin/check-migrations origin/master` + migrate-from-scratch schema diff).
@@ -75,6 +76,7 @@ The Rails 5.2 → 8.1 upgrade and the AngularJS → Vue 3/Vite rewrite (PR #84) 
 ## Development Conventions
 
 - **Backend:** Standard Rails conventions. Models use `before_save` hooks to normalize `year`, `month`, `day` columns for efficient querying.
+- **New business logic lives in the backend, never in the frontend.** For new work, totals, averages, balances and summaries are computed server-side and sent ready to render — add/extend a JSON endpoint instead of recomputing client-side. Known debt: display-level totals in `TableMonth`/`TableYear`/`YearView`/`WithdrawalShow`/`OperationForm` (via `sumAmounts` in `app/frontend/utils/operationsGrouping.ts`) still compute client-side; tracked as follow-up stories, don't refactor incidentally.
 - **Frontend:** Vue 3 SFCs in `app/frontend/` (entry point `app/frontend/entrypoints/application.ts`), served via `vite_javascript_tag` from the `vue` layout (`app/views/layouts/vue.html.erb`).
 - **API/Auth:** JWT (token in `sessionStorage`, sent through the `lib/api.ts` fetch wrapper and the `stores/auth.ts` Pinia store) plus Authelia SSO (`SsoController`; see `docs/authelia-production-setup.md`).
 - **Naming:** Model names are English (`Operation`, `Withdrawal`), but some DB/domain terminology uses Italian context (`Bilancio`, `Operazioni`).

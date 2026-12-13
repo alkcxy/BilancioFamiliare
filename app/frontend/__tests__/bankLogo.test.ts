@@ -25,6 +25,8 @@ describe('bankLogoPath', () => {
     ['Monte dei Paschi di Siena', '/logos/monte-dei-paschi.png'],
     ['Conto Montepaschi', '/logos/monte-dei-paschi.png'],
     ['Conto TradeRepublic', '/logos/trade-republic.svg'],
+    ['Moneyfarm', '/logos/moneyfarm.png'],
+    ['Conto moneyfarm 2026', '/logos/moneyfarm.png'],
   ])('maps "%s" to %s', (name, expected) => {
     expect(bankLogoPath(name)).toBe(expected)
   })

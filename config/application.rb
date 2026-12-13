@@ -21,6 +21,9 @@ module BilancioFamiliare
     config.i18n.fallbacks = [I18n.default_locale]
     config.time_zone = "Rome"
     config.active_record.default_timezone = :local
+    # no image variants are used anywhere: skip the image_processing dependency
+    # (and its boot warning) instead of pulling imagemagick/vips into the image
+    config.active_storage.variant_processor = :disabled
     config.bilancio = config_for(:bilancio)
   end
 end
