@@ -59,7 +59,7 @@ class AccountTest < ActiveSupport::TestCase
     user = users(:one)
     Operation.create!(sign: "+", amount: 100, type: type, user: user, account: a, date: Date.new(2026, 3, 10))
     Operation.create!(sign: "-", amount: 10, type: type, user: user, account: a, date: Date.new(2026, 5, 20))
-    Transfer.create!(from_account: b, to_account: a, amount: 500, date: Date.new(2026, 6, 2), user: user)
+    Transfer.create!(from_account: b, to_account: a, amount: 500, date: Date.new(2026, 6, 2), user: user, note: "giroconto")
     assert_equal Date.new(2026, 6, 2), a.last_activity_date
     map = Account.last_activity_map
     assert_equal Date.new(2026, 6, 2), map[a.id]
