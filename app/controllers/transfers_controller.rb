@@ -1,6 +1,6 @@
 class TransfersController < ApplicationController
   before_action :authorize
-  before_action :set_transfer, only: [:show, :update, :destroy]
+  before_action :set_transfer, only: %i[show update destroy]
 
   # GET /transfers.json?page=1&per_page=30
   def index
@@ -8,8 +8,7 @@ class TransfersController < ApplicationController
   end
 
   # GET /transfers/1.json
-  def show
-  end
+  def show; end
 
   # POST /transfers.json
   def create
@@ -41,51 +40,52 @@ class TransfersController < ApplicationController
   end
 
   private
-    def set_transfer
-      @transfer = Transfer.find(params[:id])
-    end
 
-    def transfer_params
-      params.require(:transfer).permit(:from_account_id, :to_account_id, :amount, :date, :note, :account_id, :target_balance)
-    end
+  def set_transfer
+    @transfer = Transfer.find(params[:id])
+  end
 
-    def target_balance_mode?
-      params[:transfer]&.key?(:target_balance)
-    end
+  def transfer_params
+    params.require(:transfer).permit(:from_account_id, :to_account_id, :amount, :date, :note, :account_id, :target_balance)
+  end
 
-    # Adjustment by desired end balance: derive amount and direction from the
-    # difference between target_balance and the account balance on the transfer
-    # date (excluding the transfer itself when editing).
-    def apply_target_balance(transfer)
-      account = Account.find_by(id: params[:transfer][:account_id])
-      if account.nil?
-        transfer.errors.add(:account_id, "seleziona un conto valido")
-        return
-      end
-      target = begin
-        Float(params[:transfer][:target_balance])
-      rescue ArgumentError, TypeError
-        nil
-      end
-      if target.nil?
-        transfer.errors.add(:target_balance, "deve essere un numero")
-        return
-      end
-      return if transfer.date.nil?
+  def target_balance_mode?
+    params[:transfer]&.key?(:target_balance)
+  end
 
-      current = account.balance(transfer.date, except_transfer_id: transfer.persisted? ? transfer.id : nil)
-      delta = (target - current).round(2)
-      if delta.zero?
-        transfer.errors.add(:target_balance, "coincide con il saldo attuale del conto")
-        return
-      end
-      transfer.amount = delta.abs
-      if delta.positive?
-        transfer.to_account = account
-        transfer.from_account = nil
-      else
-        transfer.from_account = account
-        transfer.to_account = nil
-      end
+  # Adjustment by desired end balance: derive amount and direction from the
+  # difference between target_balance and the account balance on the transfer
+  # date (excluding the transfer itself when editing).
+  def apply_target_balance(transfer)
+    account = Account.find_by(id: params[:transfer][:account_id])
+    if account.nil?
+      transfer.errors.add(:account_id, "seleziona un conto valido")
+      return
     end
+    target = begin
+      Float(params[:transfer][:target_balance])
+    rescue ArgumentError, TypeError
+      nil
+    end
+    if target.nil?
+      transfer.errors.add(:target_balance, "deve essere un numero")
+      return
+    end
+    return if transfer.date.nil?
+
+    current = account.balance(transfer.date, except_transfer_id: transfer.persisted? ? transfer.id : nil)
+    delta = (target - current).round(2)
+    if delta.zero?
+      transfer.errors.add(:target_balance, "coincide con il saldo attuale del conto")
+      return
+    end
+    transfer.amount = delta.abs
+    if delta.positive?
+      transfer.to_account = account
+      transfer.from_account = nil
+    else
+      transfer.from_account = account
+      transfer.to_account = nil
+    end
+  end
 end
