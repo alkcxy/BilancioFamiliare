@@ -9,6 +9,13 @@ export const accountService = {
   getPage: listCache.getPage,
   summary: () => api.get<AccountSummary>('/accounts/summary.json'),
   movements: (id: number | string) => api.get<{ account: Account; movements: AccountMovement[] }>(`/accounts/${id}/movements.json`).then((r) => r.movements),
+  balance: (id: number | string, opts: { as_of?: string; except_transfer_id?: number | string } = {}) => {
+    const q = new URLSearchParams()
+    if (opts.as_of) q.set('as_of', opts.as_of)
+    if (opts.except_transfer_id !== undefined && opts.except_transfer_id !== null && opts.except_transfer_id !== '') q.set('except_transfer_id', String(opts.except_transfer_id))
+    const qs = q.toString()
+    return api.get<{ account_id: number; as_of: string; balance: number }>(`/accounts/${id}/balance.json${qs ? `?${qs}` : ''}`)
+  },
   get: (id: number | string) => api.get<Account>(`/accounts/${id}.json`),
   post: (account: Partial<Account>) => api.post<Account>('/accounts.json', { account }).then((r) => { listCache.invalidate(); return r }),
   put: (id: number | string, account: Partial<Account>) => api.patch<Account>(`/accounts/${id}.json`, { account }).then((r) => { listCache.invalidate(); return r }),

@@ -4,10 +4,12 @@ import type { Transfer } from '../types'
 
 const listCache = makePagedList<Transfer, 'transfers'>('/transfers.json', 'transfers')
 
-type TransferPayload = {
-  from_account_id: number | null
-  to_account_id: number | null
-  amount: number
+export type TransferPayload = {
+  from_account_id?: number | null
+  to_account_id?: number | null
+  amount?: number
+  account_id?: number | null
+  target_balance?: number | null
   date: string
   note?: string | null
 }

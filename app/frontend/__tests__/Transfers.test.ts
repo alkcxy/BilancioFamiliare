@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   accGetPage: vi.fn(),
   accGet: vi.fn(),
   accMovements: vi.fn(),
+  accBalance: vi.fn(),
   push: vi.fn(),
   route: { params: {} as Record<string, string>, query: {} as Record<string, string> },
 }))
@@ -62,6 +63,7 @@ vi.mock('../services/accountService', () => ({
     summary: vi.fn().mockResolvedValue({ accounts: [], total_balance: 0, cash_balance: 0 }),
     get: mocks.accGet,
     movements: mocks.accMovements,
+    balance: mocks.accBalance,
   },
 }))
 
@@ -92,6 +94,7 @@ describe('TransferForm', () => {
     vi.clearAllMocks()
     mocks.route.params = {}
     mocks.post.mockResolvedValue({ id: 9 })
+    mocks.accBalance.mockResolvedValue({ account_id: 1, as_of: '2027-01-05', balance: 800 })
   })
 
   it('marks required fields with the red-asterisk class', async () => {
@@ -105,6 +108,8 @@ describe('TransferForm', () => {
     await wrapper.find('input#transfer-adjustment').setValue(true)
     expect(wrapper.find('label[for="transfer-from"]').exists()).toBe(false)
     expect(wrapper.find('label[for="transfer-adjust-account"]').classes()).toContain('required-star')
+    expect(wrapper.find('label[for="transfer-amount"]').exists()).toBe(false)
+    expect(wrapper.find('label[for="transfer-target-balance"]').classes()).toContain('required-star')
   })
 
   it('preselects from/to account from query params (linked from account detail)', async () => {
@@ -160,21 +165,90 @@ describe('TransferForm', () => {
     expect(wrapper.text()).toContain('obbligatoria')
   })
 
-  it('adjustment requires a note and posts one-sided transfer', async () => {
+  it('adjustment mode shows the target balance field instead of the amount, with the current balance', async () => {
     const wrapper = mount(TransferForm)
     await flushPromises()
     await wrapper.find('input#transfer-adjustment').setValue(true)
     await wrapper.find('select#transfer-adjust-account').setValue('1')
-    await wrapper.find('input#transfer-amount').setValue('50')
+    await flushPromises()
+    expect(wrapper.find('input#transfer-amount').exists()).toBe(false)
+    const target = wrapper.find('input#transfer-target-balance')
+    expect(target.exists()).toBe(true)
+    expect(wrapper.find('label[for="transfer-target-balance"]').classes()).toContain('required-star')
+    expect(mocks.accBalance).toHaveBeenCalledWith(1, expect.objectContaining({ as_of: expect.any(String) }))
+    expect(wrapper.text()).toContain('800,00')
+  })
+
+  it('shows the live difference preview for the target balance', async () => {
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('input#transfer-adjustment').setValue(true)
+    await wrapper.find('select#transfer-adjust-account').setValue('1')
+    await flushPromises()
+    await wrapper.find('input#transfer-target-balance').setValue('950')
+    await flushPromises()
+    expect(wrapper.text()).toContain('150,00')
+    expect(wrapper.text()).toContain('entra')
+    await wrapper.find('input#transfer-target-balance').setValue('700')
+    await flushPromises()
+    expect(wrapper.text()).toContain('100,00')
+    expect(wrapper.text()).toContain('esce')
+  })
+
+  it('posts an adjustment as account_id + target_balance, without amount/from/to', async () => {
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('input#transfer-adjustment').setValue(true)
+    await wrapper.find('select#transfer-adjust-account').setValue('1')
+    await wrapper.find('input#transfer-target-balance').setValue('950')
+    await wrapper.find('input#transfer-note').setValue('aggiustamento')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.post).toHaveBeenCalledTimes(1)
+    const payload = mocks.post.mock.calls[0][0]
+    expect(payload).toMatchObject({ account_id: 1, target_balance: 950, note: 'aggiustamento' })
+    expect(payload).not.toHaveProperty('amount')
+    expect(payload).not.toHaveProperty('from_account_id')
+    expect(payload).not.toHaveProperty('to_account_id')
+    expect(mocks.push).toHaveBeenCalledWith('/transfers')
+  })
+
+  it('adjustment still requires a note', async () => {
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('input#transfer-adjustment').setValue(true)
+    await wrapper.find('select#transfer-adjust-account').setValue('1')
+    await wrapper.find('input#transfer-target-balance').setValue('950')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(mocks.post).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('obbligatoria')
+  })
 
+  it('rejects an adjustment whose target equals the current balance', async () => {
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('input#transfer-adjustment').setValue(true)
+    await wrapper.find('select#transfer-adjust-account').setValue('1')
+    await wrapper.find('input#transfer-target-balance').setValue('800')
     await wrapper.find('input#transfer-note').setValue('aggiustamento')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
-    expect(mocks.post.mock.calls[0][0]).toMatchObject({ from_account_id: null, to_account_id: 1, amount: 50, note: 'aggiustamento' })
+    expect(mocks.post).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('coincide')
+  })
+
+  it('in edit mode preloads the target balance from the balance including the adjustment', async () => {
+    mocks.route.params = { id: '2' }
+    mocks.get.mockResolvedValue(TRANSFERS[1])
+    mocks.accBalance.mockResolvedValue({ account_id: 1, as_of: '2027-01-06', balance: 850 })
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    expect((wrapper.find('input#transfer-adjustment').element as HTMLInputElement).checked).toBe(true)
+    const target = wrapper.find('input#transfer-target-balance')
+    expect(target.exists()).toBe(true)
+    expect((target.element as HTMLInputElement).value).toBe('850')
+    mocks.route.params = {}
   })
 })
 

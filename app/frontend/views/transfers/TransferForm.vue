@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { transferService } from '../../services/transferService'
+import type { TransferPayload } from '../../services/transferService'
 import { accountService } from '../../services/accountService'
+import { currency } from '../../utils/format'
 import type { Account } from '../../types'
 
 const route = useRoute()
@@ -17,9 +19,29 @@ const date = ref(new Date().toISOString().slice(0, 10))
 const note = ref('')
 const adjustment = ref(false)
 const adjustAccountId = ref<number | null>(null)
-const adjustDirection = ref<'in' | 'out'>('in')
+const targetBalance = ref<number | ''>('')
+const currentBalance = ref<number | null>(null)
 const submitted = ref(false)
 const errors = ref<string[]>([])
+
+const adjustmentDiff = computed(() => {
+  if (targetBalance.value === '' || currentBalance.value === null) return null
+  return Math.round((Number(targetBalance.value) - currentBalance.value) * 100) / 100
+})
+
+async function loadCurrentBalance() {
+  if (!adjustment.value || adjustAccountId.value === null) {
+    currentBalance.value = null
+    return
+  }
+  const r = await accountService.balance(adjustAccountId.value, {
+    as_of: date.value,
+    except_transfer_id: isEdit.value ? (route.params.id as string) : undefined,
+  })
+  currentBalance.value = r.balance
+}
+
+watch([adjustment, adjustAccountId, date], loadCurrentBalance)
 
 onMounted(async () => {
   accounts.value = await accountService.getList()
@@ -38,7 +60,8 @@ onMounted(async () => {
     adjustment.value = t.adjustment
     if (t.adjustment) {
       adjustAccountId.value = (t.to_account_id ?? t.from_account_id) as number | null
-      adjustDirection.value = t.to_account_id ? 'in' : 'out'
+      const r = await accountService.balance(adjustAccountId.value as number, { as_of: t.date })
+      targetBalance.value = Math.round(r.balance * 100) / 100
     } else {
       fromId.value = t.from_account_id
       toId.value = t.to_account_id
@@ -49,24 +72,30 @@ onMounted(async () => {
 async function submit() {
   submitted.value = true
   errors.value = []
-  if (amount.value === '' || Number(amount.value) <= 0) {
-    errors.value.push("L'importo deve essere positivo.")
-    return
-  }
   if (!note.value.trim()) {
     errors.value.push('La nota è obbligatoria.')
     return
   }
-  let payload: { from_account_id: number | null; to_account_id: number | null; amount: number; date: string; note: string }
+  let payload: TransferPayload
   if (adjustment.value) {
     if (adjustAccountId.value === null) {
       errors.value.push("Seleziona il conto dell'aggiustamento.")
       return
     }
-    payload = adjustDirection.value === 'in'
-      ? { from_account_id: null, to_account_id: adjustAccountId.value, amount: Number(amount.value), date: date.value, note: note.value.trim() }
-      : { from_account_id: adjustAccountId.value, to_account_id: null, amount: Number(amount.value), date: date.value, note: note.value.trim() }
+    if (targetBalance.value === '') {
+      errors.value.push('Inserisci il nuovo saldo del conto.')
+      return
+    }
+    if (adjustmentDiff.value === 0) {
+      errors.value.push('Il nuovo saldo coincide con quello attuale: nessuna modifica.')
+      return
+    }
+    payload = { account_id: adjustAccountId.value, target_balance: Number(targetBalance.value), date: date.value, note: note.value.trim() }
   } else {
+    if (amount.value === '' || Number(amount.value) <= 0) {
+      errors.value.push("L'importo deve essere positivo.")
+      return
+    }
     if (fromId.value === null || toId.value === null) {
       errors.value.push('Seleziona entrambi i conti (o spunta Aggiustamento).')
       return
@@ -123,13 +152,8 @@ async function submit() {
             <option :value="null">—</option>
             <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
           </select>
-          <div class="form-check form-check-inline mt-2">
-            <input id="adj-in" v-model="adjustDirection" type="radio" value="in" class="form-check-input" />
-            <label for="adj-in" class="form-check-label"> entra (da esterno)</label>
-          </div>
-          <div class="form-check form-check-inline">
-            <input id="adj-out" v-model="adjustDirection" type="radio" value="out" class="form-check-input" />
-            <label for="adj-out" class="form-check-label"> esce (verso esterno)</label>
+          <div v-if="currentBalance !== null" class="form-text">
+            Saldo attuale del conto al {{ date }}: {{ currency(currentBalance) }}
           </div>
         </div>
       </div>
@@ -141,10 +165,25 @@ async function submit() {
           </div>
         </div>
       </div>
-      <div class="row mb-3">
-        <label for="transfer-amount" class="col-sm-2 col-form-label required-star">Importo</label>
+      <div v-if="!adjustment" class="row mb-3">
+        <label for="transfer-amount" class="col-sm-2 col-form-label" :class="{ 'required-star': !adjustment }">Importo</label>
         <div class="col-sm-10">
           <input id="transfer-amount" v-model="amount" type="number" step="0.01" min="0.01" class="form-control" required />
+        </div>
+      </div>
+      <div v-if="adjustment" class="row mb-3">
+        <label for="transfer-target-balance" class="col-sm-2 col-form-label required-star">Nuovo saldo</label>
+        <div class="col-sm-10">
+          <input id="transfer-target-balance" v-model="targetBalance" type="number" step="0.01" class="form-control" required />
+          <div v-if="adjustmentDiff !== null && adjustmentDiff > 0" class="form-text">
+            Aggiustamento: +{{ currency(adjustmentDiff) }} (entra nel conto)
+          </div>
+          <div v-else-if="adjustmentDiff !== null && adjustmentDiff < 0" class="form-text">
+            Aggiustamento: −{{ currency(-adjustmentDiff) }} (esce dal conto)
+          </div>
+          <div v-else-if="adjustmentDiff === 0" class="form-text">
+            Il saldo coincide con quello attuale: nessuna modifica.
+          </div>
         </div>
       </div>
       <div class="row mb-3">

@@ -202,4 +202,45 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert json.any?
     assert(json.all? { |a| a.key?("kind") })
   end
+
+  test "balance endpoint returns the balance as of a date" do
+    @account.update!(opening_balance: 1000, opening_date: Date.new(2027, 1, 1))
+    get balance_account_path(@account), params: { as_of: "2027-01-05" }, headers: @headers, as: :json
+    assert_response :success
+    assert_equal "application/json", response.media_type
+    json = JSON.parse(response.body)
+    assert_equal @account.id, json["account_id"]
+    assert_equal "2027-01-05", json["as_of"]
+    assert_equal 1000, json["balance"].to_f
+  end
+
+  test "balance endpoint defaults as_of to today" do
+    @account.update!(opening_balance: 500, opening_date: Date.new(2027, 1, 1))
+    travel_to Date.new(2027, 6, 1) do
+      get balance_account_path(@account), headers: @headers, as: :json
+      assert_response :success
+      assert_equal "2027-06-01", JSON.parse(response.body)["as_of"]
+      assert_equal 500, JSON.parse(response.body)["balance"].to_f
+    end
+  end
+
+  test "balance endpoint excludes a transfer when except_transfer_id is given" do
+    @account.update!(opening_balance: 1000, opening_date: Date.new(2027, 1, 1))
+    t = Transfer.create!(to_account: @account, amount: 50, date: Date.new(2027, 1, 6), user: @user, note: "aggiustamento")
+    get balance_account_path(@account), params: { as_of: "2027-01-06" }, headers: @headers, as: :json
+    assert_equal 1050, JSON.parse(response.body)["balance"].to_f
+    get balance_account_path(@account), params: { as_of: "2027-01-06", except_transfer_id: t.id }, headers: @headers, as: :json
+    assert_equal 1000, JSON.parse(response.body)["balance"].to_f
+  end
+
+  test "balance endpoint with an invalid as_of returns 422" do
+    get balance_account_path(@account), params: { as_of: "non-una-data" }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+    assert_equal "application/json", response.media_type
+  end
+
+  test "balance endpoint requires authentication" do
+    get balance_account_path(@account), as: :json
+    assert_response :unauthorized
+  end
 end
