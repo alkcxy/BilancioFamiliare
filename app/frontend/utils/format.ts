@@ -25,6 +25,10 @@ export function formatItAmount(value: number | null | undefined): string {
   return value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
+export function round2(n: number): number {
+  return Math.round(n * 100) / 100
+}
+
 export function formatDate(iso: string): string {
   const m = /^(\d{4})-(\d{2})-\d{2}/.exec(iso)
   if (!m) return iso

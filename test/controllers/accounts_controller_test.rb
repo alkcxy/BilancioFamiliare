@@ -237,10 +237,24 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     get balance_account_path(@account), params: { as_of: "non-una-data" }, headers: @headers, as: :json
     assert_response :unprocessable_content
     assert_equal "application/json", response.media_type
+    assert_equal "as_of must be a valid date", response.parsed_body["error"]
+  end
+
+  test "balance endpoint with a non-string as_of (array param) returns 422, not 500" do
+    get balance_account_path(@account), params: { as_of: ["x"] }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+    assert_equal "as_of must be a valid date", response.parsed_body["error"]
+  end
+
+  test "balance endpoint on a missing account raises RecordNotFound (404 in production)" do
+    assert_raises(ActiveRecord::RecordNotFound) do
+      get balance_account_path(0), headers: @headers, as: :json
+    end
   end
 
   test "balance endpoint requires authentication" do
     get balance_account_path(@account), as: :json
     assert_response :unauthorized
+    assert_equal "Not Authorized", response.parsed_body["error"]
   end
 end

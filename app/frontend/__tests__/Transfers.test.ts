@@ -238,6 +238,19 @@ describe('TransferForm', () => {
     expect(wrapper.text()).toContain('coincide')
   })
 
+  it('survives a failing balance request without stale preview', async () => {
+    mocks.accBalance.mockRejectedValue(new Error('rete giu'))
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('input#transfer-adjustment').setValue(true)
+    await wrapper.find('select#transfer-adjust-account').setValue('1')
+    await flushPromises()
+    await wrapper.find('input#transfer-target-balance').setValue('950')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('entra nel conto')
+    expect(wrapper.text()).not.toContain('esce dal conto')
+  })
+
   it('in edit mode preloads the target balance from the balance including the adjustment', async () => {
     mocks.route.params = { id: '2' }
     mocks.get.mockResolvedValue(TRANSFERS[1])

@@ -42,10 +42,15 @@ class AccountsController < ApplicationController
 
   # GET /accounts/1/balance.json?as_of=2027-01-31&except_transfer_id=5
   def balance
-    as_of = params[:as_of].present? ? Date.parse(params[:as_of]) : Date.current
+    raw = params[:as_of]
+    if raw.present? && !raw.is_a?(String)
+      render json: { error: "as_of must be a valid date" }, status: :unprocessable_content
+      return
+    end
+    as_of = raw.present? ? Date.parse(raw) : Date.current
     except = params[:except_transfer_id].presence
     render json: { account_id: @account.id, as_of: as_of, balance: @account.balance(as_of, except_transfer_id: except) }
-  rescue Date::Error
+  rescue Date::Error, TypeError
     render json: { error: "as_of must be a valid date" }, status: :unprocessable_content
   end
 

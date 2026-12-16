@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { transferService } from '../../services/transferService'
-import type { TransferPayload } from '../../services/transferService'
+import { transferService, type TransferPayload } from '../../services/transferService'
 import { accountService } from '../../services/accountService'
-import { currency } from '../../utils/format'
+import { currency, round2 } from '../../utils/format'
 import type { Account } from '../../types'
 
 const route = useRoute()
@@ -26,19 +25,27 @@ const errors = ref<string[]>([])
 
 const adjustmentDiff = computed(() => {
   if (targetBalance.value === '' || currentBalance.value === null) return null
-  return Math.round((Number(targetBalance.value) - currentBalance.value) * 100) / 100
+  return round2(Number(targetBalance.value) - currentBalance.value)
 })
+
+let balanceReqSeq = 0
 
 async function loadCurrentBalance() {
   if (!adjustment.value || adjustAccountId.value === null) {
     currentBalance.value = null
     return
   }
-  const r = await accountService.balance(adjustAccountId.value, {
-    as_of: date.value,
-    except_transfer_id: isEdit.value ? (route.params.id as string) : undefined,
-  })
-  currentBalance.value = r.balance
+  const seq = ++balanceReqSeq
+  const accountId = adjustAccountId.value
+  try {
+    const r = await accountService.balance(accountId, {
+      as_of: date.value,
+      except_transfer_id: isEdit.value ? (route.params.id as string) : undefined,
+    })
+    if (seq === balanceReqSeq) currentBalance.value = r.balance
+  } catch {
+    if (seq === balanceReqSeq) currentBalance.value = null
+  }
 }
 
 watch([adjustment, adjustAccountId, date], loadCurrentBalance)
@@ -60,8 +67,10 @@ onMounted(async () => {
     adjustment.value = t.adjustment
     if (t.adjustment) {
       adjustAccountId.value = (t.to_account_id ?? t.from_account_id) as number | null
-      const r = await accountService.balance(adjustAccountId.value as number, { as_of: t.date })
-      targetBalance.value = Math.round(r.balance * 100) / 100
+      if (adjustAccountId.value !== null) {
+        const r = await accountService.balance(adjustAccountId.value, { as_of: t.date })
+        targetBalance.value = round2(r.balance)
+      }
     } else {
       fromId.value = t.from_account_id
       toId.value = t.to_account_id
@@ -128,7 +137,7 @@ async function submit() {
     </div>
     <form novalidate @submit.prevent="submit">
       <div v-if="!adjustment" class="row mb-3">
-        <label for="transfer-from" class="col-sm-2 col-form-label" :class="{ 'required-star': !adjustment }">Da conto</label>
+        <label for="transfer-from" class="col-sm-2 col-form-label required-star">Da conto</label>
         <div class="col-sm-10">
           <select id="transfer-from" v-model="fromId" class="form-select">
             <option :value="null">—</option>
@@ -137,7 +146,7 @@ async function submit() {
         </div>
       </div>
       <div v-if="!adjustment" class="row mb-3">
-        <label for="transfer-to" class="col-sm-2 col-form-label" :class="{ 'required-star': !adjustment }">A conto</label>
+        <label for="transfer-to" class="col-sm-2 col-form-label required-star">A conto</label>
         <div class="col-sm-10">
           <select id="transfer-to" v-model="toId" class="form-select">
             <option :value="null">—</option>
@@ -146,7 +155,7 @@ async function submit() {
         </div>
       </div>
       <div v-if="adjustment" class="row mb-3">
-        <label for="transfer-adjust-account" class="col-sm-2 col-form-label" :class="{ 'required-star': adjustment }">Conto</label>
+        <label for="transfer-adjust-account" class="col-sm-2 col-form-label required-star">Conto</label>
         <div class="col-sm-10">
           <select id="transfer-adjust-account" v-model="adjustAccountId" class="form-select">
             <option :value="null">—</option>
@@ -166,7 +175,7 @@ async function submit() {
         </div>
       </div>
       <div v-if="!adjustment" class="row mb-3">
-        <label for="transfer-amount" class="col-sm-2 col-form-label" :class="{ 'required-star': !adjustment }">Importo</label>
+        <label for="transfer-amount" class="col-sm-2 col-form-label required-star">Importo</label>
         <div class="col-sm-10">
           <input id="transfer-amount" v-model="amount" type="number" step="0.01" min="0.01" class="form-control" required />
         </div>

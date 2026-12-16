@@ -139,6 +139,24 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
       post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: -50, date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
     end
     assert_response :unprocessable_content
+    assert response.parsed_body.key?("from_account_id")
+  end
+
+  test "target_balance NaN or Infinity returns 422, not 500" do
+    %w[NaN Infinity 1e999 10000000000000].each do |raw|
+      assert_no_difference("Transfer.count") do
+        post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: raw, date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
+      end
+      assert_response :unprocessable_content, "expected 422 for #{raw}"
+      assert response.parsed_body.key?("target_balance"), "expected target_balance error for #{raw}"
+    end
+  end
+
+  test "target_balance without date returns 422 and creates nothing" do
+    assert_no_difference("Transfer.count") do
+      post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: 1100, note: "aggiustamento" } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
   end
 
   test "update adjustment from target_balance excludes the adjustment itself from the reference balance" do
