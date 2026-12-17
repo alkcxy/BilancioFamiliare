@@ -1,4 +1,4 @@
-require 'test_helper'
+require "test_helper"
 
 class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   setup do
@@ -12,7 +12,7 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   end
 
   test "withdrawals:create allows POST /withdrawals.json and defaults user to the token user" do
-    assert_difference('Withdrawal.count') do
+    assert_difference("Withdrawal.count") do
       post withdrawals_path, params: { withdrawal: { amount: 100, date: Date.current } }, headers: @w_headers, as: :json
     end
     assert_response :created
@@ -20,7 +20,7 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   end
 
   test "without withdrawals:create, POST /withdrawals.json is 403" do
-    assert_no_difference('Withdrawal.count') do
+    assert_no_difference("Withdrawal.count") do
       post withdrawals_path, params: { withdrawal: { amount: 100, date: Date.current } }, headers: @r_headers, as: :json
     end
     assert_response :forbidden
@@ -29,18 +29,18 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   test "without withdrawals:read, GET /withdrawals/income_candidates.json is 403" do
     get income_candidates_withdrawals_path(user_id: @user.id, account_id: accounts(:one).id, amount: 100), headers: @t_headers, as: :json
     assert_response :forbidden
-    assert_equal 'application/json', response.media_type
+    assert_equal "application/json", response.media_type
   end
 
   test "types:create allows POST /types.json" do
-    assert_difference('Type.count') do
+    assert_difference("Type.count") do
       post types_path, params: { type: { name: "AI Cat" } }, headers: @t_headers, as: :json
     end
     assert_response :created
   end
 
   test "without types:create, POST /types.json is 403" do
-    assert_no_difference('Type.count') do
+    assert_no_difference("Type.count") do
       post types_path, params: { type: { name: "X" } }, headers: @r_headers, as: :json
     end
     assert_response :forbidden
@@ -63,7 +63,7 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   end
 
   test "an API token cannot mutate users, operations, types or withdrawals" do
-    op = Operation.create!(amount: 10, date: Date.current, sign: '-', type: types(:one), user: @user, account: accounts(:one))
+    op = Operation.create!(amount: 10, date: Date.current, sign: "-", type: types(:one), user: @user, account: accounts(:one))
     w = Withdrawal.create!(amount: 50, date: Date.current, user: @user, account: accounts(:one))
     t = Type.create!(name: "ToDelete")
 
@@ -93,7 +93,7 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   test "operations:update allows PATCH but never DELETE; types:update and withdrawals:update likewise" do
     _r, upd_token = ApiToken.create_with_token!(@user, name: "upd", scopes: ["operations:update", "types:update", "withdrawals:update"])
     h = { authorization: "Bearer #{upd_token}" }
-    op = Operation.create!(amount: 10, date: Date.current, sign: '-', type: types(:one), user: @user, account: accounts(:one))
+    op = Operation.create!(amount: 10, date: Date.current, sign: "-", type: types(:one), user: @user, account: accounts(:one))
     w = Withdrawal.create!(amount: 50, date: Date.current, user: @user, account: accounts(:one))
     t = Type.create!(name: "UpdCat")
 
@@ -135,8 +135,8 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   test "users index never exposes password_digest, even to API tokens" do
     get users_path, headers: @r_headers, as: :json
     assert_response :success
-    JSON.parse(response.body)['users'].each do |u|
-      assert_not u.key?('password_digest'), "password_digest leaked for user #{u['id']}"
+    JSON.parse(response.body)["users"].each do |u|
+      assert_not u.key?("password_digest"), "password_digest leaked for user #{u['id']}"
     end
   end
 
@@ -148,9 +148,26 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
     assert_response :created
     assert_equal @user.id, Withdrawal.order(:id).last.user_id
 
-    op = Operation.create!(amount: 10, date: Date.current, sign: '-', type: types(:one), user: @user, account: accounts(:one))
+    op = Operation.create!(amount: 10, date: Date.current, sign: "-", type: types(:one), user: @user, account: accounts(:one))
     patch operation_path(op), params: { operation: { amount: 12, user_id: users(:two).id } }, headers: h, as: :json
     assert_response :success
     assert_equal @user.id, op.reload.user_id
+  end
+
+  test "without accounts:read, GET /accounts/:id/balance.json is 403" do
+    get balance_account_path(accounts(:one)), headers: @t_headers, as: :json
+    assert_response :forbidden
+    assert_equal "application/json", response.media_type
+  end
+
+  test "with accounts:read, GET /accounts/:id/balance.json is 200 with the balance" do
+    _r, t = ApiToken.create_with_token!(@user, name: "ar", scopes: ["accounts:read"])
+    h = { authorization: "Bearer #{t}" }
+    get balance_account_path(accounts(:one)), params: { as_of: "2027-01-05" }, headers: h, as: :json
+    assert_response :success
+    json = response.parsed_body
+    assert_equal accounts(:one).id, json["account_id"]
+    assert_equal "2027-01-05", json["as_of"]
+    assert json["balance"].is_a?(Numeric)
   end
 end

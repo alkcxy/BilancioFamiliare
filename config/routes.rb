@@ -33,6 +33,7 @@ Rails.application.routes.draw do
     end
     member do
       get "movements"
+      get "balance"
     end
   end
   resources :transfers, only: %i[index show create update destroy]

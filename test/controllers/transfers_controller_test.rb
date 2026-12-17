@@ -78,6 +78,108 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     get transfers_path, as: :json
     assert_response :unauthorized
   end
+
+  test "create adjustment from target_balance above the current balance enters the account" do
+    assert_difference("Transfer.count") do
+      post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: 1120.50, date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
+    end
+    assert_response :created
+    t = Transfer.order(:id).last
+    assert t.adjustment?
+    assert_equal 120.50, t.amount.to_f
+    assert_equal @bank.id, t.to_account_id
+    assert_nil t.from_account_id
+    assert_equal 1120.50, @bank.balance(Date.new(2027, 1, 5)).round(2)
+  end
+
+  test "create adjustment from target_balance below the current balance leaves the account" do
+    post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: 940, date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
+    assert_response :created
+    t = Transfer.order(:id).last
+    assert_equal 60, t.amount.to_f
+    assert_equal @bank.id, t.from_account_id
+    assert_nil t.to_account_id
+    assert_equal 940, @bank.balance(Date.new(2027, 1, 5)).round(2)
+  end
+
+  test "target_balance equal to the current balance returns 422 and creates nothing" do
+    assert_no_difference("Transfer.count") do
+      post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: 1000, date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+    assert response.parsed_body.key?("target_balance")
+  end
+
+  test "target_balance must be numeric" do
+    assert_no_difference("Transfer.count") do
+      post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: "abc", date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+    assert response.parsed_body.key?("target_balance")
+  end
+
+  test "target_balance requires an existing account_id" do
+    assert_no_difference("Transfer.count") do
+      post transfers_path, params: { transfer: { account_id: 0, target_balance: 1000, date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+    assert response.parsed_body.key?("account_id")
+  end
+
+  test "adjustment from target_balance still requires a note" do
+    assert_no_difference("Transfer.count") do
+      post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: 1100, date: "2027-01-05" } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+    assert_includes response.parsed_body["note"], "obbligatoria"
+  end
+
+  test "target_balance below zero on an account without allow_negative returns 422" do
+    assert_no_difference("Transfer.count") do
+      post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: -50, date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+    assert response.parsed_body.key?("from_account_id")
+  end
+
+  test "target_balance NaN or Infinity returns 422, not 500" do
+    %w[NaN Infinity 1e999 10000000000000].each do |raw|
+      assert_no_difference("Transfer.count") do
+        post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: raw, date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
+      end
+      assert_response :unprocessable_content, "expected 422 for #{raw}"
+      assert response.parsed_body.key?("target_balance"), "expected target_balance error for #{raw}"
+    end
+  end
+
+  test "target_balance without date returns 422 and creates nothing" do
+    assert_no_difference("Transfer.count") do
+      post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: 1100, note: "aggiustamento" } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+  end
+
+  test "update adjustment from target_balance excludes the adjustment itself from the reference balance" do
+    t = Transfer.create!(to_account: @bank, amount: 50, date: Date.new(2027, 1, 6), user: @user, note: "aggiustamento")
+    patch transfer_path(t), params: { transfer: { account_id: @bank.id, target_balance: 1200, date: "2027-01-06", note: "agg 2" } }, headers: @headers, as: :json
+    assert_response :success
+    t.reload
+    assert_equal 200, t.amount.to_f
+    assert_equal @bank.id, t.to_account_id
+    assert_nil t.from_account_id
+    assert_equal "agg 2", t.note
+    assert_equal 1200, @bank.balance(Date.new(2027, 1, 6)).round(2)
+  end
+
+  test "update adjustment from target_balance can flip the direction" do
+    t = Transfer.create!(to_account: @bank, amount: 50, date: Date.new(2027, 1, 6), user: @user, note: "aggiustamento")
+    patch transfer_path(t), params: { transfer: { account_id: @bank.id, target_balance: 980, date: "2027-01-06", note: "agg 3" } }, headers: @headers, as: :json
+    assert_response :success
+    t.reload
+    assert_equal 20, t.amount.to_f
+    assert_equal @bank.id, t.from_account_id
+    assert_nil t.to_account_id
+  end
 end
 
 class AccountsBalanceTest < ActionDispatch::IntegrationTest

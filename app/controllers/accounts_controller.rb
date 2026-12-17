@@ -1,6 +1,6 @@
 class AccountsController < ApplicationController
   before_action :authorize
-  before_action :set_account, only: %i[show update destroy]
+  before_action :set_account, only: %i[show update destroy balance]
   # operations/transfers change balances without touching the account row:
   # their max updated_at is part of the cache key so cached pages never go stale
   before_action :set_balance_stamp, only: %i[index show movements]
@@ -38,6 +38,20 @@ class AccountsController < ApplicationController
       { kind: t.adjustment? ? "adjustment" : "transfer", id: t.id, date: t.date, amount: amount, note: t.note, sign: amount >= 0 ? "+" : "-" }
     end
     @movements = (ops + trs).sort_by { |m| [m[:date], m[:id]] }.reverse.first(100)
+  end
+
+  # GET /accounts/1/balance.json?as_of=2027-01-31&except_transfer_id=5
+  def balance
+    raw = params[:as_of]
+    if raw.present? && !raw.is_a?(String)
+      render json: { error: "as_of must be a valid date" }, status: :unprocessable_content
+      return
+    end
+    as_of = raw.present? ? Date.parse(raw) : Date.current
+    except = params[:except_transfer_id].presence
+    render json: { account_id: @account.id, as_of: as_of, balance: @account.balance(as_of, except_transfer_id: except) }
+  rescue Date::Error, TypeError
+    render json: { error: "as_of must be a valid date" }, status: :unprocessable_content
   end
 
   # POST /accounts.json

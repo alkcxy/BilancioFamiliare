@@ -1,6 +1,6 @@
 class TransfersController < ApplicationController
   before_action :authorize
-  before_action :set_transfer, only: [:show, :update, :destroy]
+  before_action :set_transfer, only: %i[show update destroy]
 
   # GET /transfers.json?page=1&per_page=30
   def index
@@ -8,8 +8,7 @@ class TransfersController < ApplicationController
   end
 
   # GET /transfers/1.json
-  def show
-  end
+  def show; end
 
   # POST /transfers.json
   def create
@@ -38,11 +37,12 @@ class TransfersController < ApplicationController
   end
 
   private
-    def set_transfer
-      @transfer = Transfer.find(params[:id])
-    end
 
-    def transfer_params
-      params.require(:transfer).permit(:from_account_id, :to_account_id, :amount, :date, :note)
-    end
+  def set_transfer
+    @transfer = Transfer.find(params[:id])
+  end
+
+  def transfer_params
+    params.require(:transfer).permit(:from_account_id, :to_account_id, :amount, :date, :note, :account_id, :target_balance)
+  end
 end
