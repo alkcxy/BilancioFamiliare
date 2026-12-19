@@ -31,8 +31,6 @@ const now = new Date()
 const currentYear = now.getFullYear()
 const currentMonth = now.getMonth() + 1
 
-const currentYearOps = computed(() => store.byYear.get(currentYear) ?? [])
-const currentMonthOps = computed(() => currentYearOps.value.filter((o) => o.month === currentMonth))
 const savingsYearCard = computed(() => yearSummary.value?.savings ?? null)
 const savingsMonthCard = computed(() => monthSummary.value?.savings ?? null)
 const savingsYearTitle = `Risparmi sui limiti di spesa ${currentYear}`
