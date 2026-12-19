@@ -24,11 +24,9 @@ Il token in chiaro viene mostrato **una sola volta**. Scope disponibili:
 | `operations:read` | `GET /operations.json`, calendario mese/anno |
 | `types:create` / `types:update` | `POST /types.json`, `PATCH /types/:id.json` |
 | `types:read` | `GET /types.json` |
-| `withdrawals:create` / `withdrawals:update` | `POST /withdrawals.json`, `PATCH /withdrawals/:id.json` |
-| `withdrawals:read` | `GET /withdrawals.json`, `/all`, `/archive`, show |
 | `users:read` | `GET /users.json` |
 
-Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. **Default: solo lettura** (`types:read`, `users:read`, `operations:read`, `withdrawals:read`); la scrittura va aggiunta esplicitamente. **Niente scope di cancellazione**: `DELETE` risponde sempre 403 per gli API token.
+Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. **Default: solo lettura** (`types:read`, `users:read`, `operations:read`); la scrittura va aggiunta esplicitamente. **Niente scope di cancellazione**: `DELETE` risponde sempre 403 per gli API token.
 
 Gli API token sono **default-deny**: solo le azioni elencate nella tabella sopra sono permesse; tutto il resto (destroy, bulk, gestione token) risponde 403. La creazione e revoca dei token (`/api_tokens.json`) è réservée al JWT di sessione: un API token non può creare altri token. Elenco e revoca:
 
@@ -56,14 +54,13 @@ Payload (tutti i campi tranne `amount` e `type` sono opzionali):
 | `date` | `YYYY-MM-DD` | oggi | — |
 | `sign` | `"-"` o `"+"` | `"-"` (spesa) | `"+"` per un'entrata |
 | `user` | id, nome o email | utente del token | membro della famiglia |
-| `withdrawal_ids` | array di id | `[]` | prelievi che finanziano la spesa |
 
 Risposte:
 
 - `201` → JSON dell'operazione creata (`id`, `date`, `sign`, `amount`, `type`, `user`, ...)
 - `401` → `{"error": "Not Authorized"}` — token mancante, sconosciuto, revocato o utente bloccato
 - `403` → `{"error": "Not allowed for API tokens"}` (azione non prevista per i token) oppure `{"error": "Token missing required scope '<scope>'"}`
-- `422` → `{"campo": ["messaggio"]}` con il motivo (es. tipo sconosciuta, importo non valido, prelievi che non coprono l'importo)
+- `422` → `{"campo": ["messaggio"]}` con il motivo (es. tipo sconosciuta, importo non valido)
 - `429` → `{"error": "Too many requests: max 60 per minute per user"}` — limite **per processo** (in deployment multi-worker il limite effettivo è 60 × worker)
 
 ## 3. Esempio prompt per l'AI

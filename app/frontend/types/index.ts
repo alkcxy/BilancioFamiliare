@@ -12,13 +12,6 @@ export interface OperationUser {
   name: string
 }
 
-export interface OperationWithdrawal {
-  id: number
-  date: string
-  amount: number
-  remaining?: number
-}
-
 export interface OperationAccount {
   id: number
   name: string
@@ -37,8 +30,6 @@ export interface Operation {
   user_id: number
   account_id: number | null
   account?: OperationAccount | null
-  withdrawal_ids: number[]
-  withdrawals?: OperationWithdrawal[]
   date: string
   year: number
   month: number
@@ -302,14 +293,6 @@ export interface User {
   url: string
 }
 
-export interface WithdrawalOperation {
-  id: number
-  date: string
-  sign: '+' | '-'
-  amount: number
-  note: string | null
-}
-
 export interface ApiToken {
   id: number
   name: string
@@ -319,45 +302,11 @@ export interface ApiToken {
   created_at: string
 }
 
-export interface Withdrawal {
-  id: number
-  amount: number
-  date: string
-  note: string
-  year: number
-  month: number
-  day: number
-  user_id: number
-  complete: boolean
-  archive: boolean
-  auto: boolean
-  account_id: number | null
-  account?: OperationAccount | null
-  user: OperationUser
-  operations?: WithdrawalOperation[]
-  remaining?: number
-  income_linked?: boolean
-  created_at: string
-  updated_at: string
-  url: string
-}
-
 export interface ListPage<T> {
   items: T[]
   page: number
   per_page: number
   total: number
-}
-
-export interface IncomeCandidate {
-  id: number
-  date: string
-  note: string | null
-  amount: number
-  user_id: number
-  account_id: number | null
-  auto: boolean
-  account?: { id: number; name: string; kind?: string; cash?: boolean } | null
 }
 
 export interface ForecastTypeEntry {

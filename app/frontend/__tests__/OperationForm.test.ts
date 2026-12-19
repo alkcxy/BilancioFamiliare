@@ -9,8 +9,6 @@ const mocks = vi.hoisted(() => ({
   opGet: vi.fn(),
   opSuppress: vi.fn(),
   opUnsuppress: vi.fn(),
-  wdGetList: vi.fn(),
-  wdIncomeCandidates: vi.fn(),
   apiPost: vi.fn(),
   route: { params: {} as Record<string, string>, query: {} as Record<string, string> },
 }))
@@ -65,16 +63,6 @@ vi.mock('../services/operationService', () => ({
   },
 }))
 
-const WITHDRAWALS = [
-  { id: 3, amount: 200, date: '2026-01-10', note: 'Contanti', year: 2026, month: 1, day: 10, user_id: 1, complete: false, archive: false, user: { id: 1, name: 'Tester' }, created_at: '', updated_at: '', url: '', remaining: 160 },
-  { id: 4, amount: 100, date: '2026-01-05', note: 'FONDO', year: 2026, month: 1, day: 5, user_id: 2, complete: false, archive: false, user: { id: 2, name: 'Altro' }, created_at: '', updated_at: '', url: '', remaining: 50 },
-  { id: 5, amount: 80, date: '2026-01-03', note: 'ESaurito', year: 2026, month: 1, day: 3, user_id: 1, complete: false, archive: false, user: { id: 1, name: 'Tester' }, created_at: '', updated_at: '', url: '', remaining: 0 },
-]
-
-vi.mock('../services/withdrawalService', () => ({
-  withdrawalService: { getListAllPages: mocks.wdGetList, incomeCandidates: mocks.wdIncomeCandidates },
-}))
-
 const ACCOUNTS = [
   { id: 7, name: 'Conto UniCredit', kind: 'bank', created_at: '', updated_at: '', url: '' },
   { id: 8, name: 'Carta Revolut', kind: 'bank', created_at: '', updated_at: '', url: '' },
@@ -107,7 +95,6 @@ describe('OperationForm', () => {
     vi.clearAllMocks()
     mocks.opPost.mockResolvedValue({ id: 99 })
     mocks.opPut.mockResolvedValue({ id: 5 })
-    mocks.wdGetList.mockResolvedValue(WITHDRAWALS)
     mocks.apiPost.mockResolvedValue([])
     mocks.route.params = {}
     mocks.route.query = {}
@@ -445,374 +432,22 @@ describe('OperationForm', () => {
     })
   })
 
-  describe('cash account and withdrawal auto-selection', () => {
-    async function fillRequiredFields(wrapper: Awaited<ReturnType<typeof mountForm>>) {
-      await wrapper.find('#op-type').setValue('Alimentari')
-      await nextTick()
-      await wrapper.find('#op-sign').setValue('-')
-      await wrapper.find('#op-amount').setValue(20)
-    }
-
-    function selectedIds(wrapper: Awaited<ReturnType<typeof mountForm>>): string[] {
-      return wrapper.findAll('#op-withdrawals-list li').map((li) => li.attributes('data-withdrawal-id')!)
-    }
-
-    it('has no cash workflow without a cash account: no list, no hint, free submit with []', async () => {
+  describe('no withdrawal workflow', () => {
+    it('has no withdrawal picker and sends no withdrawal_ids, even on a cash account', async () => {
       const wrapper = await mountForm()
-      expect(wrapper.find('#op-use-cash').exists()).toBe(false)
-
-      await wrapper.find('#op-sign').setValue('-')
-      await wrapper.find('#op-amount').setValue(20)
-      await wrapper.find('#op-account').setValue('7') // non-cash account
-      await nextTick()
       expect(wrapper.find('#op-withdrawals').exists()).toBe(false)
-      expect(wrapper.find('#coverage-hint').exists()).toBe(false)
-
-      await wrapper.find('#op-type').setValue('Alimentari')
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '-', account_id: 7, withdrawal_ids: [] }))
-    })
-
-    it('skips the withdrawal workflow in the new cash flow (date >= opening_date)', async () => {
-      const cash = ACCOUNTS.find((a) => a.id === 9) as (typeof ACCOUNTS)[number] & { opening_date?: string }
-      const prev = cash.opening_date
-      cash.opening_date = '2020-01-01'
-      try {
-        const wrapper = await mountForm()
-        await fillRequiredFields(wrapper)
-        await wrapper.find('#op-account').setValue('9')
-        await wrapper.find('#op-amount').setValue(100)
-        await nextTick()
-        expect(wrapper.find('#op-withdrawals').exists()).toBe(false)
-        expect(wrapper.find('#coverage-hint').exists()).toBe(false)
-
-        await wrapper.find('form').trigger('submit')
-        await flushPromises()
-        expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ account_id: 9, withdrawal_ids: [] }))
-      } finally {
-        cash.opening_date = prev
-      }
-    })
-
-    it('shows the withdrawal workflow for an expense only when a cash account is selected', async () => {
-      const wrapper = await mountForm()
-      await fillRequiredFields(wrapper)
-      await nextTick()
-      expect(wrapper.find('#op-withdrawals').exists()).toBe(false)
-
-      await wrapper.find('#op-account').setValue('9') // cash account
-      await nextTick()
-      expect(wrapper.find('#op-withdrawals').exists()).toBe(true)
-
-      await wrapper.find('#op-sign').setValue('+')
-      await nextTick()
-      expect(wrapper.find('#op-withdrawals').exists()).toBe(false)
-    })
-
-    it('auto-selects withdrawals FIFO by date once the flag is on, stopping when covered', async () => {
-      const wrapper = await mountForm()
-      await fillRequiredFields(wrapper)
-      await wrapper.find('#op-account').setValue('9')
-      await wrapper.find('#op-amount').setValue(40) // id 4 (2026-01-05, remaining 50) covers alone
-      await nextTick()
-
-      expect(wrapper.find('#op-withdrawals').exists()).toBe(true)
-      expect(selectedIds(wrapper)).toEqual(['4'])
-
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ withdrawal_ids: [4] }))
-    })
-
-    it('accumulates withdrawals in date order until the amount is covered', async () => {
-      const wrapper = await mountForm()
-      await fillRequiredFields(wrapper)
-      await wrapper.find('#op-account').setValue('9')
-      await wrapper.find('#op-amount').setValue(100) // id 4 (50) + id 3 (160)
-      await nextTick()
-
-      expect(selectedIds(wrapper)).toEqual(['4', '3'])
-
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ withdrawal_ids: [4, 3] }))
-    })
-
-    it('shows a green coverage hint above the list when covered', async () => {
-      const wrapper = await mountForm()
-      await fillRequiredFields(wrapper)
-      await wrapper.find('#op-account').setValue('9')
-      await wrapper.find('#op-amount').setValue(40)
-      await nextTick()
-
-      const hint = wrapper.find('#coverage-hint')
-      expect(hint.exists()).toBe(true)
-      expect(hint.classes()).toContain('alert-success')
-      expect(hint.text()).toContain('coprono')
-      const list = wrapper.find('#op-withdrawals-list')
-      expect(hint.element.compareDocumentPosition(list.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    })
-
-    it('selects all spendable withdrawals, shows a yellow hint above the list and blocks submit when not enough', async () => {
-      const wrapper = await mountForm()
-      await fillRequiredFields(wrapper)
-      await wrapper.find('#op-account').setValue('9')
-      await wrapper.find('#op-amount').setValue(500) // 50 + 160 = 210 < 500
-      await nextTick()
-
-      expect(selectedIds(wrapper)).toEqual(['4', '3'])
-      const hint = wrapper.find('#coverage-hint')
-      expect(hint.classes()).toContain('alert-warning')
-      expect(hint.text()).toContain('non coprono')
-      expect(hint.text()).toContain('290,00')
-      const list = wrapper.find('#op-withdrawals-list')
-      expect(hint.element.compareDocumentPosition(list.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-      expect(mocks.opPost).not.toHaveBeenCalled()
-      expect(wrapper.text()).toContain("non coprono l'importo")
-    })
-
-    it('loads the picker withdrawals via getList with the selected user id', async () => {
-      const wrapper = await mountForm() // create mode defaults to current user id 1
-      await fillRequiredFields(wrapper)
-      await wrapper.find('#op-account').setValue('9')
-      await wrapper.find('#op-amount').setValue(100)
-      await nextTick()
-
-      expect(mocks.wdGetList).toHaveBeenCalledWith(1)
-      expect(selectedIds(wrapper)).toEqual(['4', '3'])
-    })
-
-    it('reloads withdrawals for the newly selected user and prunes selections that no longer belong to them', async () => {
-      mocks.route.params = { id: '5' }
-      mocks.opGet.mockResolvedValue({
-        id: 5, note: 'Spesa', sign: '-', amount: 30, type_id: 1, user_id: 1, account_id: 9,
-        year: 2026, month: 1, day: 11, withdrawal_ids: [3, 4],
-      })
-      const wrapper = await mountForm()
-      await flushPromises()
-      expect(mocks.wdGetList).toHaveBeenCalledWith(1)
-      expect(selectedIds(wrapper)).toEqual(['4', '3'])
-
-      // user 2 owns only withdrawal id 4 in this mock
-      mocks.wdGetList.mockResolvedValue([WITHDRAWALS[1]])
-      await wrapper.find('#op-user').setValue('2')
-      await flushPromises()
-
-      expect(mocks.wdGetList).toHaveBeenLastCalledWith(2)
-      expect(selectedIds(wrapper)).toEqual(['4']) // id 3 pruned: not in user 2's withdrawals
-    })
-
-    it('clears the auto-selected withdrawals when the account is switched away from cash in create mode', async () => {
-      const wrapper = await mountForm()
-      await fillRequiredFields(wrapper)
-      await wrapper.find('#op-account').setValue('9')
-      await wrapper.find('#op-amount').setValue(40) // selects withdrawal id 4
-      await nextTick()
-      expect(selectedIds(wrapper)).toEqual(['4'])
-
-      await wrapper.find('#op-account').setValue('7')
-      await nextTick()
-      expect(wrapper.find('#op-withdrawals').exists()).toBe(false)
-
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ account_id: 7, withdrawal_ids: [] }))
-    })
-
-    it('sends an empty withdrawal_ids array for income', async () => {
-      const wrapper = await mountForm()
-      await fillRequiredFields(wrapper)
-      await wrapper.find('#op-sign').setValue('+')
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-
-      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '+', withdrawal_ids: [] }))
-    })
-
-    it('offers existing withdrawals for a cash income and sends the chosen withdrawal_id', async () => {
-      vi.useFakeTimers()
-      mocks.wdIncomeCandidates.mockResolvedValue([
-        { id: 42, date: '2026-02-01', note: 'Prelievo bancomat', amount: 100, user_id: 1, account_id: 9, auto: false },
-      ])
-      const wrapper = await mountForm()
-      await fillRequiredFields(wrapper)
-      await wrapper.find('#op-sign').setValue('+')
-      await wrapper.find('#op-account').setValue('9')
-      await wrapper.find('#op-amount').setValue(100)
-      await vi.advanceTimersByTimeAsync(400)
-      await flushPromises()
-
-      expect(mocks.wdIncomeCandidates).toHaveBeenCalledWith(1, 100, null)
-      const select = wrapper.find('#op-income-withdrawal')
-      expect(select.exists()).toBe(true)
-
-      await select.setValue('42')
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-
-      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '+', withdrawal_ids: [42] }))
-      wrapper.unmount()
-    })
-
-    it('sends empty withdrawal_ids for a cash income when no existing withdrawal is chosen', async () => {
-      vi.useFakeTimers()
-      mocks.wdIncomeCandidates.mockResolvedValue([])
-      const wrapper = await mountForm()
-      await fillRequiredFields(wrapper)
-      await wrapper.find('#op-sign').setValue('+')
-      await wrapper.find('#op-account').setValue('9')
-      await wrapper.find('#op-amount').setValue(100)
-      await vi.advanceTimersByTimeAsync(400)
-      await flushPromises()
-
-      expect(wrapper.find('#op-income-withdrawal').exists()).toBe(true)
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-
-      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '+', withdrawal_ids: [] }))
-      wrapper.unmount()
-    })
-
-    it('stays usable and sends empty withdrawal_ids when the candidates request fails', async () => {
-      vi.useFakeTimers()
-      mocks.wdIncomeCandidates.mockRejectedValue(new Error('HTTP 500'))
-      const wrapper = await mountForm()
-      await fillRequiredFields(wrapper)
-      await wrapper.find('#op-sign').setValue('+')
-      await wrapper.find('#op-account').setValue('9')
-      await wrapper.find('#op-amount').setValue(100)
-      await vi.advanceTimersByTimeAsync(400)
-      await flushPromises()
-
-      expect(wrapper.find('#op-income-withdrawal').exists()).toBe(true)
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-
-      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '+', withdrawal_ids: [] }))
-      wrapper.unmount()
-    })
-
-    it('does not show the existing-withdrawal select for an income on a non-cash account', async () => {
-      vi.useFakeTimers()
-      const wrapper = await mountForm()
-      await fillRequiredFields(wrapper)
-      await wrapper.find('#op-sign').setValue('+')
-      await wrapper.find('#op-account').setValue('7')
-      await vi.advanceTimersByTimeAsync(400)
-      await flushPromises()
-
       expect(wrapper.find('#op-income-withdrawal').exists()).toBe(false)
-      wrapper.unmount()
-    })
 
-    it('clears the income withdrawal selection when the user changes to one that does not own it', async () => {
-      vi.useFakeTimers()
-      mocks.route.params = { id: '5' }
-      mocks.opGet.mockResolvedValue({
-        id: 5, note: 'Versamento', sign: '+', amount: 100, type_id: 1, user_id: 1, account_id: 9,
-        year: 2026, month: 1, day: 11, withdrawal_ids: [3],
-        withdrawals: [{ id: 3, date: '2026-01-10', amount: 100, remaining: 100 }],
-      })
-      mocks.wdIncomeCandidates.mockResolvedValue([])
-      const wrapper = await mountForm()
-      await flushPromises()
-      expect((wrapper.find('#op-income-withdrawal').element as HTMLSelectElement).value).toBe('3')
-
-      // user 2 owns only withdrawal id 4 in this mock: id 3 must be dropped
-      mocks.wdGetList.mockResolvedValue([WITHDRAWALS[1]])
-      await wrapper.find('#op-user').setValue('2')
-      await flushPromises()
-      await vi.advanceTimersByTimeAsync(400)
-      await flushPromises()
-
-      expect((wrapper.find('#op-income-withdrawal').element as HTMLSelectElement).selectedIndex).toBe(0)
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-      expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ user_id: 2, withdrawal_ids: [] }))
-      wrapper.unmount()
-    })
-
-    it('pre-selects the linked withdrawal in edit mode and passes operation_id to the candidates', async () => {
-      vi.useFakeTimers()
-      mocks.route.params = { id: '5' }
-      mocks.opGet.mockResolvedValue({
-        id: 5, note: 'Versamento', sign: '+', amount: 100, type_id: 1, user_id: 1, account_id: 9,
-        year: 2026, month: 1, day: 11, withdrawal_ids: [3],
-        withdrawals: [{ id: 3, date: '2026-01-10', amount: 100, remaining: 100 }],
-      })
-      mocks.wdIncomeCandidates.mockResolvedValue([
-        { id: 3, date: '2026-01-10', note: 'Contanti', amount: 100, user_id: 1, account_id: null, auto: true },
-      ])
-      const wrapper = await mountForm()
-      await vi.advanceTimersByTimeAsync(400)
-      await flushPromises()
-
-      const select = wrapper.find('#op-income-withdrawal')
-      expect(select.exists()).toBe(true)
-      expect((select.element as HTMLSelectElement).value).toBe('3')
-      expect(mocks.wdIncomeCandidates).toHaveBeenCalledWith(1, 100, 5)
-
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-      expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ sign: '+', withdrawal_ids: [3] }))
-      wrapper.unmount()
-    })
-
-    it('pre-fills the existing links in edit mode when the account is cash', async () => {
-      mocks.route.params = { id: '5' }
-      mocks.opGet.mockResolvedValue({
-        id: 5, note: 'Spesa', sign: '-', amount: 30, type_id: 1, user_id: 1, account_id: 9,
-        year: 2026, month: 1, day: 11, withdrawal_ids: [3],
-        withdrawals: [{ id: 3, date: '2026-01-10', amount: 200, remaining: 160 }],
-      })
-      const wrapper = await mountForm()
-      await flushPromises()
-
-      expect(wrapper.find('#op-use-cash').exists()).toBe(false)
-      expect(selectedIds(wrapper)).toEqual(['3'])
-
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-      expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ withdrawal_ids: [3] }))
-    })
-
-    it('shows no withdrawal list in edit mode when the account is not cash', async () => {
-      mocks.route.params = { id: '5' }
-      mocks.opGet.mockResolvedValue({
-        id: 5, note: 'Spesa', sign: '-', amount: 30, type_id: 1, user_id: 1, account_id: 7,
-        year: 2026, month: 1, day: 11, withdrawal_ids: [3],
-      })
-      const wrapper = await mountForm()
-      await flushPromises()
-
-      expect(wrapper.find('#op-withdrawals').exists()).toBe(false)
-
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-      expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ withdrawal_ids: [] }))
-    })
-
-    it('clears withdrawal_ids when the account is changed away from cash in edit mode', async () => {
-      mocks.route.params = { id: '5' }
-      mocks.opGet.mockResolvedValue({
-        id: 5, note: 'Spesa', sign: '-', amount: 30, type_id: 1, user_id: 1, account_id: 9,
-        year: 2026, month: 1, day: 11, withdrawal_ids: [4],
-      })
-      const wrapper = await mountForm()
-      await flushPromises()
-      expect(selectedIds(wrapper)).toEqual(['4'])
-
-      await wrapper.find('#op-account').setValue('7')
+      await wrapper.find('#op-type').setValue('Alimentari')
       await nextTick()
-      expect(wrapper.find('#op-withdrawals').exists()).toBe(false)
-
+      await wrapper.find('#op-sign').setValue('-')
+      await wrapper.find('#op-amount').setValue(20)
+      await wrapper.find('#op-account').setValue('9') // cash account
       await wrapper.find('form').trigger('submit')
       await flushPromises()
-      expect(mocks.opPut).toHaveBeenCalledWith('5', expect.objectContaining({ withdrawal_ids: [] }))
+
+      expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ sign: '-', account_id: 9 }))
+      expect(mocks.opPost.mock.calls[0][0]).not.toHaveProperty('withdrawal_ids')
     })
   })
 })
@@ -835,13 +470,12 @@ describe('inactive categories', () => {
       vi.clearAllMocks()
       mocks.route.params = {}
       mocks.route.query = {}
-      mocks.wdGetList.mockResolvedValue(WITHDRAWALS)
       mocks.apiPost.mockResolvedValue([])
     })
 
     const MASTER = {
       id: 42, note: 'affitto', raw_note: '', sign: '-', amount: 800, type_id: 1, user_id: 1, account_id: 7,
-      year: 2026, month: 1, day: 1, date: '2026-01-01', withdrawal_ids: [], suppressed: [], realized: [],
+      year: 2026, month: 1, day: 1, date: '2026-01-01', suppressed: [], realized: [],
     }
 
     it('pre-fills from the master and sends source_operation_id + repeat=0 on submit', async () => {

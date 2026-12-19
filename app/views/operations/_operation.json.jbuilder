@@ -1,32 +1,25 @@
 # planned rows are virtual dups of the master: include the master's updated_at
 # in the key so editing/suppressing the master invalidates the cached fragment.
-# type/user/withdrawals are in the key because the fragment embeds their data.
+# type/user/account are in the key because the fragment embeds their data.
 base_key = operation.persisted? ? operation : [:planned, operation.recurrence_master_id, operation.date, operation.updated_at]
-cache_key = [base_key, operation.type, operation.user, operation.account, *(operation.withdrawals if operation.persisted?)].compact
+cache_key = [base_key, operation.type, operation.user, operation.account].compact
 json.cache! cache_key do
   json.extract! operation, :id, :note, :sign, :type_id, :user_id, :account_id, :source_operation_id, :date, :year, :month, :day
   if operation.planned?
     json.planned true
     json.master_id operation.recurrence_master_id
-    json.withdrawal_ids []
-    json.withdrawals []
-  else
-    json.withdrawal_ids operation.withdrawal_ids
-    json.withdrawals operation.withdrawals.map { |w|
-      { id: w.id, date: w.date, amount: w.amount.to_f, remaining: w.remaining_amount.to_f }
-    }
-    if operation.recurrence_rule
-      r = operation.recurrence_rule.rule.with_indifferent_access
-      json.repeat operation.recurrence_rule.active? ? 1 : 0
-      json.interval_repeat r[:interval]
-      json.type_repeat r[:type]&.to_s
-      json.week_repeat r[:week]&.to_s
-      json.wday_repeat r[:wday]&.to_s
-      json.day_of_month_repeat r[:day_of_month]&.to_s
-      json.last_date_repeat r[:last_date]
-      json.suppressed r[:suppressed] || []
-      json.realized operation.realized_operations.sort_by(&:date).map { |o| { id: o.id, date: o.date.iso8601 } }
-    end
+  end
+  if !operation.planned? && operation.recurrence_rule
+    r = operation.recurrence_rule.rule.with_indifferent_access
+    json.repeat operation.recurrence_rule.active? ? 1 : 0
+    json.interval_repeat r[:interval]
+    json.type_repeat r[:type]&.to_s
+    json.week_repeat r[:week]&.to_s
+    json.wday_repeat r[:wday]&.to_s
+    json.day_of_month_repeat r[:day_of_month]&.to_s
+    json.last_date_repeat r[:last_date]
+    json.suppressed r[:suppressed] || []
+    json.realized operation.realized_operations.sort_by(&:date).map { |o| { id: o.id, date: o.date.iso8601 } }
   end
   json.type do
     json.id operation.type.id

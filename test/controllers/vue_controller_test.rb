@@ -21,7 +21,7 @@ class VueControllerTest < ActionDispatch::IntegrationTest
   # Clean SPA URLs (no .json, HTML accept) must serve the Vue app, not hit API controllers
   test "clean SPA paths render the vue mount point" do
     %w[/operations/123 /operations/new /operations/import /operations/2024/03
-       /operations/year/2024 /types/5/edit /users/new /withdrawals/all /login].each do |path|
+       /operations/year/2024 /types/5/edit /users/new /legacy-page /login].each do |path|
       get path, headers: { 'Accept' => 'text/html,application/xhtml+xml' }
       assert_response :success, "#{path} should serve the SPA"
       assert_match 'id="app"', response.body

@@ -50,9 +50,8 @@ class OperationAccountTest < ActiveSupport::TestCase
     assert_not op.valid?
   end
 
-  test 'cash callbacks are skipped from opening_date on (no auto withdrawal for cash income)' do
-    op = Operation.create!(sign: '+', amount: 50, type: @type, user: @user, account: accounts(:one), date: Date.new(2027, 1, 5), account: @cash)
-    assert_equal 0, op.withdrawals.count
+  test 'cash income from opening_date on only affects the balance' do
+    Operation.create!(sign: '+', amount: 50, type: @type, user: @user, account: accounts(:one), date: Date.new(2027, 1, 5), account: @cash)
     assert_equal 150, @cash.balance(Date.new(2027, 1, 5))
   end
 end

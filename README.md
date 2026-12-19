@@ -161,13 +161,12 @@ Then open `http://localhost:3036` (Vite dev server proxies API calls to Rails on
 ```
 app/
   controllers/        # Rails API controllers + VueController (SPA entry)
-  models/             # Operation, OperationWithdrawal, Type, Withdrawal, User
+  models/             # Operation, Transfer, Type, User
   channels/           # OperationChannel (ActionCable)
   views/
     layouts/vue.html.erb   # SPA shell (just <div id="app">)
     operations/            # jbuilder JSON views
     types/
-    withdrawals/
     users/
   frontend/                # Vue 3 source (compiled by Vite)
     entrypoints/

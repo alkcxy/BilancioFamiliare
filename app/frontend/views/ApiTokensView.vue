@@ -6,10 +6,9 @@ import type { ApiToken } from '../types'
 const ALL_SCOPES = [
   'operations:create', 'operations:update', 'operations:read',
   'types:create', 'types:update', 'types:read',
-  'withdrawals:create', 'withdrawals:update', 'withdrawals:read',
   'users:read',
 ]
-const READ_SCOPES = ['operations:read', 'types:read', 'users:read', 'withdrawals:read']
+const READ_SCOPES = ['operations:read', 'types:read', 'users:read']
 
 const tokens = ref<ApiToken[]>([])
 const name = ref('')

@@ -31,10 +31,10 @@ describe('api error handling', () => {
 
   it('flattens ActiveRecord errors hash on 422', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(mockResponse(422, {
-      withdrawal_ids: ["i prelievi selezionati non coprono l'importo"],
+      type_id: ['is missing'],
       amount: ['is invalid'],
     })))
-    await expect(api.post('/operations.json', {})).rejects.toThrow("i prelievi selezionati non coprono l'importo")
+    await expect(api.post('/operations.json', {})).rejects.toThrow('is missing')
     await expect(api.post('/operations.json', {})).rejects.toThrow('is invalid')
   })
 

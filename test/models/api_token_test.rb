@@ -37,7 +37,7 @@ class ApiTokenTest < ActiveSupport::TestCase
 
   test "default scopes are read-only, writing is opt-in" do
     record, = ApiToken.create_with_token!(@user, name: "t")
-    assert_equal %w[types:read users:read operations:read withdrawals:read], record.scopes
+    assert_equal %w[types:read users:read operations:read], record.scopes
     assert record.allows?("operations:read")
     assert_not record.allows?("operations:create")
   end
@@ -52,6 +52,9 @@ class ApiTokenTest < ActiveSupport::TestCase
   test "unknown scopes are rejected" do
     assert_raises(ActiveRecord::RecordInvalid) do
       ApiToken.create_with_token!(@user, name: "t", scopes: ["admin:all"])
+    end
+    assert_raises(ActiveRecord::RecordInvalid) do
+      ApiToken.create_with_token!(@user, name: "t2", scopes: ["withdrawals:read"])
     end
   end
 end

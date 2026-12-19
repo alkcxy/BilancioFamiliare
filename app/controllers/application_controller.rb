@@ -15,9 +15,7 @@ class ApplicationController < ActionController::Base
     "AccountsController" => { "index" => "accounts:read", "show" => "accounts:read", "balance" => "accounts:read", "create" => "accounts:create", "update" => "accounts:update" },
     "UsersController" => { "index" => "users:read" },
     "OperationsController" => { "index" => "operations:read", "calendar_month" => "operations:read", "calendar_year" => "operations:read",
-                                "period_summary" => "operations:read", "forecast" => "operations:read", "chart_data" => "operations:read", "spending_limit_status" => "operations:read", "update" => "operations:update", "realize" => "operations:create", "suppress" => "operations:update", "unsuppress" => "operations:update" },
-    "WithdrawalsController" => { "index" => "withdrawals:read", "all" => "withdrawals:read", "archive" => "withdrawals:read",
-                                 "income_candidates" => "withdrawals:read", "show" => "withdrawals:read", "create" => "withdrawals:create", "update" => "withdrawals:update" }
+                                "period_summary" => "operations:read", "forecast" => "operations:read", "chart_data" => "operations:read", "spending_limit_status" => "operations:read", "update" => "operations:update", "realize" => "operations:create", "suppress" => "operations:update", "unsuppress" => "operations:update" }
   }.freeze
 
   def authorize

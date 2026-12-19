@@ -59,8 +59,7 @@ module Api
           date: date,
           type: type,
           user: user,
-          account: account,
-          withdrawal_ids: params[:withdrawal_ids].is_a?(Array) ? params[:withdrawal_ids].map(&:to_i) : []
+          account: account
         )
         if @operation.save
           render json: operation_json(@operation), status: :created

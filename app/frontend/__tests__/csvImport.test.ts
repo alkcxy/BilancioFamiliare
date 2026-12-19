@@ -69,17 +69,4 @@ describe('operationService.put', () => {
   })
 })
 
-describe('withdrawalService.put', () => {
-  beforeEach(() => {
-    vi.resetModules()
-    vi.doMock('../lib/api', () => ({ api: { patch: vi.fn().mockResolvedValue({}) } }))
-  })
 
-  it('patches /withdrawals/:id.json with withdrawal payload', async () => {
-    const { api } = await import('../lib/api')
-    const { withdrawalService } = await import('../services/withdrawalService')
-    const w = { date: '2024-01-15', amount: 100, user_id: 1 }
-    await withdrawalService.put(42, w)
-    expect(api.patch).toHaveBeenCalledWith('/withdrawals/42.json', { withdrawal: w })
-  })
-})

@@ -50,101 +50,23 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :no_content
   end
 
-  test "should create operation linked to withdrawals" do
-    w = Withdrawal.create!(amount: 500, date: Date.today, user: @user, account: accounts(:one))
+  test "should ignore a withdrawal_ids param on create" do
     assert_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [1] } }, headers: @headers, as: :json
     end
 
     assert_response :created
     json = JSON.parse(response.body)
-    assert_equal [w.id], json['withdrawal_ids']
-    assert_equal w.id, json['withdrawals'][0]['id']
-    assert json['withdrawals'][0].key?('remaining')
+    assert_not json.key?('withdrawal_ids')
+    assert_not json.key?('withdrawals')
   end
 
-  test "should create operation linked to multiple withdrawals" do
-    w1 = Withdrawal.create!(amount: 60, date: Date.today, user: @user, account: accounts(:one))
-    w2 = Withdrawal.create!(amount: 60, date: Date.today, user: @user, account: accounts(:one))
-    assert_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 100, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w1.id, w2.id] } }, headers: @headers, as: :json
-    end
-
-    assert_response :created
-    assert_equal [w1.id, w2.id].sort, JSON.parse(response.body)['withdrawal_ids'].sort
-  end
-
-  test "should reject operation when withdrawals do not cover the amount" do
-    w = Withdrawal.create!(amount: 30, date: Date.today, user: @user, account: accounts(:one))
-    assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 100, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
-    end
-
-    assert_response :unprocessable_content
-  end
-
-  test "should reject operation linked to another user's withdrawal" do
-    w = withdrawals(:two)
-    assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
-    end
-
-    assert_response :unprocessable_content
-  end
-
-  test "should reject operation linked to an exhausted withdrawal" do
-    w = Withdrawal.create!(amount: 50, date: Date.today, user: @user, account: accounts(:one))
-    Operation.create!(amount: 50, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id])
-    assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
-    end
-
-    assert_response :unprocessable_content
-  end
-
-  test "should reject operation linked to a complete withdrawal" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one), complete: true)
-    assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
-    end
-
-    assert_response :unprocessable_content
-  end
-
-  test "should reject a nonexistent withdrawal id with 422, not 500" do
-    assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [0] } }, headers: @headers, as: :json
-    end
-
-    assert_response :unprocessable_content
-  end
-
-  test "should reject an income operation linked to withdrawals" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
-    assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: '+', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
-    end
-
-    assert_response :unprocessable_content
-  end
-
-  test "should update operation linking and unlinking withdrawals" do
-    w = withdrawals(:one)
-    patch operation_path(@operation), params: { operation: { withdrawal_ids: [w.id] } }, headers: @headers, as: :json
-    assert_response :success
-    assert_equal [w.id], @operation.reload.withdrawal_ids
-
-    patch operation_path(@operation), params: { operation: { withdrawal_ids: [] } }, headers: @headers, as: :json
-    assert_response :success
-    assert_empty @operation.reload.withdrawal_ids
-  end
-
-  test "show includes the linked withdrawals" do
+  test "show does not include withdrawal keys" do
     get operation_path(@operation), headers: @headers, as: :json
     assert_response :success
     json = JSON.parse(response.body)
-    assert_equal [withdrawals(:one).id], json['withdrawal_ids']
-    assert_equal withdrawals(:one).id, json['withdrawals'][0]['id']
+    assert_not json.key?('withdrawal_ids')
+    assert_not json.key?('withdrawals')
   end
 
   test "should get max" do
@@ -242,37 +164,14 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, json['operations'].size
   end
 
-  test "index paginates correctly when an operation has multiple withdrawals" do
+  test "index paginates correctly" do
     35.times { |i| Operation.create!(amount: 10 + i, date: Date.today, sign: '-', type: @operation.type, user: @user, account: accounts(:one)) }
-    w1 = Withdrawal.create!(amount: 500, date: Date.today, user: @user, account: accounts(:one))
-    w2 = Withdrawal.create!(amount: 500, date: Date.today, user: @user, account: accounts(:one))
-    Operation.create!(amount: 10, date: Date.today, sign: '-', type: @operation.type, user: @user, account: accounts(:one), withdrawal_ids: [w1.id, w2.id])
     get operations_path(page: 1, per_page: 30), headers: @headers, as: :json
     json = JSON.parse(response.body)
     assert_equal Operation.count, json['total']
     assert_equal 30, json['operations'].size
     ids = json['operations'].map { |o| o['id'] }
     assert_equal 30, ids.uniq.size
-  end
-
-  test "should create income linked to an existing withdrawal without creating an auto withdrawal" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
-    cash = accounts(:cash)
-    assert_difference('Operation.count', 1) do
-      assert_no_difference('Withdrawal.count') do
-        post operations_path, params: { operation: { amount: 100, date: Date.today, sign: '+', type_id: @operation.type_id, user_id: @user.id, account_id: cash.id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
-      end
-    end
-    assert_response :created
-    assert_includes Operation.order(:id).last.withdrawal_ids, w.id
-  end
-
-  test "should reject income linked to a withdrawal with a different amount" do
-    w = Withdrawal.create!(amount: 100, date: Date.today, user: @user, account: accounts(:one))
-    assert_no_difference('Operation.count') do
-      post operations_path, params: { operation: { amount: 50, date: Date.today, sign: '+', type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id, withdrawal_ids: [w.id] } }, headers: @headers, as: :json
-    end
-    assert_response :unprocessable_content
   end
 
   test "should return 401 without auth token" do
@@ -396,81 +295,19 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 'ESSELUNGA ROMA 12345', op.raw_note
   end
 
-  test "bulk create with cash account on income creates and links the auto withdrawal" do
+  test "bulk create with cash account on income" do
     cash = accounts(:cash)
-    reset_withdrawals!
     assert_difference('Operation.count', 1) do
-      assert_difference('Withdrawal.count', 1) do
-        post bulk_operations_path, params: {
-          operations: [
-            { date: '2024-01-20', sign: '+', amount: 100.00, type_id: types(:two).id, user_id: @user.id, account_id: cash.id }
-          ]
-        }, headers: @headers, as: :json
-      end
+      post bulk_operations_path, params: {
+        operations: [
+          { date: '2024-01-20', sign: '+', amount: 100.00, type_id: types(:two).id, user_id: @user.id, account_id: cash.id }
+        ]
+      }, headers: @headers, as: :json
     end
     assert_response :created
-    op = Operation.order(:id).last
-    w = Withdrawal.order(:id).last
-    assert_equal true, w.auto
-    assert_equal cash.id, w.account_id
-    assert_includes op.withdrawal_ids, w.id
     json = JSON.parse(response.body)
     assert_equal cash.id, json['operations'][0]['account_id']
-    assert_includes json['operations'][0]['withdrawal_ids'], w.id
-  end
-
-  test "bulk create with cash account on expense auto-links open withdrawals FIFO" do
-    cash = accounts(:cash)
-    reset_withdrawals!
-    w = Withdrawal.create!(amount: 100, date: Date.new(2024, 1, 10), user: @user, account: accounts(:one))
-    post bulk_operations_path, params: {
-      operations: [
-        { date: '2024-01-15', sign: '-', amount: 70.00, type_id: types(:one).id, user_id: @user.id, account_id: cash.id }
-      ]
-    }, headers: @headers, as: :json
-    assert_response :created
-    op = Operation.order(:id).last
-    assert_equal [w.id], op.withdrawal_ids
-    json = JSON.parse(response.body)
-    assert_equal cash.id, json['operations'][0]['account_id']
-    assert_equal [w.id], json['operations'][0]['withdrawal_ids']
-  end
-
-  test "bulk create with cash account expense not covered by withdrawals rolls back with 422" do
-    cash = accounts(:cash)
-    reset_withdrawals!
-    w = Withdrawal.create!(amount: 20, date: Date.new(2024, 1, 10), user: @user, account: accounts(:one))
-    assert_no_difference('Operation.count') do
-      assert_no_difference('OperationWithdrawal.count') do
-        post bulk_operations_path, params: {
-          operations: [
-            { date: '2024-01-15', sign: '-', amount: 70.00, type_id: types(:one).id, user_id: @user.id, account_id: cash.id }
-          ]
-        }, headers: @headers, as: :json
-      end
-    end
-    assert_response :unprocessable_content
-    assert_equal 'application/json', response.media_type
-    assert_match(/coprono/, response.body)
-    assert_equal 20, w.reload.remaining_amount.to_f
-  end
-
-  test "bulk create rolls back the whole batch when one cash expense is not covered" do
-    cash = accounts(:cash)
-    bank = accounts(:one)
-    reset_withdrawals!
-    Withdrawal.create!(amount: 20, date: Date.new(2024, 1, 10), user: @user, account: accounts(:one))
-    assert_no_difference('Operation.count') do
-      assert_no_difference('OperationWithdrawal.count') do
-        post bulk_operations_path, params: {
-          operations: [
-            { date: '2024-01-15', sign: '-', amount: 10.00, type_id: types(:one).id, user_id: @user.id, account_id: bank.id },
-            { date: '2024-01-16', sign: '-', amount: 70.00, type_id: types(:one).id, user_id: @user.id, account_id: cash.id }
-          ]
-        }, headers: @headers, as: :json
-      end
-    end
-    assert_response :unprocessable_content
+    assert_not json['operations'][0].key?('withdrawal_ids')
   end
 
   test "bulk create rolls back all operations on validation error" do
@@ -1251,50 +1088,34 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       assert_equal 130.0, cy['total_spending']
     end
   end
-  test "create income on a cash account also creates a linked auto withdrawal" do
+  test "create income on a cash account" do
     cash = accounts(:cash)
-    op = nil
-    assert_difference('Withdrawal.count', 1) do
-      assert_difference('Operation.count', 1) do
-        post operations_path, params: { operation: { amount: 200, date: Date.current, sign: '+', type_id: types(:two).id, user_id: @user.id, account_id: cash.id } }, headers: @headers, as: :json
-      end
+    assert_difference('Operation.count', 1) do
+      post operations_path, params: { operation: { amount: 200, date: Date.current, sign: '+', type_id: types(:two).id, user_id: @user.id, account_id: cash.id } }, headers: @headers, as: :json
     end
     assert_response :created
-    op = Operation.order(:id).last
-    w = Withdrawal.order(:id).last
-    assert_equal true, w.auto
-    assert_equal cash.id, w.account_id
-    assert_equal @user.id, w.user_id
-    assert_includes op.withdrawal_ids, w.id
     json = JSON.parse(response.body)
     assert_equal true, json['account']['cash']
-    assert json['withdrawals'].any? { |x| x['id'] == w.id }
+    assert_not json.key?('withdrawals')
   end
 
-  test "create expense on a cash account creates no withdrawal" do
+  test "create expense on a cash account" do
     cash = accounts(:cash)
-    assert_no_difference('Withdrawal.count') do
+    assert_difference('Operation.count', 1) do
       post operations_path, params: { operation: { amount: 50, date: Date.current, sign: '-', type_id: @operation.type_id, user_id: @user.id, account_id: cash.id } }, headers: @headers, as: :json
     end
     assert_response :created
   end
 
-  test "create income on a non-cash account creates no withdrawal and returns cash false" do
+  test "create income on a non-cash account returns cash false and no withdrawal keys" do
     bank = accounts(:one)
     assert_equal false, bank.cash?
-    assert_no_difference('Withdrawal.count') do
+    assert_difference('Operation.count', 1) do
       post operations_path, params: { operation: { amount: 200, date: Date.current, sign: '+', type_id: types(:two).id, user_id: @user.id, account_id: bank.id } }, headers: @headers, as: :json
     end
     assert_response :created
     json = JSON.parse(response.body)
     assert_equal false, json['account']['cash']
-    assert_equal [], json['withdrawals']
-  end
-
-  private
-
-  def reset_withdrawals!
-    OperationWithdrawal.delete_all
-    Withdrawal.delete_all
+    assert_not json.key?('withdrawals')
   end
 end

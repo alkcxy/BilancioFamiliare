@@ -6,8 +6,6 @@ import ImportView from '../views/operations/ImportView.vue'
 const mocks = vi.hoisted(() => ({
   bulkCreate: vi.fn(),
   opPut: vi.fn(),
-  wdPost: vi.fn(),
-  wdPut: vi.fn(),
   apiPost: vi.fn(),
 }))
 
@@ -40,10 +38,6 @@ vi.mock('../services/operationService', () => ({
   operationService: { bulkCreate: mocks.bulkCreate, put: mocks.opPut },
 }))
 
-vi.mock('../services/withdrawalService', () => ({
-  withdrawalService: { post: mocks.wdPost, put: mocks.wdPut },
-}))
-
 vi.mock('../lib/api', () => ({
   api: { post: mocks.apiPost },
 }))
@@ -58,19 +52,8 @@ type Row = {
   duplicates: DuplicateMatch[] | null; selectedDuplicate: DuplicateMatch | null
   updateExisting: boolean; checkingDuplicates: boolean
 }
-type WdRow = {
-  date: string; amount: string; note: string; userId: number | null
-  selected: boolean; complete: boolean; archive: boolean
-  duplicates: DuplicateMatch[] | null; selectedDuplicate: DuplicateMatch | null
-  updateExisting: boolean; checkingDuplicates: boolean
-}
-
 function makeRow(note = 'Esselunga', overrides: Partial<Row> = {}): Row {
   return { date: '2024-01-15', note, rawNote: note, sign: '-', amount: '42.50', typeId: 1, userId: 1, selected: true, duplicates: null, selectedDuplicate: null, updateExisting: false, checkingDuplicates: false, ...overrides }
-}
-
-function makeWdRow(note = 'ATM Bancomat', overrides: Partial<WdRow> = {}): WdRow {
-  return { date: '2024-01-15', amount: '100', note, userId: 1, selected: true, complete: false, archive: false, duplicates: null, selectedDuplicate: null, updateExisting: false, checkingDuplicates: false, ...overrides }
 }
 
 const DUPLICATE: DuplicateMatch = {
@@ -95,8 +78,6 @@ describe('ImportView', () => {
       operations: [{ id: 1, date: '2024-01-15', note: 'Normal row', amount: 42.5, sign: '-', type: { name: 'Spesa alimentare' }, user: { name: 'Tester' } }],
     })
     mocks.opPut.mockResolvedValue({ id: 77, date: '2024-01-15', note: 'Duplicate row', amount: 42.5, sign: '-', type: { name: 'Spesa alimentare' }, user: { name: 'Tester' } })
-    mocks.wdPost.mockResolvedValue({ id: 10, date: '2024-01-15', note: 'normal', amount: 100, year: 2024, month: 1, day: 15 })
-    mocks.wdPut.mockResolvedValue({ id: 20, date: '2024-01-15', note: 'updated', amount: 50, year: 2024, month: 1, day: 15 })
   })
 
   // ── autoDeselectInternal ──────────────────────────────────────────────────
@@ -270,7 +251,7 @@ describe('ImportView', () => {
       const vm = wrapper.vm as any
       const row = makeRow('Esselunga', { duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE })
       vm.rows.push(row)
-      await vm.openDuplicateModal('operation', row)
+      await vm.openDuplicateModal(row)
       await flushPromises()
       expect(vm.modalEntry).not.toBeNull()
       await vm.checkDuplicates()
@@ -284,7 +265,7 @@ describe('ImportView', () => {
       const vm = wrapper.vm as any
       const row = makeRow('Internal transfer', { duplicates: [{ ...DUPLICATE, kind: 'possible' }], selectedDuplicate: DUPLICATE })
       vm.skippedRows.push(row)
-      await vm.openDuplicateModal('operation', row)
+      await vm.openDuplicateModal(row)
       await flushPromises()
       expect(vm.modalEntry).not.toBeNull()
       await vm.checkDuplicates()
@@ -298,7 +279,7 @@ describe('ImportView', () => {
       const vm = wrapper.vm as any
       const row = makeRow('Esselunga', { duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE })
       vm.rows.push(row)
-      await vm.openDuplicateModal('operation', row)
+      await vm.openDuplicateModal(row)
       await flushPromises()
       expect(vm.modalEntry).not.toBeNull()
       await vm.checkDuplicates()
@@ -346,20 +327,6 @@ describe('ImportView', () => {
     })
   })
 
-  describe('checkWithdrawalDuplicates', () => {
-    it('excludes withdrawal rows with updateExisting=true from the API payload', async () => {
-      const wrapper = await mountView()
-      const vm = wrapper.vm as any
-      vm.withdrawalRows.push(
-        makeWdRow('Normal ATM'),
-        makeWdRow('Linked ATM', { updateExisting: true, duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE }),
-      )
-      await vm.checkWithdrawalDuplicates()
-      const sentRows = mocks.apiPost.mock.calls[0][1].rows
-      expect(sentRows).toHaveLength(1)
-    })
-  })
-
   // ── onOpUpdateExistingChange ──────────────────────────────────────────────
 
   describe('onOpUpdateExistingChange', () => {
@@ -397,28 +364,6 @@ describe('ImportView', () => {
     })
   })
 
-  describe('onWdUpdateExistingChange', () => {
-    it('selects the withdrawal row when updateExisting becomes true', async () => {
-      const wrapper = await mountView()
-      const vm = wrapper.vm as any
-      const row = makeWdRow('ATM', { selected: false, duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE, updateExisting: true })
-      vm.onWdUpdateExistingChange(row)
-      expect(row.selected).toBe(true)
-    })
-
-    it('clears duplicates and triggers checkWithdrawalDuplicates when updateExisting becomes false', async () => {
-      const wrapper = await mountView()
-      const vm = wrapper.vm as any
-      vm.withdrawalRows.push(makeWdRow('ATM', { duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE, updateExisting: false }))
-      const row = vm.withdrawalRows[0] as WdRow
-      vm.onWdUpdateExistingChange(row)
-      await flushPromises()
-      expect(row.duplicates).toBeNull()
-      expect(row.selectedDuplicate).toBeNull()
-      expect(mocks.apiPost).toHaveBeenCalledWith('/withdrawals/check_duplicates.json', expect.any(Object))
-    })
-  })
-
   // ── selectDuplicate ───────────────────────────────────────────────────────
 
   describe('selectDuplicate', () => {
@@ -427,7 +372,7 @@ describe('ImportView', () => {
       const vm = wrapper.vm as any
       const secondMatch: DuplicateMatch = { ...DUPLICATE, id: 88, kind: 'possible' }
       const row = makeRow('Esselunga', { duplicates: [DUPLICATE, secondMatch], selectedDuplicate: DUPLICATE })
-      await vm.openDuplicateModal('operation', row)
+      await vm.openDuplicateModal(row)
       await flushPromises()
       vm.selectDuplicate(secondMatch)
       expect(row.selectedDuplicate?.id).toBe(88)
@@ -443,27 +388,16 @@ describe('ImportView', () => {
       const wrapper = await mountView()
       const vm = wrapper.vm as any
       const row = makeRow('Esselunga', { duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE })
-      await vm.openDuplicateModal('operation', row)
+      await vm.openDuplicateModal(row)
       await flushPromises()
       expect(vm.modalEntry).not.toBeNull()
-      expect(vm.modalEntry.kind).toBe('operation')
       expect(vm.modalEntry.row).toEqual(row)
-    })
-
-    it('sets modalEntry when openDuplicateModal is called for a withdrawal row', async () => {
-      const wrapper = await mountView()
-      const vm = wrapper.vm as any
-      const row = makeWdRow('ATM', { duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE })
-      await vm.openDuplicateModal('withdrawal', row)
-      await flushPromises()
-      expect(vm.modalEntry).not.toBeNull()
-      expect(vm.modalEntry.kind).toBe('withdrawal')
     })
 
     it('clears modalEntry when closeDuplicateModal is called', async () => {
       const wrapper = await mountView()
       const vm = wrapper.vm as any
-      await vm.openDuplicateModal('operation', makeRow('Esselunga', { duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE }))
+      await vm.openDuplicateModal(makeRow('Esselunga', { duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE }))
       await flushPromises()
       vm.closeDuplicateModal()
       await nextTick()
@@ -474,7 +408,7 @@ describe('ImportView', () => {
       const wrapper = await mountView()
       const vm = wrapper.vm as any
       const row = makeRow('Esselunga', { duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE, updateExisting: false })
-      await vm.openDuplicateModal('operation', row)
+      await vm.openDuplicateModal(row)
       await flushPromises()
       row.updateExisting = true
       vm.onOpUpdateExistingChange(row)
@@ -487,7 +421,7 @@ describe('ImportView', () => {
       const wrapper = await mountView()
       const vm = wrapper.vm as any
       const row = makeRow('Esselunga', { duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE })
-      await vm.openDuplicateModal('operation', row)
+      await vm.openDuplicateModal(row)
       await flushPromises()
       expect(mocks.apiPost).toHaveBeenCalledWith('/operations/check_contextual.json', expect.any(Object))
       expect(vm.modalEntry.contextualMatches).toEqual([contextual])
@@ -498,7 +432,7 @@ describe('ImportView', () => {
       const wrapper = await mountView()
       const vm = wrapper.vm as any
       const row = makeRow('Esselunga', { duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE })
-      await vm.openDuplicateModal('operation', row)
+      await vm.openDuplicateModal(row)
       await flushPromises()
       const payload = mocks.apiPost.mock.calls[0][1]
       expect(payload.exclude_ids).toContain(DUPLICATE.id)
@@ -561,21 +495,7 @@ describe('ImportView', () => {
       expect(mocks.opPut).toHaveBeenCalledWith(88, expect.any(Object))
     })
 
-    it('calls withdrawalService.post for normal rows and put for updateExisting ones', async () => {
-      const wrapper = await mountView()
-      const vm = wrapper.vm as any
-      const wdDuplicate = { ...DUPLICATE, id: 20 }
-      vm.withdrawalRows.push(
-        makeWdRow('Normal ATM'),
-        makeWdRow('Existing ATM', { duplicates: [wdDuplicate], selectedDuplicate: wdDuplicate, updateExisting: true }),
-      )
-      await vm.submit()
-      await flushPromises()
-      expect(mocks.wdPost).toHaveBeenCalledWith(expect.objectContaining({ note: 'Normal ATM' }))
-      expect(mocks.wdPut).toHaveBeenCalledWith(20, expect.objectContaining({ note: 'Existing ATM' }))
-    })
-
-    it('sends the selected source account_id in bulk/put/withdrawal payloads, prefixing notes with its name', async () => {
+    it('sends the selected source account_id in bulk/put payloads, prefixing notes with its name', async () => {
       const wrapper = await mountView()
       const vm = wrapper.vm as any
       vm.sourceAccountId = 9
@@ -583,16 +503,12 @@ describe('ImportView', () => {
         makeRow('Normal row'),
         makeRow('Linked row', { updateExisting: true, duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE }),
       )
-      const wdDuplicate = { ...DUPLICATE, id: 20 }
-      vm.withdrawalRows.push(makeWdRow('ATM'), makeWdRow('Existing ATM', { duplicates: [wdDuplicate], selectedDuplicate: wdDuplicate, updateExisting: true }))
       await vm.submit()
       await flushPromises()
       const bulkPayload: any[] = mocks.bulkCreate.mock.calls[0][0]
       expect(bulkPayload[0].account_id).toBe(9)
       expect(bulkPayload[0].note).toBe('Cassa contanti Normal row')
       expect(mocks.opPut).toHaveBeenCalledWith(77, expect.objectContaining({ account_id: 9, note: 'Cassa contanti Linked row' }))
-      expect(mocks.wdPost).toHaveBeenCalledWith(expect.objectContaining({ account_id: 9, note: 'Cassa contanti ATM' }))
-      expect(mocks.wdPut).toHaveBeenCalledWith(20, expect.objectContaining({ account_id: 9, note: 'Cassa contanti Existing ATM' }))
     })
 
     it('sends account_id null and no note prefix when no source account is selected', async () => {

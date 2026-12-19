@@ -47,26 +47,8 @@ describe('OperationShow', () => {
     vi.clearAllMocks()
   })
 
-  it('shows links to all the linked withdrawals', async () => {
-    mocks.get.mockResolvedValue({
-      ...BASE_OP,
-      withdrawal_ids: [3, 4],
-      withdrawals: [
-        { id: 3, date: '2026-01-10', amount: 200, remaining: 170 },
-        { id: 4, date: '2026-01-05', amount: 100, remaining: 50 },
-      ],
-    })
-    const wrapper = mount(OperationShow, { global: GLOBAL_STUBS })
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('Prelievi')
-    const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
-    expect(hrefs).toContain('/withdrawals/3')
-    expect(hrefs).toContain('/withdrawals/4')
-  })
-
-  it('does not show the withdrawal links when the operation is not linked', async () => {
-    mocks.get.mockResolvedValue({ ...BASE_OP, withdrawal_ids: [], withdrawals: [] })
+  it('does not render any withdrawal section', async () => {
+    mocks.get.mockResolvedValue({ ...BASE_OP })
     const wrapper = mount(OperationShow, { global: GLOBAL_STUBS })
     await flushPromises()
 

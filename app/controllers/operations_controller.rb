@@ -8,7 +8,7 @@ class OperationsController < ApplicationController
   def index
     # preload only: no references/joins, so limit/offset/count apply to
     # operations rows, not to joined rows (a has_many join would skew pages)
-    @operations = Operation.includes(:type, :user, :account, :recurrence_rule, :realized_operations, withdrawals: :operations).order("operations.date DESC")
+    @operations = Operation.includes(:type, :user, :account, :recurrence_rule, :realized_operations).order("operations.date DESC")
     @operations.where!(year: params[:year]) if params[:year]
     @operations.where!(month: params[:month]) if params[:month]
     @operations.where!(type_id: params[:type_id]) if params[:type_id]
@@ -93,8 +93,7 @@ class OperationsController < ApplicationController
         year = params[:year].to_i
         month = params[:month].to_i
         if (1..12).cover?(month)
-          @operations = Operation.by_month(year, month).includes(:type, :user, :account, :recurrence_rule, :realized_operations,
-                                                                 withdrawals: :operations).order(:day).to_a
+          @operations = Operation.by_month(year, month).includes(:type, :user, :account, :recurrence_rule, :realized_operations).order(:day).to_a
           @operations = with_planned(@operations, Date.new(year, month, 1), Date.new(year, month, 1).end_of_month, year: year, month: month)
           render :list
         else
@@ -108,8 +107,7 @@ class OperationsController < ApplicationController
     respond_to do |format|
       format.json do
         year = params[:year].to_i
-        @operations = Operation.where(year: year).includes(:type, :user, :account, :recurrence_rule, :realized_operations,
-                                                           withdrawals: :operations).order(:month).to_a
+        @operations = Operation.where(year: year).includes(:type, :user, :account, :recurrence_rule, :realized_operations).order(:month).to_a
         @operations = with_planned(@operations, Date.new(year, 1, 1), Date.new(year, 12, 31), year: year)
         render :list
       end
@@ -264,7 +262,6 @@ class OperationsController < ApplicationController
       operations: created.map do |op|
         op.as_json(only: %i[id date note amount sign account_id],
                    include: { type: { only: [:name] }, user: { only: [:name] } })
-          .merge("withdrawal_ids" => op.reload.withdrawal_ids)
       end
     }, status: :created
   end
@@ -323,8 +320,7 @@ class OperationsController < ApplicationController
       end
     end
   rescue ActiveRecord::RecordNotFound
-    # has_many :through ids writer raises when a withdrawal id does not exist
-    render json: { withdrawal_ids: ["prelievo non trovato"] }, status: :unprocessable_content
+    render json: { error: "not found" }, status: :not_found
   rescue ActiveRecord::InvalidForeignKey
     render json: { account_id: ["conto non trovato"] }, status: :unprocessable_content
   end
@@ -342,7 +338,7 @@ class OperationsController < ApplicationController
       end
     end
   rescue ActiveRecord::RecordNotFound
-    render json: { withdrawal_ids: ["prelievo non trovato"] }, status: :unprocessable_content
+    render json: { error: "not found" }, status: :not_found
   rescue ActiveRecord::InvalidForeignKey
     render json: { account_id: ["conto non trovato"] }, status: :unprocessable_content
   end
@@ -373,7 +369,7 @@ class OperationsController < ApplicationController
 
   # Use callbacks to share common setup or constraints between actions.
   def set_operation
-    @operation = Operation.includes(:type, :user, :account, withdrawals: :operations).find(params[:id])
+    @operation = Operation.includes(:type, :user, :account).find(params[:id])
   end
 
   def extract_prompt(type_names, history = {}, patterns = {})
@@ -414,7 +410,6 @@ class OperationsController < ApplicationController
       - "sign": "+" for income/credit, "-" for expense/debit
       - "kind": classify each row as exactly one of:
           "operation"  — regular income or expense
-          "withdrawal" — cash withdrawal from ATM or bank teller
           "skip"       — internal transfer between own accounts, account balance rows, bank fees
       - "type_name": for kind="operation" only, the single best-matching category from the list
         below (use the exact name as written), or null if nothing fits:
@@ -424,7 +419,6 @@ class OperationsController < ApplicationController
 
       Rules:
       - For kind="skip": include the row in the output with kind="skip", type_name null.
-      - For kind="withdrawal": sign must be "-", type_name must be null.
       - For kind="operation": infer sign from context (debits are "-", credits are "+").
       - If no known categorization matches, infer type_name from the description alone, or null if nothing fits.
 
@@ -486,6 +480,6 @@ class OperationsController < ApplicationController
   # Never trust parameters from the scary internet, only allow the white list through.
   def operation_params
     params.require(:operation).permit(:note, :raw_note, :date, :sign, :amount, :type_id, :user_id, :account_id, :repeat, :interval_repeat, :type_repeat,
-                                      :week_repeat, :wday_repeat, :last_date_repeat, :day_of_month_repeat, :source_operation_id, withdrawal_ids: [])
+                                      :week_repeat, :wday_repeat, :last_date_repeat, :day_of_month_repeat, :source_operation_id)
   end
 end

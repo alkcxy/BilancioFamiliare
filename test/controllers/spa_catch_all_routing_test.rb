@@ -19,13 +19,22 @@ class SpaCatchAllRoutingTest < ActionDispatch::IntegrationTest
       '/operations/2024/03' => 'operations/2024/03',
       '/types/5/edit' => 'types/5/edit',
       '/users' => 'users',
-      '/withdrawals/all' => 'withdrawals/all',
+      '/legacy-page' => 'legacy-page',
       '/login' => 'login',
     }.each do |path, glob|
       params = recognize(path)
       assert_equal({ controller: 'vue', action: 'index', path: glob },
                    params&.slice(:controller, :action, :path), "#{path} should route to the SPA")
     end
+  end
+
+  test "withdrawal API paths are no longer routed" do
+    assert_nil recognize('/withdrawals.json')
+    assert_nil recognize('/withdrawals/1.json')
+    assert_nil recognize('/withdrawals/all.json')
+    assert_nil recognize('/withdrawals/archive.json')
+    assert_nil recognize('/withdrawals/income_candidates.json')
+    assert_nil recognize('/withdrawals.json', method: :post)
   end
 
   test "json API paths route to the API controller even with HTML accept" do
