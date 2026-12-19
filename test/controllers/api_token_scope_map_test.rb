@@ -21,7 +21,7 @@ class ApiTokenScopeMapTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "application/json", response.media_type
     json = response.parsed_body
-    assert json["transfers"].any? { |t| t["id"] == @transfer.id }
+    assert(json["transfers"].any? { |t| t["id"] == @transfer.id })
 
     get transfer_path(@transfer), headers: @read_headers, as: :json
     assert_response :success
@@ -79,12 +79,13 @@ class ApiTokenScopeMapTest < ActionDispatch::IntegrationTest
     get summary_accounts_path, headers: @read_headers, as: :json
     assert_response :success
     assert_equal "application/json", response.media_type
-    assert response.parsed_body.to_s.include?(@bank.name) || response.parsed_body["rows"].present? || response.parsed_body["accounts"].present?
+    assert(response.parsed_body["accounts"].any? { |a| a["id"] == @bank.id })
+    assert response.parsed_body["total_balance"].is_a?(Numeric)
 
     get movements_account_path(@bank), headers: @read_headers, as: :json
     assert_response :success
     movements = response.parsed_body["movements"]
-    assert movements.any? { |m| m["id"] == @transfer.id }
+    assert(movements.any? { |m| m["id"] == @transfer.id })
   end
 
   test "without accounts:read, summary and movements are 403" do
