@@ -12,7 +12,8 @@ class ApplicationController < ActionController::Base
   API_TOKEN_ACTION_SCOPES = {
     "Api::V1::OperationsController" => { "create" => "operations:create" },
     "TypesController" => { "index" => "types:read", "create" => "types:create", "update" => "types:update" },
-    "AccountsController" => { "index" => "accounts:read", "show" => "accounts:read", "balance" => "accounts:read", "create" => "accounts:create", "update" => "accounts:update" },
+    "AccountsController" => { "index" => "accounts:read", "show" => "accounts:read", "summary" => "accounts:read", "movements" => "accounts:read", "balance" => "accounts:read", "create" => "accounts:create", "update" => "accounts:update" },
+    "TransfersController" => { "index" => "transfers:read", "show" => "transfers:read", "create" => "transfers:create", "update" => "transfers:update" },
     "UsersController" => { "index" => "users:read" },
     "OperationsController" => { "index" => "operations:read", "calendar_month" => "operations:read", "calendar_year" => "operations:read",
                                 "period_summary" => "operations:read", "forecast" => "operations:read", "chart_data" => "operations:read", "spending_limit_status" => "operations:read", "update" => "operations:update", "realize" => "operations:create", "suppress" => "operations:update", "unsuppress" => "operations:update" },

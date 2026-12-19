@@ -6,6 +6,8 @@ import type { ApiToken } from '../types'
 const ALL_SCOPES = [
   'operations:create', 'operations:update', 'operations:read',
   'types:create', 'types:update', 'types:read',
+  'accounts:create', 'accounts:update', 'accounts:read',
+  'transfers:create', 'transfers:update', 'transfers:read',
   'withdrawals:create', 'withdrawals:update', 'withdrawals:read',
   'users:read',
 ]

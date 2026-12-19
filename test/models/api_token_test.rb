@@ -54,4 +54,20 @@ class ApiTokenTest < ActiveSupport::TestCase
       ApiToken.create_with_token!(@user, name: "t", scopes: ["admin:all"])
     end
   end
+
+  test "transfers scopes are known, transfers:destroy is not" do
+    record, = ApiToken.create_with_token!(@user, name: "t", scopes: %w[transfers:read transfers:create transfers:update])
+    assert record.allows?("transfers:read")
+    assert record.allows?("transfers:create")
+    assert record.allows?("transfers:update")
+    assert_not record.allows?("transfers:destroy")
+
+    assert_raises(ActiveRecord::RecordInvalid) do
+      ApiToken.create_with_token!(@user, name: "t2", scopes: ["transfers:destroy"])
+    end
+  end
+
+  test "SCOPES contains no destroy scope for any resource" do
+    assert_empty ApiToken::SCOPES.grep(/destroy/)
+  end
 end

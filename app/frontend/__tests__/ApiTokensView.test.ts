@@ -121,6 +121,17 @@ describe('ApiTokensView', () => {
     expect(wrapper.text()).toContain('rete giu')
   })
 
+  it('offers accounts:* and transfers:* scopes in the checkboxes, and never any destroy scope', async () => {
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    const values = wrapper.findAll('input[type="checkbox"]').map((i) => i.attributes('value'))
+    for (const s of ['accounts:read', 'accounts:create', 'accounts:update', 'transfers:read', 'transfers:create', 'transfers:update']) {
+      expect(values).toContain(s)
+    }
+    expect(values.some((v) => v!.includes('destroy'))).toBe(false)
+  })
+
   it('create does not re-fetch the list (uses the POST response)', async () => {
     mocks.post.mockResolvedValue({ id: 3, name: 'AI nuova', scopes: ['types:read'], token: 'T', created_at: '2026-12-03' })
     const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
