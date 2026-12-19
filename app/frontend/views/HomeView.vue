@@ -12,7 +12,6 @@ import SpendingVsIncomeBar from '../components/SpendingVsIncomeBar.vue'
 import SavingsVsLimitsCard from '../components/SavingsVsLimitsCard.vue'
 import AccountsOverview from '../components/AccountsOverview.vue'
 import BarChart from '../components/charts/BarChart.vue'
-import LineChart from '../components/charts/LineChart.vue'
 import type { ChartDatasets, PeriodSummary, Type, SpendingVsIncome, AccountSummary } from '../types'
 
 const store = useOperationsStore()
@@ -226,7 +225,7 @@ watch(selectedTypes, () => {
           </div>
           <div v-for="yd in item.by_year" :key="yd.year" class="card-body">
             <h4>Anno {{ yd.year }}</h4>
-            <LineChart :data="yd.data" />
+            <BarChart :data="yd.data" />
           </div>
         </div>
       </template>

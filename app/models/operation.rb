@@ -541,11 +541,12 @@ class Operation < ApplicationRecord
       cat = sign == "-" ? "Uscite" : "Entrate"
       by_type = sign_ops.group_by { |o| o.type.name }
       year_map = Hash.new { |h, k| h[k] = [] }
-      by_type.each do |type_name, type_ops|
+      by_type.sort.each_with_index do |(type_name, type_ops), i|
+        color = CHART_COLORS[i % CHART_COLORS.size]
         type_ops.group_by(&:year).each do |year, y_ops|
           monthly = Array.new(12, 0.0)
           y_ops.each { |o| monthly[o.month - 1] += o.amount.to_f }
-          year_map[year] << { label: type_name, data: monthly.map { |v| v.round(2) } }
+          year_map[year] << { label: type_name, data: monthly.map { |v| v.round(2) }, background_color: color }
         end
       end
       {

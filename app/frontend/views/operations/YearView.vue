@@ -9,7 +9,7 @@ import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
 import MonthSpendingTop from '../../components/MonthSpendingTop.vue'
 import SavingsVsLimitsCard from '../../components/SavingsVsLimitsCard.vue'
-import LineChart from '../../components/charts/LineChart.vue'
+import BarChart from '../../components/charts/BarChart.vue'
 import NavigationYear from './NavigationYear.vue'
 import TitleYear from './TitleYear.vue'
 import TableYear from './TableYear.vue'
@@ -50,6 +50,13 @@ const saldoAnno = computed(() =>
   filteredOps.value.reduce((acc, o) => acc + (o.sign === '+' ? o.amount : -o.amount), 0),
 )
 
+function loadCharts() {
+  const typeIds = selectedTypes.value.map((t) => t.id)
+  return operationService.chartData([year.value], typeIds.length ? typeIds : undefined).then((c) => {
+    charts.value = c
+  })
+}
+
 function loadAll() {
   failed.value = false
   // keep the previous summary/charts visible while reloading, to avoid flicker
@@ -58,9 +65,7 @@ function loadAll() {
     operationService.periodSummary(year.value).then((s) => {
       summary.value = s
     }),
-    operationService.chartData([year.value]).then((c) => {
-      charts.value = c
-    }),
+    loadCharts(),
   ]).catch(() => {
     failed.value = true
   })
@@ -70,6 +75,18 @@ watch(year, loadAll, { immediate: true })
 // live updates via ActionCable mutate the store: reload summary and charts
 // (the initial getMax does not bump version, so it does not refire this watch)
 watch(() => store.version, loadAll)
+
+// reload charts when the type filter changes (debounced like the home view)
+let chartsTimer: ReturnType<typeof setTimeout> | null = null
+watch(selectedTypes, () => {
+  if (chartsTimer) clearTimeout(chartsTimer)
+  chartsTimer = setTimeout(() => {
+    chartsTimer = null
+    loadCharts().catch(() => {
+      failed.value = true
+    })
+  }, 300)
+})
 </script>
 
 <template>
@@ -118,7 +135,7 @@ watch(() => store.version, loadAll)
         <template v-for="(item, i) in chartData" :key="i">
           <h4>{{ item.cat }}</h4>
           <div v-for="yd in item.by_year" :key="yd.year">
-            <LineChart :data="yd.data" />
+            <BarChart :data="yd.data" />
           </div>
         </template>
         <strong class="mt-2 d-block">Saldo totale anno {{ year }}: {{ currency(saldoAnno) }}</strong>
