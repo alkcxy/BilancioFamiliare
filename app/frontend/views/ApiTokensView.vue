@@ -111,11 +111,11 @@ async function copyToken() {
 
     <div class="card mb-3">
       <div class="card-body">
-        <div class="row mb-2">
-          <div class="col-sm-4">
-            <input id="token-name" v-model="name" class="form-control" placeholder="Nome (es. Mistral)" />
-          </div>
-          <div class="col-sm-8">
+        <div class="mb-3">
+          <label for="token-name" class="form-label fw-semibold">Nome del token</label>
+          <input id="token-name" v-model="name" class="form-control" placeholder="Nome (es. Mistral)" />
+        </div>
+        <div class="mb-2">
             <div class="form-check mb-2">
               <input id="scope-all" type="checkbox" class="form-check-input"
                 :checked="allSelected" @change="toggleAll" />
@@ -137,7 +137,6 @@ async function copyToken() {
               </div>
             </div>
           </div>
-        </div>
         <button id="token-create" class="btn btn-primary" @click="create">Crea token</button>
         <div v-if="createdToken" class="alert alert-warning mt-2 mb-0">
           <strong>Copia subito il token, non verrà mostrato di nuovo:</strong>
