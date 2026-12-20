@@ -36,7 +36,7 @@ class OperationsChartDataPerDayTest < ActionDispatch::IntegrationTest
     get chart_data_operations_path(years: "2026", month: 3, type_ids: [@t_in.id].join(",")), headers: @headers, as: :json
     assert_response :success
     per_day = response.parsed_body["per_day"]
-    assert_equal ["Entrate"], per_day["datasets"].map { |d| d["label"] }
+    assert_equal(["Entrate"], per_day["datasets"].map { |d| d["label"] })
     assert_equal 1000.0, per_day["datasets"][0]["data"][0]
     assert_equal 0.0, per_day["datasets"][0]["data"][2]
   end

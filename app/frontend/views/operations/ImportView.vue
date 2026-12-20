@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { parseCsv, inferSign } from '../../lib/csvParser'
 import { operationService } from '../../services/operationService'
 import { withdrawalService } from '../../services/withdrawalService'
@@ -12,7 +11,6 @@ import { useAuthStore } from '../../stores/auth'
 import type { Account, Type, User } from '../../types'
 import { currency } from '../../utils/format'
 
-const router = useRouter()
 const auth = useAuthStore()
 
 const types = ref<Type[]>([])
@@ -81,8 +79,6 @@ type ModalEntry =
   | { kind: 'withdrawal'; row: WithdrawalRow; contextualMatches: DuplicateMatch[] | null; loadingContextual: boolean }
 const modalEntry = ref<ModalEntry | null>(null)
 
-function openDuplicateModal(kind: 'operation', row: Row): Promise<void>
-function openDuplicateModal(kind: 'withdrawal', row: WithdrawalRow): Promise<void>
 async function openDuplicateModal(kind: 'operation' | 'withdrawal', row: Row | WithdrawalRow): Promise<void> {
   modalEntry.value = { kind, row, contextualMatches: null, loadingContextual: true } as ModalEntry
   const currentEntry = modalEntry.value
@@ -597,7 +593,6 @@ const probableCount = computed(() =>
   [...rows.value, ...withdrawalRows.value, ...skippedRows.value].filter(r => r.duplicates?.some(d => d.kind === 'probable')).length)
 const possibleCount = computed(() =>
   [...rows.value, ...withdrawalRows.value, ...skippedRows.value].filter(r => r.duplicates?.some(d => d.kind === 'possible') && !r.duplicates.some(d => d.kind === 'probable')).length)
-const duplicateCount = computed(() => probableCount.value + possibleCount.value)
 const withdrawalSelectedCount = computed(() => withdrawalRows.value.filter(r => r.selected).length)
 const importLabel = computed(() => {
   const parts: string[] = []
