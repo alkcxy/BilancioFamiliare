@@ -19,10 +19,18 @@ describe('FilterTypes', () => {
     setActivePinia(createPinia())
   })
 
-  it('lists all types when available is not given', async () => {
+  it('lists all types when available is not given, in alphabetical order', async () => {
     const wrapper = mount(FilterTypes)
     await flushPromises()
-    expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(3)
+    const labels = wrapper.findAll('label').map((l) => l.text())
+    expect(labels).toEqual(['Non usada', 'Spesa A', 'Stipendio'])
+  })
+
+  it('lists the available types in alphabetical order even when given unsorted', async () => {
+    const wrapper = mount(FilterTypes, { props: { available: [typeB, typeC, typeA] } })
+    await flushPromises()
+    const labels = wrapper.findAll('label').map((l) => l.text())
+    expect(labels).toEqual(['Non usada', 'Spesa A', 'Stipendio'])
   })
 
   it('lists only the available types and keeps the stored check', async () => {

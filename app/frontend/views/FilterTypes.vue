@@ -17,7 +17,10 @@ onMounted(async () => {
   types.value = await typeService.getList()
 })
 
-const visibleTypes = computed(() => props.available ?? types.value)
+// categories are always listed in alphabetical order
+const visibleTypes = computed(() =>
+  [...(props.available ?? types.value)].sort((a, b) => a.name.localeCompare(b.name, 'it')),
+)
 
 function onChange(t: Type) {
   filterStore.toggle(t.id)
