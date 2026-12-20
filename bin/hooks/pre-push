@@ -16,7 +16,7 @@ changed=$(git diff --name-only "$BASE...HEAD" 2>/dev/null || true)
 [ -z "$changed" ] && exit 0
 
 fe=$(echo "$changed" | grep -E '\.(ts|vue)$' || true)
-rb=$(echo "$changed" | grep -E '\.rb$' || true)
+rb=$(echo "$changed" | grep -E '\.rb$' | grep -v '^db/schema\.rb$' || true)
 [ -z "$fe" ] && [ -z "$rb" ] && exit 0
 
 if ! docker compose -f "$REPO_ROOT/docker-compose.yml" ps --format '{{.Name}}' 2>/dev/null | grep -q .; then
@@ -42,7 +42,7 @@ if [ -n "$fe" ]; then
 fi
 if [ -n "$rb" ]; then
   echo "pre-push: RuboCop sui file ruby cambiati..."
-  docker compose -f "$REPO_ROOT/docker-compose.yml" exec -T web bundle exec rubocop $rb || fail=1
+  docker compose -f "$REPO_ROOT/docker-compose.yml" exec -T web bundle exec rubocop --force-exclusion $rb || fail=1
 fi
 
 if [ "$fail" -ne 0 ]; then
