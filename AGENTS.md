@@ -26,6 +26,9 @@ BilancioFamiliare is a family budget management application. It features a Ruby 
 ### Common Commands
 
 ```bash
+# After cloning, once: install the local git hooks (pre-push lint on changed files)
+bin/install-hooks
+
 # Start the full stack
 docker compose up
 
