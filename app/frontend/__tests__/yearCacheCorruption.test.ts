@@ -28,7 +28,7 @@ vi.mock('../services/operationService', () => ({
       savings: { rows: [], altro: null, total_limit: 0, total_spent: 0, variance: 0, over: false },
       spending_top: { month: null, year: { top_absolute: [], top_over_amount: [], top_over_pct: [] }, year_with_roof: [], year_no_roof: [] },
     }),
-    chartData: vi.fn().mockResolvedValue({ per_year: { labels: [], datasets: [] }, per_day_by_sign: [], per_month_by_sign: [], saldo_today: 0 }),
+    chartData: vi.fn().mockResolvedValue({ per_year: { labels: [], datasets: [] }, per_day_by_sign: [], per_month_by_sign: [], per_day: null, saldo_today: 0 }),
     destroy: vi.fn(),
     spendingLimitStatus: vi.fn(),
   },

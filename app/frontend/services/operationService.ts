@@ -51,9 +51,9 @@ export const operationService = {
   periodSummary: (year: number, month?: number) =>
     api.get<PeriodSummary>(month ? `/operations/period_summary/${year}/${month}.json` : `/operations/period_summary/${year}.json`),
 
-  chartData: (years: number[], typeIds?: number[]) =>
+  chartData: (years: number[], typeIds?: number[], month?: number) =>
     api.get<ChartDatasets>(
-      `/operations/chart_data.json?years=${years.join(',')}${typeIds?.length ? `&type_ids=${typeIds.join(',')}` : ''}`,
+      `/operations/chart_data.json?years=${years.join(',')}${typeIds?.length ? `&type_ids=${typeIds.join(',')}` : ''}${month ? `&month=${month}` : ''}`,
     ),
 
   spendingLimitStatus: (params: { type_id: number; date: string; amount: number; sign: '+' | '-'; exclude_id?: number | null }) =>

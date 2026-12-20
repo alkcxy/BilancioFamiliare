@@ -28,11 +28,11 @@ const realizeError = ref('')
 const summary = ref<PeriodSummary | null>(null)
 const charts = ref<ChartDatasets | null>(null)
 
-const chartDayData = computed(() => charts.value?.per_day_by_sign ?? [])
+const chartDay = computed(() => charts.value?.per_day ?? null)
 
 function loadCharts() {
   const typeIds = selectedTypes.value.map((t) => t.id)
-  return operationService.chartData([year.value], typeIds.length ? typeIds : undefined).then((c) => {
+  return operationService.chartData([year.value], typeIds.length ? typeIds : undefined, month.value).then((c) => {
     charts.value = c
   })
 }
@@ -145,16 +145,14 @@ async function plannedAction(action: () => Promise<unknown>, fallback: string) {
       :available="availableTypes"
       @changed="typeFilter.set($event.map((t) => t.id))"
     />
-    <template v-for="(item, i) in chartDayData" :key="i">
-      <div v-if="item.data.labels.length" class="card mb-3">
-        <div class="card-header">
-          <h3 class="card-title mb-0 fs-6">{{ item.cat }} per Giorno — medie giornaliere per tipologia, {{ year }}</h3>
-        </div>
-        <div class="card-body">
-          <BarChart :data="item.data" />
-        </div>
+    <div v-if="chartDay?.labels.length" class="card mb-3">
+      <div class="card-header">
+        <h3 class="card-title mb-0 fs-6">Entrate/Uscite per Giorno — {{ MONTHS[month - 1].name }} {{ year }}</h3>
       </div>
-    </template>
+      <div class="card-body">
+        <BarChart :data="chartDay" />
+      </div>
+    </div>
     <div v-if="failed" class="alert alert-danger">
       Impossibile caricare le operazioni. Ricarica la pagina.
     </div>

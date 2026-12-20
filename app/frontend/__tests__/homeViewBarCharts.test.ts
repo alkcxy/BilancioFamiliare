@@ -55,7 +55,7 @@ const CHARTS = {
       ],
     },
   ],
-  saldo_today: 0,
+  per_day: null, saldo_today: 0,
 }
 
 const STUBS = {

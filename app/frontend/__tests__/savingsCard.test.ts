@@ -69,7 +69,7 @@ vi.mock('../services/operationService', () => ({
       per_year: { labels: [], datasets: [] },
       per_day_by_sign: [],
       per_month_by_sign: [],
-      saldo_today: 0,
+      per_day: null, saldo_today: 0,
     }),
     spendingLimitStatus: vi.fn(),
   },
