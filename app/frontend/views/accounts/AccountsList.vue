@@ -5,7 +5,7 @@ import { bankLogoPath, accountIcon } from '../../utils/bankLogo'
 import PaginationBar from '../../components/PaginationBar.vue'
 import DoughnutChart from '../../components/charts/DoughnutChart.vue'
 import { usePagedList } from '../../composables/usePagedList'
-import { currency, formatDate, activityStale } from '../../utils/format'
+import { currency, formatDate, activityStale, kindLabel } from '../../utils/format'
 import { accountsPieData } from '../../utils/accountPie'
 import type { Account, AccountSummary } from '../../types'
 
@@ -88,9 +88,9 @@ async function destroy(id: number) {
             </div>
           </td>
           <td>
-            <span v-if="account.kind === 'cash'" class="badge bg-info">💵 Contanti</span>
-            <span v-else-if="account.kind === 'investment'" class="badge text-bg-secondary">📈 Investimento</span>
-            <span v-else class="badge bg-secondary">🏦 Banca</span>
+            <span v-if="account.kind === 'cash'" class="badge bg-info">{{ kindLabel(account.kind) }}</span>
+            <span v-else-if="account.kind === 'investment'" class="badge text-bg-secondary">{{ kindLabel(account.kind) }}</span>
+            <span v-else class="badge bg-secondary">{{ kindLabel(account.kind) }}</span>
           </td>
           <td>{{ account.iban ?? '' }}</td>
           <td>{{ account.user?.name ?? 'Nessuno' }}</td>

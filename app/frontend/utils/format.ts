@@ -1,3 +1,4 @@
+import type { AccountKind } from '../types'
 export function currency(value: number | string | null | undefined): string {
   if (value == null || value === '') return ''
   const n = typeof value === 'number' ? value : Number(value)
@@ -57,4 +58,10 @@ export function formatYearMonth(ym: string): string {
   const m = /^(\d{4})-(\d{2})$/.exec(ym)
   if (!m) return ym
   return new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleDateString('it-IT', { month: 'short', year: 'numeric' })
+}
+
+export function kindLabel(kind: AccountKind): string {
+  if (kind === 'cash') return '💵 Contanti'
+  if (kind === 'investment') return '📈 Investimento'
+  return '🏦 Banca'
 }

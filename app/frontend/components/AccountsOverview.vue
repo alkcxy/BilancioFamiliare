@@ -1,14 +1,8 @@
 <script setup lang="ts">
-import { currency, formatDate, activityStale } from '../utils/format'
+import { currency, formatDate, activityStale, kindLabel } from '../utils/format'
 import type { AccountSummary } from '../types'
 
 defineProps<{ summary: AccountSummary }>()
-
-function kindLabel(kind: string): string {
-  if (kind === 'cash') return '💵 Contanti'
-  if (kind === 'investment') return '📈 Investimento'
-  return '🏦 Banca'
-}
 </script>
 
 <template>

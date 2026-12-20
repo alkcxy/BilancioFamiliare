@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { currency, parseItAmount, formatItAmount, axisEuro } from '../utils/format'
+import { currency, parseItAmount, formatItAmount, axisEuro, kindLabel } from '../utils/format'
 
 describe('currency', () => {
   it('formats numbers with the Italian decimal comma, never a dot', () => {
@@ -78,5 +78,13 @@ describe('axisEuro', () => {
   it('rounds to whole euros and keeps the sign', () => {
     expect(axisEuro(12.5)).toBe('13 €')
     expect(axisEuro(-1500)).toMatch(/^-1[.]?500 €$/)
+  })
+})
+
+describe('kindLabel', () => {
+  it('maps each account kind to its Italian label', () => {
+    expect(kindLabel('cash')).toBe('💵 Contanti')
+    expect(kindLabel('investment')).toBe('📈 Investimento')
+    expect(kindLabel('bank')).toBe('🏦 Banca')
   })
 })
