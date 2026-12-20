@@ -5,6 +5,11 @@ export function currency(value: number | string | null | undefined): string {
   return n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
 }
 
+// Euro label for chart axes, always in plain euros: 500 -> "500 €", 1500 -> "1.500 €"
+export function axisEuro(value: number): string {
+  return `${value.toLocaleString('it-IT', { maximumFractionDigits: 0 })} €`
+}
+
 export function parseItAmount(text: string): number | null {
   const t = text.trim().replace(/[€\s]/g, '')
   if (t === '') return null

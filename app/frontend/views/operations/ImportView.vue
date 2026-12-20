@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { parseCsv, inferSign } from '../../lib/csvParser'
 import { operationService } from '../../services/operationService'
 import { withdrawalService } from '../../services/withdrawalService'
@@ -10,8 +9,8 @@ import { accountService } from '../../services/accountService'
 import { api } from '../../lib/api'
 import { useAuthStore } from '../../stores/auth'
 import type { Account, Type, User } from '../../types'
+import { currency } from '../../utils/format'
 
-const router = useRouter()
 const auth = useAuthStore()
 
 const types = ref<Type[]>([])
@@ -80,8 +79,6 @@ type ModalEntry =
   | { kind: 'withdrawal'; row: WithdrawalRow; contextualMatches: DuplicateMatch[] | null; loadingContextual: boolean }
 const modalEntry = ref<ModalEntry | null>(null)
 
-function openDuplicateModal(kind: 'operation', row: Row): Promise<void>
-function openDuplicateModal(kind: 'withdrawal', row: WithdrawalRow): Promise<void>
 async function openDuplicateModal(kind: 'operation' | 'withdrawal', row: Row | WithdrawalRow): Promise<void> {
   modalEntry.value = { kind, row, contextualMatches: null, loadingContextual: true } as ModalEntry
   const currentEntry = modalEntry.value
@@ -596,7 +593,6 @@ const probableCount = computed(() =>
   [...rows.value, ...withdrawalRows.value, ...skippedRows.value].filter(r => r.duplicates?.some(d => d.kind === 'probable')).length)
 const possibleCount = computed(() =>
   [...rows.value, ...withdrawalRows.value, ...skippedRows.value].filter(r => r.duplicates?.some(d => d.kind === 'possible') && !r.duplicates.some(d => d.kind === 'probable')).length)
-const duplicateCount = computed(() => probableCount.value + possibleCount.value)
 const withdrawalSelectedCount = computed(() => withdrawalRows.value.filter(r => r.selected).length)
 const importLabel = computed(() => {
   const parts: string[] = []
@@ -813,7 +809,7 @@ defineExpose({
                         Da verificare<span v-if="row.duplicates!.length > 1"> ({{ row.duplicates!.length }})</span>
                       </span>
                       <span v-else class="badge bg-secondary">Collegato</span>
-                      <span class="text-muted">€{{ row.selectedDuplicate?.amount }} – {{ row.selectedDuplicate?.note }}</span>
+                      <span class="text-muted">{{ currency(row.selectedDuplicate?.amount) }} – {{ row.selectedDuplicate?.note }}</span>
                     </template>
                     <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1"
                       :disabled="row.checkingDuplicates" @click="openDuplicateModal('operation', row)">Confronta</button>
@@ -883,7 +879,7 @@ defineExpose({
                         Da verificare<span v-if="row.duplicates!.length > 1"> ({{ row.duplicates!.length }})</span>
                       </span>
                       <span v-else class="badge bg-secondary">Collegato</span>
-                      <span class="text-muted">€{{ row.selectedDuplicate?.amount }} – {{ row.selectedDuplicate?.note }}</span>
+                      <span class="text-muted">{{ currency(row.selectedDuplicate?.amount) }} – {{ row.selectedDuplicate?.note }}</span>
                     </template>
                     <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1"
                       :disabled="row.checkingDuplicates" @click="openDuplicateModal('withdrawal', row)">Confronta</button>
@@ -985,7 +981,7 @@ defineExpose({
                         Da verificare<span v-if="row.duplicates!.length > 1"> ({{ row.duplicates!.length }})</span>
                       </span>
                       <span v-else class="badge bg-secondary">Collegato</span>
-                      <span class="text-muted">€{{ row.selectedDuplicate?.amount }} – {{ row.selectedDuplicate?.note }}</span>
+                      <span class="text-muted">{{ currency(row.selectedDuplicate?.amount) }} – {{ row.selectedDuplicate?.note }}</span>
                     </template>
                     <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1"
                       :disabled="row.checkingDuplicates" @click="openDuplicateModal('operation', row)">Confronta</button>
@@ -1041,7 +1037,7 @@ defineExpose({
               <td>{{ op.date }}</td>
               <td>{{ op.note }}</td>
               <td :class="op.sign === '-' ? 'text-danger' : 'text-success'">
-                {{ op.sign === '-' ? '−' : '+' }}€{{ op.amount }}
+                {{ op.sign === '-' ? '−' : '+' }}{{ currency(op.amount) }}
               </td>
               <td>{{ op.type?.name }}</td>
               <td>{{ op.user?.name }}</td>
@@ -1066,7 +1062,7 @@ defineExpose({
             <tr v-for="wd in savedResult.withdrawals" :key="wd.id">
               <td>{{ wd.date }}</td>
               <td>{{ wd.note }}</td>
-              <td class="text-danger">−€{{ wd.amount }}</td>
+              <td class="text-danger">−{{ currency(wd.amount) }}</td>
               <td>
                 <span :class="wd.action === 'updated' ? 'badge bg-warning text-dark' : 'badge bg-success'">
                   {{ wd.action === 'updated' ? 'aggiornato' : 'creato' }}
@@ -1111,9 +1107,9 @@ defineExpose({
                     <td>
                       <span v-if="modalEntry.kind === 'operation'"
                         :class="(modalEntry.row as Row).sign === '-' ? 'text-danger' : 'text-success'">
-                        {{ (modalEntry.row as Row).sign === '-' ? '−' : '+' }}€{{ modalEntry.row.amount }}
+                        {{ (modalEntry.row as Row).sign === '-' ? '−' : '+' }}{{ currency(modalEntry.row.amount) }}
                       </span>
-                      <span v-else class="text-danger">−€{{ modalEntry.row.amount }}</span>
+                      <span v-else class="text-danger">−{{ currency(modalEntry.row.amount) }}</span>
                     </td>
                   </tr>
                   <tr>
@@ -1162,9 +1158,9 @@ defineExpose({
                     <td>{{ m.date }}</td>
                     <td>
                       <span v-if="m.sign" :class="m.sign === '-' ? 'text-danger' : 'text-success'">
-                        {{ m.sign === '-' ? '−' : '+' }}€{{ m.amount }}
+                        {{ m.sign === '-' ? '−' : '+' }}{{ currency(m.amount) }}
                       </span>
-                      <span v-else class="text-danger">−€{{ m.amount }}</span>
+                      <span v-else class="text-danger">−{{ currency(m.amount) }}</span>
                     </td>
                     <td>{{ m.note }}</td>
                     <td v-if="modalEntry.kind === 'operation'">{{ m.type_name ?? '—' }}</td>
@@ -1186,9 +1182,9 @@ defineExpose({
                     <td>{{ m.date }}</td>
                     <td>
                       <span v-if="m.sign" :class="m.sign === '-' ? 'text-danger' : 'text-success'">
-                        {{ m.sign === '-' ? '−' : '+' }}€{{ m.amount }}
+                        {{ m.sign === '-' ? '−' : '+' }}{{ currency(m.amount) }}
                       </span>
-                      <span v-else class="text-danger">−€{{ m.amount }}</span>
+                      <span v-else class="text-danger">−{{ currency(m.amount) }}</span>
                     </td>
                     <td>{{ m.note }}</td>
                     <td v-if="modalEntry.kind === 'operation'">{{ m.type_name ?? '—' }}</td>

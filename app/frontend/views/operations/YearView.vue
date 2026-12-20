@@ -2,6 +2,7 @@
 import { ref, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useOperationsStore } from '../../stores/operations'
+import { useTypeFilterStore } from '../../stores/typeFilter'
 import { operationService } from '../../services/operationService'
 import { filterByOr } from '../../utils/operationsGrouping'
 import { currency } from '../../utils/format'
@@ -9,7 +10,7 @@ import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
 import MonthSpendingTop from '../../components/MonthSpendingTop.vue'
 import SavingsVsLimitsCard from '../../components/SavingsVsLimitsCard.vue'
-import LineChart from '../../components/charts/LineChart.vue'
+import BarChart from '../../components/charts/BarChart.vue'
 import NavigationYear from './NavigationYear.vue'
 import TitleYear from './TitleYear.vue'
 import TableYear from './TableYear.vue'
@@ -20,12 +21,21 @@ const store = useOperationsStore()
 
 const year = computed(() => parseInt(route.params.year as string))
 
-const selectedTypes = ref<Type[]>([])
+const typeFilter = useTypeFilterStore()
 const failed = ref(false)
 const summary = ref<PeriodSummary | null>(null)
 
 const allOps = computed(() => store.byYear.get(year.value) ?? [])
 const allOpsPrev = computed(() => store.byYear.get(year.value - 1) ?? [])
+
+// only the categories actually used in the viewed year; a selected category
+// that is not among them is discarded from the effective filter
+const availableTypes = computed(() => {
+  const map = new Map<number, Type>()
+  for (const o of allOps.value) if (o.type) map.set(o.type.id, o.type as Type)
+  return [...map.values()]
+})
+const selectedTypes = computed(() => availableTypes.value.filter((t) => typeFilter.selectedTypeIds.includes(t.id)))
 
 // rolling window for the chart and the savings card: current year + previous year
 const currentYear = new Date().getFullYear()
@@ -50,6 +60,13 @@ const saldoAnno = computed(() =>
   filteredOps.value.reduce((acc, o) => acc + (o.sign === '+' ? o.amount : -o.amount), 0),
 )
 
+function loadCharts() {
+  const typeIds = selectedTypes.value.map((t) => t.id)
+  return operationService.chartData([year.value], typeIds.length ? typeIds : undefined).then((c) => {
+    charts.value = c
+  })
+}
+
 function loadAll() {
   failed.value = false
   // keep the previous summary/charts visible while reloading, to avoid flicker
@@ -58,9 +75,7 @@ function loadAll() {
     operationService.periodSummary(year.value).then((s) => {
       summary.value = s
     }),
-    operationService.chartData([year.value]).then((c) => {
-      charts.value = c
-    }),
+    loadCharts(),
   ]).catch(() => {
     failed.value = true
   })
@@ -70,6 +85,18 @@ watch(year, loadAll, { immediate: true })
 // live updates via ActionCable mutate the store: reload summary and charts
 // (the initial getMax does not bump version, so it does not refire this watch)
 watch(() => store.version, loadAll)
+
+// reload charts when the type filter changes (debounced like the home view)
+let chartsTimer: ReturnType<typeof setTimeout> | null = null
+watch(() => selectedTypes.value.map((t) => t.id).join(','), () => {
+  if (chartsTimer) clearTimeout(chartsTimer)
+  chartsTimer = setTimeout(() => {
+    chartsTimer = null
+    loadCharts().catch(() => {
+      failed.value = true
+    })
+  }, 300)
+})
 </script>
 
 <template>
@@ -110,6 +137,11 @@ watch(() => store.version, loadAll)
       :year="year"
     />
     <SavingsVsLimitsCard v-if="summary" :title="`Risparmi sui limiti di spesa ${year}`" :summary="summary.savings" />
+    <FilterTypes
+      v-if="allOps.length"
+      :available="availableTypes"
+      @changed="typeFilter.set($event.map((t) => t.id))"
+    />
     <div v-if="allOps.length" class="card mb-3">
       <div class="card-header">
         <h3 class="card-title mb-0 fs-6">Entrate/Uscite per Mese — Anno {{ year }}</h3>
@@ -118,13 +150,12 @@ watch(() => store.version, loadAll)
         <template v-for="(item, i) in chartData" :key="i">
           <h4>{{ item.cat }}</h4>
           <div v-for="yd in item.by_year" :key="yd.year">
-            <LineChart :data="yd.data" />
+            <BarChart :data="yd.data" />
           </div>
         </template>
         <strong class="mt-2 d-block">Saldo totale anno {{ year }}: {{ currency(saldoAnno) }}</strong>
       </div>
     </div>
-    <FilterTypes @changed="selectedTypes = $event" />
     <div v-if="failed" class="alert alert-danger">
       Impossibile caricare le operazioni. Ricarica la pagina.
     </div>

@@ -2,8 +2,8 @@
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { operationService } from '../../services/operationService'
-import { formatDate } from '../../utils/format'
 import type { Operation } from '../../types'
+import { currency, formatDate } from '../../utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -31,11 +31,11 @@ async function destroy() {
       <li><strong>Tipo:</strong> {{ op.type.name }}</li>
       <li><strong>Utente:</strong> {{ op.user.name }}</li>
       <li v-if="op.account"><strong>Conto:</strong> {{ op.account.name }}</li>
-      <li><strong>Importo:</strong> {{ op.sign }} {{ op.amount }}</li>
+      <li><strong>Importo:</strong> {{ op.sign }} {{ currency(op.amount) }}</li>
       <li v-if="op.withdrawals && op.withdrawals.length">
         <strong>Prelievi:</strong>
         <router-link v-for="w in op.withdrawals" :key="w.id" :to="`/withdrawals/${w.id}`" class="me-2">
-          n. {{ w.id }} del {{ w.date }} ({{ w.amount }} €)
+          n. {{ w.id }} del {{ w.date }} ({{ currency(w.amount) }})
         </router-link>
       </li>
     </ul>
