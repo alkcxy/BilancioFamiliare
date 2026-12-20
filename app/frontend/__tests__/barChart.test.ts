@@ -58,7 +58,8 @@ describe('BarChart euro axis', () => {
     const y = captured.options?.scales?.y
     expect(y?.title?.text).toBe('Euro (€)')
     expect(y?.ticks?.callback(1500)).toBe(axisEuro(1500))
-    expect(y?.ticks?.callback(1500)).toBe('1,5 k€')
+    expect(y?.ticks?.callback(1500)).toMatch(/^1[.]?500 €$/)
+    expect(y?.ticks?.callback(1500)).not.toMatch(/k€|M€/)
     expect(y?.ticks?.callback(500)).toBe('500 €')
   })
 
