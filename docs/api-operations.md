@@ -34,6 +34,8 @@ Il token in chiaro viene mostrato **una sola volta**. Scope disponibili:
 
 Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. **Default: solo lettura** (`types:read`, `users:read`, `operations:read`, `withdrawals:read`); la scrittura va aggiunta esplicitamente. **Niente scope di cancellazione**: non esiste alcuno scope `*:destroy` — `DELETE` su accounts, transfers, operations (e ogni altra risorsa) risponde sempre **403** per gli API token; la distruzione resta possibile solo con il JWT di sessione.
 
+**Scadenza**: alla creazione si può passare `expires_at` (data `YYYY-MM-DD`, valido fino a fine di quel giorno); senza, il token non scade mai. Un token scaduto risponde **401** come uno revocato. Esempio: `{"name": "AI", "scopes": ["operations:create"], "expires_at": "2027-01-31"}`.
+
 Gli API token sono **default-deny**: solo le azioni elencate nella tabella sopra sono permesse; tutto il resto (destroy, bulk, gestione token) risponde 403. La creazione e revoca dei token (`/api_tokens.json`) è réservée al JWT di sessione: un API token non può creare altri token. Elenco e revoca:
 
 ```bash

@@ -20,8 +20,9 @@ const GLOBAL_STUBS = {
 }
 
 const TOKENS: ApiToken[] = [
-  { id: 1, name: 'Mistral', scopes: ['operations:create', 'types:read'], last_used_at: '2026-12-03 10:00', revoked_at: null, created_at: '2026-12-01' },
-  { id: 2, name: 'vecchio', scopes: ['types:read'], last_used_at: null, revoked_at: '2026-12-02', created_at: '2026-11-01' },
+  { id: 1, name: 'Mistral', scopes: ['operations:create', 'types:read'], last_used_at: '2026-12-03 10:00', revoked_at: null, expires_at: null, created_at: '2026-12-01' },
+  { id: 2, name: 'vecchio', scopes: ['types:read'], last_used_at: null, revoked_at: '2026-12-02', expires_at: null, created_at: '2026-11-01' },
+  { id: 3, name: 'scaduto', scopes: ['types:read'], last_used_at: null, revoked_at: null, expires_at: '2020-01-01T00:00:00Z', created_at: '2019-12-01' },
 ]
 
 describe('ApiTokensView', () => {
@@ -40,9 +41,10 @@ describe('ApiTokensView', () => {
     expect(wrapper.text()).toContain('operations:create')
     expect(wrapper.text()).toContain('revocato')
     expect(wrapper.text()).not.toContain('token_digest')
-    // revoke button only on active tokens
+    expect(wrapper.text()).toContain('scaduto')
+    // revoke button on active (non-revoked) tokens: Mistral + scaduto
     const revokeButtons = wrapper.findAll('button').filter((b) => b.text() === 'Revoca')
-    expect(revokeButtons.length).toBe(1)
+    expect(revokeButtons.length).toBe(2)
   })
 
   it('creates a token with read-only scopes by default and shows the plain token once', async () => {
@@ -54,7 +56,7 @@ describe('ApiTokensView', () => {
     await wrapper.find('#token-create').trigger('click')
     await flushPromises()
 
-    expect(mocks.post).toHaveBeenCalledWith('AI nuova', expect.arrayContaining(['types:read']))
+    expect(mocks.post).toHaveBeenCalledWith('AI nuova', expect.arrayContaining(['types:read']), undefined)
     expect(mocks.post.mock.calls[0][1]).not.toContain('operations:create')
     expect(wrapper.text()).toContain('PLAIN-TOKEN-123')
     // the plain token is not persisted in the list
@@ -212,5 +214,26 @@ describe('ApiTokensView', () => {
     await wrapper.find('#scope-all').setValue(false)
     expect((wrapper.find('#scope-all').element as HTMLInputElement).checked).toBe(false)
     expect((wrapper.find('#scope-operations-read').element as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('has an optional expiry date field and sends expires_at on create', async () => {
+    mocks.post.mockResolvedValue({ id: 4, name: 't', scopes: ['types:read'], token: 'T', expires_at: '2027-01-31T23:59:59.000Z', created_at: '2026-12-20' })
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    const expires = wrapper.find('#token-expires')
+    expect(expires.exists()).toBe(true)
+    await expires.setValue('2027-01-31')
+    await wrapper.find('#token-create').trigger('click')
+    await flushPromises()
+
+    expect(mocks.post.mock.calls[0][2]).toBe('2027-01-31')
+    expect(wrapper.text()).toMatch(/31\/0?1\/2027/)
+  })
+
+  it('shows "mai" for tokens without expiry', async () => {
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+    expect(wrapper.text()).toContain('mai')
   })
 })

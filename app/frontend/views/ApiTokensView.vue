@@ -41,6 +41,15 @@ function toggleGroup(group: { scopes: string[] }) {
 const createdToken = ref<string | null>(null)
 const copied = ref(false)
 const error = ref('')
+const expiresAt = ref('')
+
+function isExpired(t: ApiToken): boolean {
+  return !!t.expires_at && new Date(t.expires_at).getTime() <= Date.now()
+}
+
+function formatExpiry(t: ApiToken): string {
+  return t.expires_at ? new Date(t.expires_at).toLocaleDateString('it-IT') : 'mai'
+}
 
 onMounted(async () => {
   try {
@@ -54,13 +63,14 @@ async function create() {
   error.value = ''
   createdToken.value = null
   try {
-    const res = await apiTokenService.post(name.value.trim() || 'token', [...selectedScopes.value])
+    const res = await apiTokenService.post(name.value.trim() || 'token', [...selectedScopes.value], expiresAt.value || undefined)
     createdToken.value = res.token
     tokens.value = [
-      { id: res.id, name: res.name, scopes: res.scopes, last_used_at: null, revoked_at: null, created_at: res.created_at },
+      { id: res.id, name: res.name, scopes: res.scopes, last_used_at: null, revoked_at: null, expires_at: res.expires_at, created_at: res.created_at },
       ...tokens.value,
     ]
     name.value = ''
+    expiresAt.value = ''
   } catch (e) {
     error.value = (e as Error).message
   }
@@ -115,6 +125,11 @@ async function copyToken() {
           <label for="token-name" class="form-label fw-semibold">Nome del token</label>
           <input id="token-name" v-model="name" class="form-control" placeholder="Nome (es. Mistral)" />
         </div>
+        <div class="mb-3">
+          <label for="token-expires" class="form-label fw-semibold">Scadenza (opzionale)</label>
+          <input id="token-expires" v-model="expiresAt" type="date" class="form-control" />
+          <div class="form-text">Lascia vuoto per un token che non scade mai. Valido fino a fine del giorno scelto.</div>
+        </div>
         <div class="mb-2">
             <div class="form-check mb-2">
               <input id="scope-all" type="checkbox" class="form-check-input"
@@ -153,13 +168,18 @@ async function copyToken() {
 
     <div class="table-responsive">
       <table class="table table-striped table-hover">
-        <thead><tr><th>Nome</th><th>Permessi</th><th>Ultimo uso</th><th>Stato</th><th></th></tr></thead>
+        <thead><tr><th>Nome</th><th>Permessi</th><th>Ultimo uso</th><th>Scadenza</th><th>Stato</th><th></th></tr></thead>
         <tbody>
           <tr v-for="t in tokens" :key="t.id">
             <td>{{ t.name }}</td>
             <td><span v-for="s in t.scopes" :key="s" class="badge bg-secondary me-1">{{ s }}</span></td>
             <td>{{ t.last_used_at ?? '—' }}</td>
-            <td><span v-if="t.revoked_at" class="badge bg-danger">revocato</span><span v-else class="badge bg-success">attivo</span></td>
+            <td>{{ formatExpiry(t) }}</td>
+            <td>
+              <span v-if="t.revoked_at" class="badge bg-danger">revocato</span>
+              <span v-else-if="isExpired(t)" class="badge bg-warning text-dark">scaduto</span>
+              <span v-else class="badge bg-success">attivo</span>
+            </td>
             <td><button v-if="!t.revoked_at" class="btn btn-sm btn-danger" @click="revoke(t.id)">Revoca</button></td>
           </tr>
         </tbody>
