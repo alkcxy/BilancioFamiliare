@@ -125,7 +125,7 @@ describe('ApiTokensView', () => {
     const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
     await flushPromises()
 
-    const values = wrapper.findAll('input[type="checkbox"]').map((i) => i.attributes('value'))
+    const values = wrapper.findAll('input[type="checkbox"]').map((i) => i.attributes('value')).filter(Boolean)
     for (const s of ['accounts:read', 'accounts:create', 'accounts:update', 'transfers:read', 'transfers:create', 'transfers:update']) {
       expect(values).toContain(s)
     }
@@ -144,5 +144,73 @@ describe('ApiTokensView', () => {
 
     expect(mocks.getList).toHaveBeenCalledTimes(1)
     expect(wrapper.text()).toContain('AI nuova')
+  })
+
+  it('groups scopes by type with a group checkbox per group', async () => {
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    for (const key of ['operations', 'types', 'accounts', 'transfers', 'withdrawals', 'users']) {
+      expect(wrapper.find(`#group-${key}`).exists()).toBe(true)
+    }
+    expect(wrapper.text()).toContain('Operazioni')
+    expect(wrapper.text()).toContain('Conti')
+    expect(wrapper.text()).toContain('Trasferimenti')
+  })
+
+  it('group checkbox selects and deselects the whole group', async () => {
+    mocks.post.mockResolvedValue({ id: 3, name: 't', scopes: [], token: 'T', created_at: '2026-12-03' })
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    const group = wrapper.find('#group-accounts')
+    expect((group.element as HTMLInputElement).checked).toBe(false)
+    await group.setValue(true)
+    expect((group.element as HTMLInputElement).checked).toBe(true)
+
+    await wrapper.find('#token-create').trigger('click')
+    await flushPromises()
+    const scopes = mocks.post.mock.calls[0][1] as string[]
+    expect(scopes).toEqual(expect.arrayContaining(['accounts:create', 'accounts:update', 'accounts:read']))
+
+    // deselecting the group removes its scopes
+    await wrapper.find('#group-accounts').setValue(false)
+    await wrapper.find('#token-create').trigger('click')
+    await flushPromises()
+    const scopes2 = mocks.post.mock.calls[1][1] as string[]
+    expect(scopes2).not.toContain('accounts:read')
+    expect(scopes2).not.toContain('accounts:create')
+  })
+
+  it('group checkbox is indeterminate when only some scopes of the group are selected', async () => {
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    await wrapper.find('#scope-operations-create').setValue(true)
+    const group = wrapper.find('#group-operations')
+    expect((group.element as HTMLInputElement).indeterminate).toBe(true)
+    expect((group.element as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('"Tutti i permessi" selects everything and toggles back to none', async () => {
+    mocks.post.mockResolvedValue({ id: 3, name: 't', scopes: [], token: 'T', created_at: '2026-12-03' })
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    const all = wrapper.find('#scope-all')
+    expect((all.element as HTMLInputElement).checked).toBe(false)
+    await all.setValue(true)
+    expect((all.element as HTMLInputElement).checked).toBe(true)
+
+    await wrapper.find('#token-create').trigger('click')
+    await flushPromises()
+    const scopes = mocks.post.mock.calls[0][1] as string[]
+    expect(scopes).toHaveLength(16)
+    expect(scopes).toContain('users:read')
+    expect(scopes).toContain('transfers:update')
+
+    await wrapper.find('#scope-all').setValue(false)
+    expect((wrapper.find('#scope-all').element as HTMLInputElement).checked).toBe(false)
+    expect((wrapper.find('#scope-operations-read').element as HTMLInputElement).checked).toBe(false)
   })
 })

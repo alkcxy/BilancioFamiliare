@@ -1,21 +1,43 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { apiTokenService } from '../services/apiTokenService'
 import type { ApiToken } from '../types'
 
-const ALL_SCOPES = [
-  'operations:create', 'operations:update', 'operations:read',
-  'types:create', 'types:update', 'types:read',
-  'accounts:create', 'accounts:update', 'accounts:read',
-  'transfers:create', 'transfers:update', 'transfers:read',
-  'withdrawals:create', 'withdrawals:update', 'withdrawals:read',
-  'users:read',
+const SCOPE_GROUPS = [
+  { key: 'operations', label: 'Operazioni', scopes: ['operations:create', 'operations:update', 'operations:read'] },
+  { key: 'types', label: 'Categorie', scopes: ['types:create', 'types:update', 'types:read'] },
+  { key: 'accounts', label: 'Conti', scopes: ['accounts:create', 'accounts:update', 'accounts:read'] },
+  { key: 'transfers', label: 'Trasferimenti', scopes: ['transfers:create', 'transfers:update', 'transfers:read'] },
+  { key: 'withdrawals', label: 'Prelievi', scopes: ['withdrawals:create', 'withdrawals:update', 'withdrawals:read'] },
+  { key: 'users', label: 'Utenti', scopes: ['users:read'] },
 ]
+const ALL_SCOPES = SCOPE_GROUPS.flatMap((g) => g.scopes)
 const READ_SCOPES = ['operations:read', 'types:read', 'users:read', 'withdrawals:read']
 
 const tokens = ref<ApiToken[]>([])
 const name = ref('')
 const selectedScopes = ref<string[]>([...READ_SCOPES])
+
+const allSelected = computed(() => ALL_SCOPES.every((s) => selectedScopes.value.includes(s)))
+
+function toggleAll() {
+  selectedScopes.value = allSelected.value ? [] : [...ALL_SCOPES]
+}
+
+function groupState(group: { scopes: string[] }): 'all' | 'some' | 'none' {
+  const n = group.scopes.filter((s) => selectedScopes.value.includes(s)).length
+  return n === 0 ? 'none' : n === group.scopes.length ? 'all' : 'some'
+}
+
+function toggleGroup(group: { scopes: string[] }) {
+  const selected = new Set(selectedScopes.value)
+  if (groupState(group) === 'all') {
+    group.scopes.forEach((s) => selected.delete(s))
+  } else {
+    group.scopes.forEach((s) => selected.add(s))
+  }
+  selectedScopes.value = [...selected]
+}
 const createdToken = ref<string | null>(null)
 const copied = ref(false)
 const error = ref('')
@@ -94,9 +116,25 @@ async function copyToken() {
             <input id="token-name" v-model="name" class="form-control" placeholder="Nome (es. Mistral)" />
           </div>
           <div class="col-sm-8">
-            <div v-for="s in ALL_SCOPES" :key="s" class="form-check form-check-inline">
-              <input :id="`scope-${s}`" v-model="selectedScopes" :value="s" type="checkbox" class="form-check-input" />
-              <label :for="`scope-${s}`" class="form-check-label"><code>{{ s }}</code></label>
+            <div class="form-check mb-2">
+              <input id="scope-all" type="checkbox" class="form-check-input"
+                :checked="allSelected" @change="toggleAll" />
+              <label for="scope-all" class="form-check-label fw-bold">Tutti i permessi</label>
+            </div>
+            <div v-for="g in SCOPE_GROUPS" :key="g.key" class="mb-2">
+              <div class="form-check">
+                <input :id="`group-${g.key}`" type="checkbox" class="form-check-input"
+                  :checked="groupState(g) === 'all'"
+                  :indeterminate="groupState(g) === 'some'"
+                  @change="toggleGroup(g)" />
+                <label :for="`group-${g.key}`" class="form-check-label fw-semibold">{{ g.label }}</label>
+              </div>
+              <div class="ms-4">
+                <div v-for="s in g.scopes" :key="s" class="form-check form-check-inline">
+                  <input :id="`scope-${s.replace(':', '-')}`" v-model="selectedScopes" :value="s" type="checkbox" class="form-check-input" />
+                  <label :for="`scope-${s.replace(':', '-')}`" class="form-check-label"><code>{{ s }}</code></label>
+                </div>
+              </div>
             </div>
           </div>
         </div>
