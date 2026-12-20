@@ -119,10 +119,10 @@ describe('AccountsList', () => {
     expect(img.exists()).toBe(true)
     expect(img.attributes('src')).toBe('/logos/unicredit.svg')
     expect(uniRow.find('i.bi').exists()).toBe(false)
-    // logo in its own fixed-size column, name and badge in the next cell
+    // logo in its own fixed-size column, checkbox column first, name and badge two cells later
     expect(uniRow.find('td.col-icon .account-badge img.account-logo').exists()).toBe(true)
     const cells = uniRow.findAll('td')
-    expect(cells[1].text()).toContain('Conto UniCredit')
+    expect(cells[2].text()).toContain('Conto UniCredit')
   })
 
   it('falls back to the cash icon for cash accounts and the bank icon otherwise when the name is not recognized', async () => {
@@ -163,5 +163,48 @@ describe('AccountsList', () => {
     expect(cashRow.find('.badge').text()).toContain('Contanti')
     expect(bankRow.find('.badge').text()).toContain('Banca')
     expect(unknownRow.find('.badge').text()).toContain('Banca')
+  })
+
+  it('shows the totals card with the full summary when no account is selected', async () => {
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
+    await flushPromises()
+    const totals = wrapper.get('[data-testid="accounts-totals"]')
+    expect(totals.text()).toContain('Totale')
+    expect(totals.text()).toContain('1500,00')
+    expect(totals.text()).toContain('🏦 Banca')
+    expect(totals.text()).toContain('💵 Contanti')
+    expect(totals.text()).toContain('📈 Investimento')
+  })
+
+  it('reloads the totals with account_ids when an account is selected', async () => {
+    const FILTERED = {
+      accounts: [{ id: 1, name: 'Conto UniCredit', kind: 'bank', balance: 800 }],
+      total_balance: 800,
+      cash_balance: 0,
+      totals_by_kind: { bank: 800, cash: 0, investment: 0 },
+    }
+    mocks.summary.mockImplementation((opts?: { account_ids?: number[] }) =>
+      Promise.resolve(opts?.account_ids?.length ? FILTERED : SUMMARY),
+    )
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
+    await flushPromises()
+    await wrapper.get('[data-testid="select-account-1"]').setValue(true)
+    await flushPromises()
+    expect(mocks.summary).toHaveBeenCalledWith({ account_ids: [1] })
+    const totals = wrapper.get('[data-testid="accounts-totals"]')
+    expect(totals.text()).toContain('800,00')
+    expect(totals.find('.badge').text()).toBe('1')
+  })
+
+  it('returns to the full totals when all accounts are deselected', async () => {
+    const wrapper = mount(AccountsList, { global: { stubs: { RouterLink: { template: '<a><slot />' } } } })
+    await flushPromises()
+    const checkbox = wrapper.get('[data-testid="select-account-1"]')
+    await checkbox.setValue(true)
+    await flushPromises()
+    await checkbox.setValue(false)
+    await flushPromises()
+    const totals = wrapper.get('[data-testid="accounts-totals"]')
+    expect(totals.text()).toContain('1500,00')
   })
 })

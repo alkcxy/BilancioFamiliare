@@ -7,7 +7,11 @@ const listCache = makePagedList<Account, 'accounts'>('/accounts.json', 'accounts
 export const accountService = {
   getList: listCache.getList,
   getPage: listCache.getPage,
-  summary: () => api.get<AccountSummary>('/accounts/summary.json'),
+  summary: (opts: { account_ids?: number[] } = {}) => {
+    const ids = opts.account_ids
+    const qs = ids && ids.length > 0 ? `?account_ids=${ids.join(',')}` : ''
+    return api.get<AccountSummary>(`/accounts/summary.json${qs}`)
+  },
   movements: (id: number | string) => api.get<{ account: Account; movements: AccountMovement[] }>(`/accounts/${id}/movements.json`).then((r) => r.movements),
   balance: (id: number | string, opts: { as_of?: string; except_transfer_id?: number | string } = {}) => {
     const q = new URLSearchParams()

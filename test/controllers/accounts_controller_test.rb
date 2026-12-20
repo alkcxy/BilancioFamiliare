@@ -106,6 +106,39 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
+  test "summary with account_ids returns rows and totals only for the selected accounts" do
+    Account.destroy_all
+    bank = Account.create!(name: "Banca test", kind: "bank", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
+    cash = Account.create!(name: "Contanti test", kind: "cash", opening_balance: 200, opening_date: Date.new(2026, 1, 1))
+    Account.create!(name: "Broker test", kind: "investment", opening_balance: 5000, opening_date: Date.new(2026, 1, 1))
+    type = Type.create!(name: "Spesa test")
+    Operation.create!(sign: "-", amount: 50, type_id: type.id, user_id: @user.id, account_id: bank.id, date: Date.new(2026, 6, 10))
+
+    get summary_accounts_path(account_ids: "#{bank.id},#{cash.id}"), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal [bank.id, cash.id].sort, json["accounts"].map { |a| a["id"] }.sort
+    assert_equal 950.0, json["totals_by_kind"]["bank"]
+    assert_equal 200.0, json["totals_by_kind"]["cash"]
+    assert_equal 0, json["totals_by_kind"]["investment"]
+    assert_equal 1150.0, json["total_balance"]
+  end
+
+  test "summary account_ids ignores non-numeric entries when at least one id is valid" do
+    account = accounts(:one)
+    get summary_accounts_path(account_ids: "#{account.id},xyz"), headers: @headers, as: :json
+    assert_response :success
+    ids = JSON.parse(response.body)["accounts"].map { |a| a["id"] }
+    assert_equal [account.id], ids
+  end
+
+  test "summary with only invalid account_ids returns 422 with a JSON error" do
+    get summary_accounts_path(account_ids: "abc"), headers: @headers, as: :json
+    assert_response :unprocessable_content
+    assert_equal "application/json", response.media_type
+    assert JSON.parse(response.body)["error"].present?
+  end
+
   test "index paginates with 30 per page by default and exposes total" do
     35.times { |i| Account.create!(name: "Conto #{i}") }
     get accounts_path, headers: @headers, as: :json

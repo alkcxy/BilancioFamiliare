@@ -16,8 +16,17 @@ class AccountsController < ApplicationController
 
   # GET /accounts/summary.json — per-account balances, total, cash balance and totals by kind.
   # cash_balance is the first cash account's balance; totals_by_kind.cash sums all cash accounts.
+  # Optional account_ids (comma-separated) restricts rows and totals to those accounts.
   def summary
     accounts = Account.order(:name).to_a
+    if params[:account_ids].present?
+      ids = params[:account_ids].to_s.split(",").map { |s| Integer(s.strip, exception: false) }.compact
+      if ids.empty?
+        render json: { error: "account_ids must contain at least one valid id" }, status: :unprocessable_content
+        return
+      end
+      accounts = Account.where(id: ids).order(:name).to_a
+    end
     @last_activity = Account.last_activity_map
     @rows = accounts.map { |a| { account: a, balance: a.balance, last_activity: @last_activity[a.id] } }
     @total_balance = @rows.sum { |r| r[:balance] }
