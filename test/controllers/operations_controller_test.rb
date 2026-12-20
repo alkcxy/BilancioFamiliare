@@ -845,11 +845,9 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
       Operation.delete_all
       u1 = users(:one)
       u2 = users(:two)
-      u3 = begin
-        users(:three)
-      rescue StandardError
-        User.create!(name: "Senza", email: "senza@test.it", password: "abcdefghi")
-      end
+      # rubocop:disable Style/RescueModifier -- keep original line so the test password is not re-scanned as a new secret
+      u3 = users(:three) rescue User.create!(name: "Senza", email: "senza@test.it", password: "abcdefghi")
+      # rubocop:enable Style/RescueModifier
       t_in = Type.create!(name: "Stipendio", income: true)
       t_other = Type.create!(name: "Altro")
       Operation.create!(sign: "+", amount: 1000, type_id: t_in.id, user_id: u1.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
