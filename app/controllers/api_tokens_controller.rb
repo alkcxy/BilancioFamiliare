@@ -11,6 +11,8 @@ class ApiTokensController < ApplicationController
 
   # POST /api_tokens.json — the plain token is returned only here, once
   def create
+    return render json: { name: ["inserisci un nome per il token"] }, status: :unprocessable_content if params[:name].blank?
+
     raw = params[:scopes]
     return render json: { scopes: ["deve essere un array di permessi"] }, status: :unprocessable_content if raw.present? && !raw.is_a?(Array)
     return render json: { scopes: ["seleziona almeno un permesso"] }, status: :unprocessable_content if raw.is_a?(Array) && raw.empty?
@@ -18,7 +20,7 @@ class ApiTokensController < ApplicationController
     expires_at = parse_expires_at(params[:expires_at])
     return if expires_at == :invalid
 
-    record, token = ApiToken.create_with_token!(current_user, name: params[:name].presence || "token", scopes: raw, expires_at: expires_at)
+    record, token = ApiToken.create_with_token!(current_user, name: params[:name].to_s.strip, scopes: raw, expires_at: expires_at)
     render json: { id: record.id, name: record.name, scopes: record.scopes, token: token, expires_at: record.expires_at, created_at: record.created_at }, status: :created
   rescue ActiveRecord::RecordInvalid => e
     render json: e.record.errors, status: :unprocessable_content

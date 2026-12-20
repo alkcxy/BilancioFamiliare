@@ -37,7 +37,10 @@ async function request<T>(method: HttpMethod, url: string, body?: unknown): Prom
         }
       }
     } catch {
-      // body was not JSON: keep the HTTP status fallback
+      // body was not JSON (e.g. an HTML error page): make server errors actionable
+      if (response.status >= 500) {
+        message = `Errore del server (HTTP ${response.status}): riprova tra poco; se persiste, controlla i log del server.`
+      }
     }
     throw new Error(message)
   }
