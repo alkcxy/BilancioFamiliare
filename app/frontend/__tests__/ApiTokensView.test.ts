@@ -20,8 +20,9 @@ const GLOBAL_STUBS = {
 }
 
 const TOKENS: ApiToken[] = [
-  { id: 1, name: 'Mistral', scopes: ['operations:create', 'types:read'], last_used_at: '2026-12-03 10:00', revoked_at: null, created_at: '2026-12-01' },
-  { id: 2, name: 'vecchio', scopes: ['types:read'], last_used_at: null, revoked_at: '2026-12-02', created_at: '2026-11-01' },
+  { id: 1, name: 'Mistral', scopes: ['operations:create', 'types:read'], last_used_at: '2026-12-03 10:00', revoked_at: null, expires_at: null, created_at: '2026-12-01' },
+  { id: 2, name: 'vecchio', scopes: ['types:read'], last_used_at: null, revoked_at: '2026-12-02', expires_at: null, created_at: '2026-11-01' },
+  { id: 3, name: 'scaduto', scopes: ['types:read'], last_used_at: null, revoked_at: null, expires_at: '2020-01-01T00:00:00Z', created_at: '2019-12-01' },
 ]
 
 describe('ApiTokensView', () => {
@@ -40,9 +41,10 @@ describe('ApiTokensView', () => {
     expect(wrapper.text()).toContain('operations:create')
     expect(wrapper.text()).toContain('revocato')
     expect(wrapper.text()).not.toContain('token_digest')
-    // revoke button only on active tokens
+    expect(wrapper.text()).toContain('scaduto')
+    // revoke button on active (non-revoked) tokens: Mistral + scaduto
     const revokeButtons = wrapper.findAll('button').filter((b) => b.text() === 'Revoca')
-    expect(revokeButtons.length).toBe(1)
+    expect(revokeButtons.length).toBe(2)
   })
 
   it('creates a token with read-only scopes by default and shows the plain token once', async () => {
@@ -54,7 +56,7 @@ describe('ApiTokensView', () => {
     await wrapper.find('#token-create').trigger('click')
     await flushPromises()
 
-    expect(mocks.post).toHaveBeenCalledWith('AI nuova', expect.arrayContaining(['types:read']))
+    expect(mocks.post).toHaveBeenCalledWith('AI nuova', expect.arrayContaining(['types:read']), undefined)
     expect(mocks.post.mock.calls[0][1]).not.toContain('operations:create')
     expect(wrapper.text()).toContain('PLAIN-TOKEN-123')
     // the plain token is not persisted in the list
@@ -121,6 +123,17 @@ describe('ApiTokensView', () => {
     expect(wrapper.text()).toContain('rete giu')
   })
 
+  it('offers accounts:* and transfers:* scopes in the checkboxes, and never any destroy scope', async () => {
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    const values = wrapper.findAll('input[type="checkbox"]').map((i) => i.attributes('value')).filter(Boolean)
+    for (const s of ['accounts:read', 'accounts:create', 'accounts:update', 'transfers:read', 'transfers:create', 'transfers:update']) {
+      expect(values).toContain(s)
+    }
+    expect(values.some((v) => v!.includes('destroy'))).toBe(false)
+  })
+
   it('create does not re-fetch the list (uses the POST response)', async () => {
     mocks.post.mockResolvedValue({ id: 3, name: 'AI nuova', scopes: ['types:read'], token: 'T', created_at: '2026-12-03' })
     const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
@@ -133,5 +146,119 @@ describe('ApiTokensView', () => {
 
     expect(mocks.getList).toHaveBeenCalledTimes(1)
     expect(wrapper.text()).toContain('AI nuova')
+  })
+
+  it('groups scopes by type with a group checkbox per group', async () => {
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    for (const key of ['operations', 'types', 'accounts', 'transfers', 'withdrawals', 'users']) {
+      expect(wrapper.find(`#group-${key}`).exists()).toBe(true)
+    }
+    expect(wrapper.text()).toContain('Operazioni')
+    expect(wrapper.text()).toContain('Conti')
+    expect(wrapper.text()).toContain('Trasferimenti')
+  })
+
+  it('group checkbox selects and deselects the whole group', async () => {
+    mocks.post.mockResolvedValue({ id: 3, name: 't', scopes: [], token: 'T', created_at: '2026-12-03' })
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+    await wrapper.find('#token-name').setValue('t')
+
+    const group = wrapper.find('#group-accounts')
+    expect((group.element as HTMLInputElement).checked).toBe(false)
+    await group.setValue(true)
+    expect((group.element as HTMLInputElement).checked).toBe(true)
+
+    await wrapper.find('#token-create').trigger('click')
+    await flushPromises()
+    const scopes = mocks.post.mock.calls[0][1] as string[]
+    expect(scopes).toEqual(expect.arrayContaining(['accounts:create', 'accounts:update', 'accounts:read']))
+
+    // deselecting the group removes its scopes
+    await wrapper.find('#group-accounts').setValue(false)
+    await wrapper.find('#token-name').setValue('t')
+    await wrapper.find('#token-create').trigger('click')
+    await flushPromises()
+    const scopes2 = mocks.post.mock.calls[1][1] as string[]
+    expect(scopes2).not.toContain('accounts:read')
+    expect(scopes2).not.toContain('accounts:create')
+  })
+
+  it('group checkbox is indeterminate when only some scopes of the group are selected', async () => {
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    await wrapper.find('#scope-operations-create').setValue(true)
+    const group = wrapper.find('#group-operations')
+    expect((group.element as HTMLInputElement).indeterminate).toBe(true)
+    expect((group.element as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('"Tutti i permessi" selects everything and toggles back to none', async () => {
+    mocks.post.mockResolvedValue({ id: 3, name: 't', scopes: [], token: 'T', created_at: '2026-12-03' })
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+    await wrapper.find('#token-name').setValue('t')
+
+    const all = wrapper.find('#scope-all')
+    expect((all.element as HTMLInputElement).checked).toBe(false)
+    await all.setValue(true)
+    expect((all.element as HTMLInputElement).checked).toBe(true)
+
+    await wrapper.find('#token-create').trigger('click')
+    await flushPromises()
+    const scopes = mocks.post.mock.calls[0][1] as string[]
+    expect(scopes).toHaveLength(16)
+    expect(scopes).toContain('users:read')
+    expect(scopes).toContain('transfers:update')
+
+    await wrapper.find('#scope-all').setValue(false)
+    expect((wrapper.find('#scope-all').element as HTMLInputElement).checked).toBe(false)
+    expect((wrapper.find('#scope-operations-read').element as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('has an optional expiry date field and sends expires_at on create', async () => {
+    mocks.post.mockResolvedValue({ id: 4, name: 't', scopes: ['types:read'], token: 'T', expires_at: '2027-01-31T23:59:59.000Z', created_at: '2026-12-20' })
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    const expires = wrapper.find('#token-expires')
+    expect(expires.exists()).toBe(true)
+    await wrapper.find('#token-name').setValue('t')
+    await expires.setValue('2027-01-31')
+    await wrapper.find('#token-create').trigger('click')
+    await flushPromises()
+
+    expect(mocks.post.mock.calls[0][2]).toBe('2027-01-31')
+    expect(wrapper.text()).toMatch(/31\/0?1\/2027/)
+  })
+
+  it('shows "mai" for tokens without expiry', async () => {
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+    expect(wrapper.text()).toContain('mai')
+  })
+
+  it('without a name shows a clear error and does not call the API', async () => {
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    await wrapper.find('#token-create').trigger('click')
+    await flushPromises()
+
+    expect(mocks.post).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Inserisci un nome per il token')
+  })
+
+  it('links the api-operations.md doc in the repo', async () => {
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    const link = wrapper.find('a[href*="docs/api-operations.md"]')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('href')).toBe('https://github.com/alkcxy/BilancioFamiliare/blob/master/docs/api-operations.md')
+    expect(link.attributes('target')).toBe('_blank')
   })
 })

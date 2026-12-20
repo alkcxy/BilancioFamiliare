@@ -25,6 +25,9 @@ BilancioFamiliare is a family budget management application. It features a Ruby 
 ### Common Commands
 
 ```bash
+# After cloning, once: install the local git hooks (pre-push lint on changed files)
+bin/install-hooks
+
 # Start the full stack
 docker compose up
 
@@ -77,7 +80,7 @@ The Rails 5.2 → 8.1 upgrade and the AngularJS → Vue 3/Vite rewrite (PR #84) 
 - **Backend:** Standard Rails conventions. Models use `before_save` hooks to normalize `year`, `month`, `day` columns for efficient querying.
 - **New business logic lives in the backend, never in the frontend.** For new work, totals, averages, balances and summaries are computed server-side and sent ready to render — add/extend a JSON endpoint instead of recomputing client-side. Known debt: display-level totals in `TableMonth`/`TableYear`/`YearView`/`WithdrawalShow`/`OperationForm` (via `sumAmounts` in `app/frontend/utils/operationsGrouping.ts`) still compute client-side; tracked as follow-up stories, don't refactor incidentally.
 - **Frontend:** Vue 3 SFCs in `app/frontend/` (entry point `app/frontend/entrypoints/application.ts`), served via `vite_javascript_tag` from the `vue` layout (`app/views/layouts/vue.html.erb`).
-- **API/Auth:** JWT (token in `sessionStorage`, sent through the `lib/api.ts` fetch wrapper and the `stores/auth.ts` Pinia store) plus Authelia SSO (`SsoController`; see `docs/authelia-production-setup.md`).
+- **API/Auth:** JWT (token in `sessionStorage`, sent through the `lib/api.ts` fetch wrapper and the `stores/auth.ts` Pinia store) plus Authelia SSO (`SsoController`; see `docs/authelia-production-setup.md`). Personal API tokens (`ApiToken`, Bearer) are **default-deny**: only actions listed in `API_TOKEN_ACTION_SCOPES` (`application_controller.rb`) with a matching scope in `ApiToken::SCOPES` are reachable; `destroy` actions are never token-reachable (session JWT only). **Every new model/controller/action must be evaluated for token access**: add the scope(s) to `ApiToken::SCOPES`, map the action in `API_TOKEN_ACTION_SCOPES`, expose the scope in the `ApiTokensView.vue` `ALL_SCOPES` checkboxes, update `docs/api-operations.md`, and add Rails tests (403 without scope, 200/201 with scope).
 - **Naming:** Model names are English (`Operation`, `Withdrawal`), but some DB/domain terminology uses Italian context (`Bilancio`, `Operazioni`).
 - **Docker strategy:** Build immutable images with `--no-cache` to avoid volume-mount dependency conflicts. `Gemfile` uses `source 'http://rubygems.org'` to bypass SSL issues.
 

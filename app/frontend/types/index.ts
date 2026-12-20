@@ -300,6 +300,7 @@ export interface ApiToken {
   scopes: string[]
   last_used_at: string | null
   revoked_at: string | null
+  expires_at: string | null
   created_at: string
 }
 

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Pre-push: lint the files changed in this branch, mirroring the PR merge gate.
+# Uses the running Docker stack only when it mounts the current worktree;
+# otherwise it warns and lets the push through (CI will re-run the checks).
+set -u
+
+COMMON_DIR=$(git rev-parse --git-common-dir)
+REPO_ROOT=$(cd "$COMMON_DIR/.." && pwd)
+TOP=$(git rev-parse --show-toplevel)
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+BASE=${BASE_REF:-origin/master}
+
+cd "$TOP" || exit 1
+
+changed=$(git diff --name-only "$BASE...HEAD" 2>/dev/null || true)
+[ -z "$changed" ] && exit 0
+
+fe=$(echo "$changed" | grep -E '\.(ts|vue)$' || true)
+rb=$(echo "$changed" | grep -E '\.rb$' | grep -v '^db/schema\.rb$' || true)
+[ -z "$fe" ] && [ -z "$rb" ] && exit 0
+
+if ! docker compose -f "$REPO_ROOT/docker-compose.yml" ps --format '{{.Name}}' 2>/dev/null | grep -q .; then
+  echo "pre-push: stack docker non attivo, salto il lint locale (la CI lo rifà)" >&2
+  exit 0
+fi
+
+# in a worktree /bilancio/.git is a file pointing at .git/worktrees/<name>
+TOP_NAME=$(basename "$TOP")
+mounted_gitdir=$(docker compose -f "$REPO_ROOT/docker-compose.yml" exec -T web sh -c 'cat /bilancio/.git 2>/dev/null' 2>/dev/null | tr -d '[:space:]')
+case "$mounted_gitdir" in
+  *"worktrees/$TOP_NAME") ;;
+  *)
+    echo "pre-push: lo stack non monta questo worktree ($TOP_NAME): salto il lint locale (la CI lo rifà)" >&2
+    exit 0
+    ;;
+esac
+
+fail=0
+if [ -n "$fe" ]; then
+  echo "pre-push: ESLint sui file frontend cambiati..."
+  docker compose -f "$REPO_ROOT/docker-compose.yml" exec -T web yarn eslint $fe || fail=1
+fi
+if [ -n "$rb" ]; then
+  echo "pre-push: RuboCop sui file ruby cambiati..."
+  docker compose -f "$REPO_ROOT/docker-compose.yml" exec -T web bundle exec rubocop --force-exclusion $rb || fail=1
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "pre-push: lint FALLITO, push bloccata. Correggi gli errori e riprova." >&2
+  exit 1
+fi
+echo "pre-push: lint OK"
+exit 0
