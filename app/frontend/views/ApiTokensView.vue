@@ -57,7 +57,7 @@ async function revoke(id: number) {
 
 async function copyToken() {
   if (!createdToken.value) return
-  let ok = false
+  let ok: boolean
   try {
     await navigator.clipboard.writeText(createdToken.value)
     ok = true
