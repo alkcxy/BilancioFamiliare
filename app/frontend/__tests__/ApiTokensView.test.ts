@@ -152,9 +152,10 @@ describe('ApiTokensView', () => {
     const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
     await flushPromises()
 
-    for (const key of ['operations', 'types', 'accounts', 'transfers', 'withdrawals', 'users']) {
+    for (const key of ['operations', 'types', 'accounts', 'transfers', 'users']) {
       expect(wrapper.find(`#group-${key}`).exists()).toBe(true)
     }
+    expect(wrapper.find('#group-withdrawals').exists()).toBe(false)
     expect(wrapper.text()).toContain('Operazioni')
     expect(wrapper.text()).toContain('Conti')
     expect(wrapper.text()).toContain('Trasferimenti')
@@ -210,7 +211,7 @@ describe('ApiTokensView', () => {
     await wrapper.find('#token-create').trigger('click')
     await flushPromises()
     const scopes = mocks.post.mock.calls[0][1] as string[]
-    expect(scopes).toHaveLength(16)
+    expect(scopes).toHaveLength(13)
     expect(scopes).toContain('users:read')
     expect(scopes).toContain('transfers:update')
 

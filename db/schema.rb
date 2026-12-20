@@ -40,15 +40,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_054028) do
     t.index ["user_id"], name: "index_api_tokens_on_user_id"
   end
 
-  create_table "operation_withdrawals", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
-    t.bigint "operation_id", null: false
-    t.bigint "withdrawal_id", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["operation_id", "withdrawal_id"], name: "index_operation_withdrawals_on_operation_id_and_withdrawal_id", unique: true
-    t.index ["withdrawal_id"], name: "fk_rails_abbe90ea9e"
-  end
-
   create_table "operations", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.text "note"
     t.string "sign", null: false
@@ -152,31 +143,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_054028) do
     t.index ["name"], name: "index_users_on_name", length: 191
   end
 
-  create_table "withdrawals", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
-    t.decimal "amount", precision: 12, scale: 2, null: false
-    t.date "date", null: false
-    t.text "note"
-    t.integer "year", null: false
-    t.integer "month", null: false
-    t.integer "day", null: false
-    t.integer "user_id", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.boolean "complete", default: false
-    t.boolean "archive", default: false
-    t.boolean "auto", default: false, null: false
-    t.bigint "account_id"
-    t.index ["account_id"], name: "index_withdrawals_on_account_id"
-    t.index ["day"], name: "index_withdrawals_on_day"
-    t.index ["month"], name: "index_withdrawals_on_month"
-    t.index ["user_id"], name: "index_withdrawals_on_user_id"
-    t.index ["year"], name: "index_withdrawals_on_year"
-  end
-
   add_foreign_key "accounts", "users"
   add_foreign_key "api_tokens", "users", on_delete: :cascade
-  add_foreign_key "operation_withdrawals", "operations", on_delete: :cascade
-  add_foreign_key "operation_withdrawals", "withdrawals", on_delete: :cascade
   add_foreign_key "operations", "accounts"
   add_foreign_key "operations", "types"
   add_foreign_key "operations", "users"
@@ -184,5 +152,4 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_054028) do
   add_foreign_key "transfers", "accounts", column: "from_account_id"
   add_foreign_key "transfers", "accounts", column: "to_account_id"
   add_foreign_key "transfers", "users"
-  add_foreign_key "withdrawals", "accounts", on_delete: :nullify
 end

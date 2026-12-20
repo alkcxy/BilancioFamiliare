@@ -27,30 +27,6 @@ class Operation < ApplicationRecord
   # touch: keeps the master's cache fresh when a child is created/destroyed (realize, materialize)
   belongs_to :source_operation, class_name: "Operation", optional: true, touch: true
   has_many :realized_operations, class_name: "Operation", foreign_key: :source_operation_id, dependent: :nullify
-  has_many :operation_withdrawals, dependent: :destroy
-  has_many :withdrawals, through: :operation_withdrawals
-
-  # Keep the jbuilder caches fresh when the operation itself changes: the
-  # linked withdrawals (their JSON embeds remaining) and the other operations
-  # linked to the same withdrawals (their JSON embeds the withdrawals' remaining)
-  after_save :touch_withdrawals_and_siblings
-  after_create :create_auto_withdrawal_for_cash_income
-  before_destroy :collect_auto_withdrawal_ids, prepend: true
-  after_destroy :destroy_orphaned_auto_withdrawals
-
-  def touch_withdrawals_and_siblings
-    ids = withdrawal_ids
-    return if ids.empty?
-
-    Withdrawal.where(id: ids).find_each do |w|
-      w.sync_complete_flag!
-      w.touch
-    end
-    Operation.joins(:operation_withdrawals)
-             .where(operation_withdrawals: { withdrawal_id: ids })
-             .where.not(id: id)
-             .update_all(updated_at: Time.current)
-  end
 
   validates :note, length: { maximum: 4000 }, presence: false
   validates :sign, presence: true
@@ -62,10 +38,8 @@ class Operation < ApplicationRecord
   validates :account_id, presence: true, on: :create
 
   validate :type_must_be_enabled
-  validate :withdrawals_must_be_spendable
   validate :account_cannot_be_removed, on: :update
   validate :account_balance_stays_non_negative
-  before_validation :auto_link_cash_withdrawals_fifo, on: :create
 
   def type_must_be_enabled
     return unless will_save_change_to_type_id? && type && type.disabled == true
@@ -91,55 +65,6 @@ class Operation < ApplicationRecord
     projected = account.balance(date) - amount.to_f
     projected += amount.to_f if persisted? && account_id == account_id_was
     errors.add(:account_id, "saldo del conto insufficiente") if projected.negative?
-  end
-
-  # From the account's opening_date on, cash movements are tracked via transfers
-  # and the account balance; the old withdrawal link/auto-withdrawal stays for
-  # the pre-opening history only.
-  def cash_new_flow?
-    account&.cash? && date.present? && account.opening_date.present? && date >= account.opening_date
-  end
-
-  # Expenses: withdrawals must exist, same user, not complete, and cover the
-  # amount (rows locked to avoid deadlocks). Incomes may link one existing
-  # withdrawal with matching amount, not already linked to another income.
-  def withdrawals_must_be_spendable
-    all_ids = withdrawal_ids.uniq
-    return if all_ids.blank?
-
-    selected = Withdrawal.where(id: all_ids).lock.order(:id).to_a
-    if selected.size != all_ids.size
-      errors.add(:withdrawal_ids, "prelievo non trovato")
-      return
-    end
-    already_linked_ids = persisted? ? OperationWithdrawal.where(operation_id: id).pluck(:withdrawal_id).to_set : Set.new
-    income_linked_ids = OperationWithdrawal.linked_to_income(except_operation_id: id).pluck(:withdrawal_id).to_set
-    selected.each do |w|
-      if w.user_id != user_id
-        errors.add(:withdrawal_ids, "prelievo di un altro utente")
-        next
-      end
-      errors.add(:withdrawal_ids, "il prelievo non corrisponde all'importo dell'entrata") if sign == "+" && w.amount != amount
-      # existing links may stay even if the withdrawal became complete in the meantime
-      next if already_linked_ids.include?(w.id)
-
-      errors.add(:withdrawal_ids, "prelievo completo") if w.complete?
-      next unless sign == "+"
-
-      errors.add(:withdrawal_ids, "prelievo già associato a un'altra entrata") if income_linked_ids.include?(w.id)
-    end
-    return if errors[:withdrawal_ids].any?
-
-    if sign == "+" && all_ids.size > 1
-      errors.add(:withdrawal_ids, "un'entrata può collegare un solo prelievo")
-      return
-    end
-    return unless sign == "-"
-
-    remaining = selected.sum { |w| w.remaining_amount(except: self).to_f }
-    return unless remaining < amount.to_f
-
-    errors.add(:withdrawal_ids, "i prelievi selezionati non coprono l'importo")
   end
 
   scope :by_month_and_sign, lambda { |year, month, sign|
@@ -849,49 +774,6 @@ class Operation < ApplicationRecord
     names = Type.where(id: sums.keys).index_by(&:id)
     sums.map { |master_id, amount| { type_id: master_id, name: names[master_id]&.name || "Altro", amount: amount.to_f } }
         .sort_by { |row| -row[:amount] }
-  end
-
-  # A cash expense with no explicit withdrawals draws from the user's open
-  # withdrawals FIFO (oldest first) until the amount is covered.
-  def auto_link_cash_withdrawals_fifo
-    return if cash_new_flow?
-    return if sign != "-" || !account&.cash? || amount.blank? || withdrawal_ids.any?
-
-    open_withdrawals = Withdrawal.where(user_id: user_id, complete: false, archive: false)
-                                 .includes(:operations).order(:date, :id)
-                                 .select { |w| w.remaining_amount.positive? }
-    covered = 0.0
-    selected = []
-    open_withdrawals.each do |w|
-      break if covered >= amount.to_f
-
-      selected << w.id
-      covered += w.remaining_amount.to_f
-    end
-    self.withdrawal_ids = selected
-  end
-
-  # A cash income on a cash account automatically becomes a withdrawal
-  # linked back to the operation, so the money is tracked from the start.
-  # Skipped when the income is linked to an existing withdrawal instead.
-  def create_auto_withdrawal_for_cash_income
-    return if cash_new_flow?
-    return unless sign == "+" && account&.cash?
-    return if withdrawal_ids.any?
-
-    withdrawal = Withdrawal.create!(user: user, amount: amount, date: date, note: note, account: account, auto: true)
-    operation_withdrawals.create!(withdrawal: withdrawal)
-  end
-
-  def collect_auto_withdrawal_ids
-    @auto_withdrawal_ids = withdrawals.where(auto: true).ids
-  end
-
-  # Once the join rows are gone, an auto withdrawal with no operations left is removed.
-  def destroy_orphaned_auto_withdrawals
-    Withdrawal.where(id: @auto_withdrawal_ids).find_each do |w|
-      w.destroy if w.auto? && !OperationWithdrawal.exists?(withdrawal_id: w.id)
-    end
   end
 
   before_save do

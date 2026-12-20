@@ -3,11 +3,11 @@ class ApiToken < ApplicationRecord
     operations:create operations:update operations:read
     types:create types:update types:read
     accounts:create accounts:update accounts:read
+    accounts:create accounts:update accounts:read
     transfers:create transfers:update transfers:read
-    withdrawals:create withdrawals:update withdrawals:read
     users:read
   ].freeze
-  DEFAULT_SCOPES = %w[types:read users:read operations:read withdrawals:read].freeze
+  DEFAULT_SCOPES = %w[types:read users:read operations:read].freeze
 
   belongs_to :user
 

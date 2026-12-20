@@ -2,7 +2,6 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { parseCsv, inferSign } from '../../lib/csvParser'
 import { operationService } from '../../services/operationService'
-import { withdrawalService } from '../../services/withdrawalService'
 import { typeService } from '../../services/typeService'
 import { userService } from '../../services/userService'
 import { accountService } from '../../services/accountService'
@@ -36,7 +35,6 @@ type DuplicateMatch = {
   sign?: string; type_name?: string | null; user_name?: string | null
 }
 type SavedOperation = { id: number; date: string; note: string; amount: number; sign: string; type: { name: string }; user: { name: string }; action: 'created' | 'updated' }
-type SavedWithdrawal = { id: number; date: string; note: string; amount: number; action: 'created' | 'updated' }
 type Row = {
   date: string
   note: string
@@ -52,48 +50,27 @@ type Row = {
   checkingDuplicates: boolean
 }
 
-type WithdrawalRow = {
-  date: string
-  amount: string
-  note: string
-  userId: number | null
-  selected: boolean
-  complete: boolean
-  archive: boolean
-  duplicates: DuplicateMatch[] | null
-  selectedDuplicate: DuplicateMatch | null
-  updateExisting: boolean
-  checkingDuplicates: boolean
-  rawNote?: string
-}
-
 const rows = ref<Row[]>([])
-const withdrawalRows = ref<WithdrawalRow[]>([])
 const skippedRows = ref<Row[]>([])
 const skippedOpen = ref(false)
-const savedResult = ref<{ operations: SavedOperation[]; withdrawals: SavedWithdrawal[] } | null>(null)
+const savedResult = ref<{ operations: SavedOperation[] } | null>(null)
 
 // ── Duplicate comparison modal ──────────────────────────────────────────────
-type ModalEntry =
-  | { kind: 'operation'; row: Row; contextualMatches: DuplicateMatch[] | null; loadingContextual: boolean }
-  | { kind: 'withdrawal'; row: WithdrawalRow; contextualMatches: DuplicateMatch[] | null; loadingContextual: boolean }
+type ModalEntry = { row: Row; contextualMatches: DuplicateMatch[] | null; loadingContextual: boolean }
 const modalEntry = ref<ModalEntry | null>(null)
 
-async function openDuplicateModal(kind: 'operation' | 'withdrawal', row: Row | WithdrawalRow): Promise<void> {
-  modalEntry.value = { kind, row, contextualMatches: null, loadingContextual: true } as ModalEntry
+async function openDuplicateModal(row: Row): Promise<void> {
+  modalEntry.value = { row, contextualMatches: null, loadingContextual: true }
   const currentEntry = modalEntry.value
   try {
-    const endpoint = kind === 'operation'
-      ? '/operations/check_contextual.json'
-      : '/withdrawals/check_contextual.json'
     const payload: Record<string, unknown> = {
       date: row.date,
       amount: parseFloat(row.amount),
       note: row.note,
+      type_id: row.typeId,
     }
-    if (kind === 'operation') payload.type_id = (row as Row).typeId
     const excludeIds = (row.duplicates ?? []).map(d => d.id)
-    const result: DuplicateMatch[] = await api.post(endpoint, { row: payload, exclude_ids: excludeIds })
+    const result: DuplicateMatch[] = await api.post('/operations/check_contextual.json', { row: payload, exclude_ids: excludeIds })
     if (modalEntry.value === currentEntry) currentEntry.contextualMatches = result ?? []
   } catch {
     if (modalEntry.value === currentEntry) currentEntry.contextualMatches = []
@@ -116,7 +93,6 @@ function applyGlobalType() {
 function applyGlobalUser() {
   if (globalUserId.value) {
     rows.value.forEach(r => { r.userId = globalUserId.value })
-    withdrawalRows.value.forEach(r => { r.userId = globalUserId.value })
     skippedRows.value.forEach(r => { r.userId = globalUserId.value })
   }
 }
@@ -145,7 +121,6 @@ async function onFile(e: Event) {
   if (!file) return
   errors.value = []
   rows.value = []
-  withdrawalRows.value = []
   skippedRows.value = []
   skippedOpen.value = false
   showColMapper.value = false
@@ -177,7 +152,7 @@ async function extractWithAI(file: File) {
       note: string
       sign: '+' | '-'
       amount: string
-      kind?: 'operation' | 'withdrawal' | 'skip'
+      kind?: 'operation' | 'skip'
       type_name?: string | null
     }[] = await resp.json()
 
@@ -198,24 +173,8 @@ async function extractWithAI(file: File) {
         rawNote: r.note,
       }))
 
-    withdrawalRows.value = extracted
-      .filter(r => r.kind === 'withdrawal')
-      .map(r => ({
-        date: r.date,
-        amount: r.amount,
-        note: r.note,
-        userId: globalUserId.value,
-        selected: true,
-        complete: false,
-        archive: false,
-        duplicates: null,
-        selectedDuplicate: null,
-        updateExisting: false,
-        checkingDuplicates: false,
-      }))
-
     rows.value = extracted
-      .filter(r => !r.kind || r.kind === 'operation')
+      .filter(r => r.kind !== 'skip')
       .map(r => ({
         date: r.date,
         note: r.note,
@@ -231,7 +190,7 @@ async function extractWithAI(file: File) {
         checkingDuplicates: false,
       }))
     autoDeselectInternal()
-    await Promise.all([checkDuplicates(), checkWithdrawalDuplicates()])
+    await checkDuplicates()
   } catch {
     errors.value.push("Errore di rete durante l'estrazione.")
   } finally {
@@ -311,16 +270,6 @@ onUnmounted(() => {
   _dupTimers.clear()
 })
 
-function scheduleWithdrawalDuplicatesCheck(row: WithdrawalRow) {
-  const existing = _dupTimers.get(row)
-  if (existing) clearTimeout(existing)
-  row.checkingDuplicates = true
-  _dupTimers.set(row, setTimeout(async () => {
-    _dupTimers.delete(row)
-    await checkWithdrawalDuplicates(row)
-  }, 2000))
-}
-
 async function checkDuplicates(triggeringRow?: Row) {
   const eligible = [
     ...rows.value.map((r, i) => ({ source: 'rows' as const, i, row: r })),
@@ -389,62 +338,6 @@ async function checkDuplicates(triggeringRow?: Row) {
   }
 }
 
-async function checkWithdrawalDuplicates(triggeringRow?: WithdrawalRow) {
-  const eligible = withdrawalRows.value
-    .map((r, i) => ({ i, row: r }))
-    .filter(({ row }) => row.date && row.amount && !row.updateExisting)
-
-  if (!eligible.length) return
-
-  const firstTimeCheck = new Set(eligible.filter(e => e.row.duplicates === null).map(e => e.row))
-  const prevSelected = new Map(eligible.map(e => [e.row, e.row.selectedDuplicate]))
-
-  if (triggeringRow) triggeringRow.checkingDuplicates = true
-  try {
-    const payload = eligible.map(({ row }) => ({
-      date: row.date,
-      amount: parseFloat(row.amount),
-      note: row.note,
-    }))
-    const results: { index: number; matches: DuplicateMatch[] }[] = await api.post(
-      '/withdrawals/check_duplicates.json',
-      { rows: payload },
-    )
-
-    const rowsWithNewMatches = new Set(
-      results.flatMap(({ index }) => {
-        const realIndex = eligible[index]?.i
-        return realIndex !== undefined ? [withdrawalRows.value[realIndex]] : []
-      })
-    )
-
-    withdrawalRows.value.forEach(r => {
-      if (r.duplicates !== null && !r.updateExisting) {
-        if (modalEntry.value?.row === r && !rowsWithNewMatches.has(r)) closeDuplicateModal()
-        if (r.duplicates.some(d => d.kind === 'probable') && !rowsWithNewMatches.has(r)) r.selected = true
-        r.duplicates = null
-        r.selectedDuplicate = null
-      }
-    })
-
-    results.forEach(({ index, matches }) => {
-      const entry = eligible[index]
-      if (!entry) return
-      const row = withdrawalRows.value[entry.i]
-      row.duplicates = matches
-      const prev = prevSelected.get(entry.row)
-      const preserved = prev ? matches.find(m => m.id === prev.id) : null
-      row.selectedDuplicate = preserved ?? matches.find(m => m.kind === 'probable') ?? matches[0] ?? null
-      if (matches.some(m => m.kind === 'probable') && firstTimeCheck.has(entry.row))
-        row.selected = false
-    })
-  } catch {
-    // silently ignore
-  } finally {
-    if (triggeringRow) triggeringRow.checkingDuplicates = false
-  }
-}
-
 function onOpUpdateExistingChange(row: Row) {
   if (row.updateExisting) {
     row.selected = true
@@ -452,16 +345,6 @@ function onOpUpdateExistingChange(row: Row) {
     row.duplicates = null
     row.selectedDuplicate = null
     scheduleBatchDuplicatesCheck()
-  }
-}
-
-function onWdUpdateExistingChange(row: WithdrawalRow) {
-  if (row.updateExisting) {
-    row.selected = true
-  } else {
-    row.duplicates = null
-    row.selectedDuplicate = null
-    checkWithdrawalDuplicates()
   }
 }
 
@@ -480,9 +363,8 @@ async function submit() {
     ...rows.value.filter(r => r.selected),
     ...skippedRows.value.filter(r => r.selected),
   ]
-  const selectedWithdrawals = withdrawalRows.value.filter(r => r.selected)
 
-  if (!selectedOps.length && !selectedWithdrawals.length) {
+  if (!selectedOps.length) {
     errors.value.push('Nessuna riga selezionata.')
     return
   }
@@ -492,10 +374,6 @@ async function submit() {
   }
   if (selectedOps.some(r => !r.userId)) {
     errors.value.push('Alcune operazioni selezionate non hanno un utente.')
-    return
-  }
-  if (selectedWithdrawals.some(r => !r.userId)) {
-    errors.value.push('Alcuni prelievi selezionati non hanno un utente.')
     return
   }
 
@@ -512,17 +390,7 @@ async function submit() {
       note: prefix + (r.note || r.rawNote),
       raw_note: r.rawNote,
     })
-    const wdPayload = (r: WithdrawalRow) => ({
-      date: r.date,
-      amount: parseFloat(r.amount),
-      note: prefix + (r.note || r.rawNote),
-      user_id: r.userId!,
-      account_id: sourceAccountId.value,
-      complete: r.complete,
-      archive: r.archive,
-    })
     const allOps: SavedOperation[] = []
-    const allWithdrawals: SavedWithdrawal[] = []
 
     // Operations: split create vs update
     const toCreateOps = selectedOps.filter(r => !(r.updateExisting && r.selectedDuplicate))
@@ -549,37 +417,7 @@ async function submit() {
       }))
     }
 
-    // Withdrawals: split create vs update
-    const toCreateW = selectedWithdrawals.filter(r => !(r.updateExisting && r.selectedDuplicate))
-    const toUpdateW = selectedWithdrawals.filter(r => r.updateExisting && r.selectedDuplicate)
-
-    if (toCreateW.length) {
-      const results = await Promise.all(toCreateW.map(r =>
-        withdrawalService.post(wdPayload(r))
-      ))
-      results.forEach(w => allWithdrawals.push({
-        id: w.id,
-        date: String(w.date ?? `${w.year}-${String(w.month).padStart(2,'0')}-${String(w.day).padStart(2,'0')}`),
-        note: w.note ?? '',
-        amount: Number(w.amount),
-        action: 'created',
-      }))
-    }
-
-    if (toUpdateW.length) {
-      const results = await Promise.all(toUpdateW.map(r =>
-        withdrawalService.put(r.selectedDuplicate!.id, wdPayload(r))
-      ))
-      results.forEach(w => allWithdrawals.push({
-        id: w.id,
-        date: String(w.date ?? `${w.year}-${String(w.month).padStart(2,'0')}-${String(w.day).padStart(2,'0')}`),
-        note: w.note ?? '',
-        amount: Number(w.amount),
-        action: 'updated',
-      }))
-    }
-
-    savedResult.value = { operations: allOps, withdrawals: allWithdrawals }
+    savedResult.value = { operations: allOps }
   } catch {
     errors.value.push("Errore durante l'importazione. Riprova.")
   } finally {
@@ -590,32 +428,24 @@ async function submit() {
 const selectedCount = computed(() =>
   rows.value.filter(r => r.selected).length + skippedRows.value.filter(r => r.selected).length)
 const probableCount = computed(() =>
-  [...rows.value, ...withdrawalRows.value, ...skippedRows.value].filter(r => r.duplicates?.some(d => d.kind === 'probable')).length)
+  [...rows.value, ...skippedRows.value].filter(r => r.duplicates?.some(d => d.kind === 'probable')).length)
 const possibleCount = computed(() =>
-  [...rows.value, ...withdrawalRows.value, ...skippedRows.value].filter(r => r.duplicates?.some(d => d.kind === 'possible') && !r.duplicates.some(d => d.kind === 'probable')).length)
-const withdrawalSelectedCount = computed(() => withdrawalRows.value.filter(r => r.selected).length)
+  [...rows.value, ...skippedRows.value].filter(r => r.duplicates?.some(d => d.kind === 'possible') && !r.duplicates.some(d => d.kind === 'probable')).length)
 const importLabel = computed(() => {
-  const parts: string[] = []
-  if (selectedCount.value) parts.push(`${selectedCount.value} operazioni`)
-  if (withdrawalSelectedCount.value) parts.push(`${withdrawalSelectedCount.value} prelievi`)
-  return parts.join(' e ') || '0 elementi'
+  return `${selectedCount.value} operazioni`
 })
 const hasAnything = computed(() =>
-  rows.value.length > 0 || withdrawalRows.value.length > 0 || skippedRows.value.length > 0)
+  rows.value.length > 0 || skippedRows.value.length > 0)
 
 defineExpose({
   rows,
-  withdrawalRows,
   skippedRows,
   skippedOpen,
   modalEntry,
   autoDeselectInternal,
   checkDuplicates,
-  checkWithdrawalDuplicates,
   scheduleDuplicatesCheck,
-  scheduleWithdrawalDuplicatesCheck,
   onOpUpdateExistingChange,
-  onWdUpdateExistingChange,
   openDuplicateModal,
   closeDuplicateModal,
   selectDuplicate,
@@ -632,7 +462,7 @@ defineExpose({
       <strong>Come funziona</strong>
       <ol class="mb-0 mt-1">
         <li>Carica uno <strong>screenshot, PDF</strong> o <strong>CSV</strong> dell'estratto conto.</li>
-        <li>Le transazioni vengono estratte automaticamente, con categoria assegnata e prelievi ATM separati.</li>
+        <li>Le transazioni vengono estratte automaticamente, con categoria assegnata.</li>
         <li>I movimenti interni al conto (trasferimenti tra spazi o sotto-conti dello stesso istituto) vengono scartati automaticamente e nascosti in un pannello collassato in fondo alla pagina, da cui puoi comunque recuperarli.</li>
         <li>
           Viene eseguito un controllo automatico dei duplicati su ogni riga:
@@ -743,7 +573,6 @@ defineExpose({
               <span class="badge bg-primary me-1">{{ selectedCount }} selezionate</span>
               <span v-if="probableCount" class="badge bg-warning text-dark me-1">{{ probableCount }} probabili duplicati</span>
               <span v-if="possibleCount" class="badge bg-info text-dark me-1">{{ possibleCount }} da verificare</span>
-              <span v-if="withdrawalSelectedCount" class="badge bg-info text-dark">{{ withdrawalSelectedCount }} prelievi</span>
             </div>
           </div>
         </div>
@@ -812,7 +641,7 @@ defineExpose({
                       <span class="text-muted">{{ currency(row.selectedDuplicate?.amount) }} – {{ row.selectedDuplicate?.note }}</span>
                     </template>
                     <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1"
-                      :disabled="row.checkingDuplicates" @click="openDuplicateModal('operation', row)">Confronta</button>
+                      :disabled="row.checkingDuplicates" @click="openDuplicateModal(row)">Confronta</button>
                     <label v-if="row.duplicates?.length || row.selectedDuplicate" class="d-inline-flex align-items-center gap-1">
                       <input type="checkbox" class="form-check-input"
                         v-model="row.updateExisting"
@@ -826,82 +655,6 @@ defineExpose({
                     <option :value="null">—</option>
                     <option v-for="u in users" :key="u.id" :value="u.id">{{ u.name }}</option>
                   </select>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </template>
-
-      <!-- Withdrawals table -->
-      <template v-if="withdrawalRows.length">
-        <h5 class="mt-2">Prelievi contante</h5>
-        <div class="table-responsive mb-3">
-          <table class="table table-sm table-bordered align-middle">
-            <thead class="table-light">
-              <tr>
-                <th style="width:2rem">
-                  <input type="checkbox" class="form-check-input"
-                    :checked="withdrawalRows.every(r => r.selected)"
-                    :indeterminate="withdrawalRows.some(r => r.selected) && !withdrawalRows.every(r => r.selected)"
-                    @change="withdrawalRows.forEach(r => r.selected = ($event.target as HTMLInputElement).checked)" />
-                </th>
-                <th>Data</th>
-                <th style="width:7rem">Importo</th>
-                <th>Nota</th>
-                <th>Utente</th>
-                <th style="width:5rem" class="text-center">Completo</th>
-                <th style="width:5rem" class="text-center">Archiviato</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(row, i) in withdrawalRows" :key="i" :class="{ 'table-success': row.updateExisting, 'table-warning': !row.updateExisting && row.duplicates?.some(d => d.kind === 'probable'), 'table-info': !row.updateExisting && row.duplicates?.some(d => d.kind === 'possible') && !row.duplicates?.some(d => d.kind === 'probable'), 'opacity-50': !row.selected }">
-                <td class="text-center">
-                  <input type="checkbox" class="form-check-input" v-model="row.selected" />
-                </td>
-                <td>
-                  <input v-model="row.date" type="date" class="form-control form-control-sm"
-                    @change="() => scheduleWithdrawalDuplicatesCheck(row)" />
-                </td>
-                <td>
-                  <input v-model="row.amount" type="number" step="0.01" min="0"
-                    class="form-control form-control-sm" @change="() => scheduleWithdrawalDuplicatesCheck(row)" />
-                </td>
-                <td>
-                  <input v-model="row.note" type="text" class="form-control form-control-sm"
-                    @change="() => scheduleWithdrawalDuplicatesCheck(row)" />
-                  <small v-if="row.date" class="d-block mt-1 d-flex align-items-center gap-2 flex-wrap">
-                    <template v-if="row.duplicates?.length || row.selectedDuplicate">
-                      <span v-if="row.duplicates?.some(d => d.kind === 'probable')" class="badge bg-warning text-dark">
-                        Probabile duplicato<span v-if="row.duplicates!.length > 1"> ({{ row.duplicates!.length }})</span>
-                      </span>
-                      <span v-else-if="row.duplicates?.length" class="badge bg-info text-dark">
-                        Da verificare<span v-if="row.duplicates!.length > 1"> ({{ row.duplicates!.length }})</span>
-                      </span>
-                      <span v-else class="badge bg-secondary">Collegato</span>
-                      <span class="text-muted">{{ currency(row.selectedDuplicate?.amount) }} – {{ row.selectedDuplicate?.note }}</span>
-                    </template>
-                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1"
-                      :disabled="row.checkingDuplicates" @click="openDuplicateModal('withdrawal', row)">Confronta</button>
-                    <label v-if="row.duplicates?.length || row.selectedDuplicate" class="d-inline-flex align-items-center gap-1">
-                      <input type="checkbox" class="form-check-input"
-                        v-model="row.updateExisting"
-                        @change="onWdUpdateExistingChange(row)" />
-                      <span>aggiorna</span>
-                    </label>
-                  </small>
-                </td>
-                <td>
-                  <select v-model.number="row.userId" class="form-control form-control-sm">
-                    <option :value="null">—</option>
-                    <option v-for="u in users" :key="u.id" :value="u.id">{{ u.name }}</option>
-                  </select>
-                </td>
-                <td class="text-center">
-                  <input type="checkbox" class="form-check-input" v-model="row.complete" />
-                </td>
-                <td class="text-center">
-                  <input type="checkbox" class="form-check-input" v-model="row.archive" />
                 </td>
               </tr>
             </tbody>
@@ -984,7 +737,7 @@ defineExpose({
                       <span class="text-muted">{{ currency(row.selectedDuplicate?.amount) }} – {{ row.selectedDuplicate?.note }}</span>
                     </template>
                     <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1"
-                      :disabled="row.checkingDuplicates" @click="openDuplicateModal('operation', row)">Confronta</button>
+                      :disabled="row.checkingDuplicates" @click="openDuplicateModal(row)">Confronta</button>
                     <label v-if="row.duplicates?.length || row.selectedDuplicate" class="d-inline-flex align-items-center gap-1">
                       <input type="checkbox" class="form-check-input"
                         v-model="row.updateExisting"
@@ -1007,7 +760,7 @@ defineExpose({
 
       <div class="mt-4 pt-3 border-top">
         <button class="btn btn-primary"
-          :disabled="submitting || (!selectedCount && !withdrawalSelectedCount)"
+          :disabled="submitting || !selectedCount"
           @click="submit">
           {{ submitting ? 'Importazione…' : `Importa ${importLabel}` }}
         </button>
@@ -1022,8 +775,7 @@ defineExpose({
       <div class="alert alert-success mt-3">
         Importazione completata:
         <strong>{{ savedResult.operations.length }} operazioni</strong>
-        <span v-if="savedResult.withdrawals.length"> e <strong>{{ savedResult.withdrawals.length }} prelievi</strong></span>
-        salvati.
+        salvate.
       </div>
 
       <template v-if="savedResult.operations.length">
@@ -1047,28 +799,6 @@ defineExpose({
                 </span>
               </td>
               <td><router-link :to="`/operations/${op.id}`">dettaglio</router-link></td>
-            </tr>
-          </tbody>
-        </table>
-      </template>
-
-      <template v-if="savedResult.withdrawals.length">
-        <h5>Prelievi salvati</h5>
-        <table class="table table-sm table-bordered mb-3">
-          <thead class="table-light">
-            <tr><th>Data</th><th>Nota</th><th>Importo</th><th>Azione</th><th></th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="wd in savedResult.withdrawals" :key="wd.id">
-              <td>{{ wd.date }}</td>
-              <td>{{ wd.note }}</td>
-              <td class="text-danger">−{{ currency(wd.amount) }}</td>
-              <td>
-                <span :class="wd.action === 'updated' ? 'badge bg-warning text-dark' : 'badge bg-success'">
-                  {{ wd.action === 'updated' ? 'aggiornato' : 'creato' }}
-                </span>
-              </td>
-              <td><router-link :to="`/withdrawals/${wd.id}`">dettaglio</router-link></td>
             </tr>
           </tbody>
         </table>
@@ -1105,20 +835,18 @@ defineExpose({
                   <tr>
                     <td class="text-muted">Importo</td>
                     <td>
-                      <span v-if="modalEntry.kind === 'operation'"
-                        :class="(modalEntry.row as Row).sign === '-' ? 'text-danger' : 'text-success'">
-                        {{ (modalEntry.row as Row).sign === '-' ? '−' : '+' }}{{ currency(modalEntry.row.amount) }}
+                      <span :class="modalEntry.row.sign === '-' ? 'text-danger' : 'text-success'">
+                        {{ modalEntry.row.sign === '-' ? '−' : '+' }}{{ currency(modalEntry.row.amount) }}
                       </span>
-                      <span v-else class="text-danger">−{{ currency(modalEntry.row.amount) }}</span>
                     </td>
                   </tr>
                   <tr>
                     <td class="text-muted">Nota</td>
                     <td>{{ modalEntry.row.note }}</td>
                   </tr>
-                  <tr v-if="modalEntry.kind === 'operation'">
+                  <tr>
                     <td class="text-muted">Categoria</td>
-                    <td>{{ types.find(t => t.id === (modalEntry!.row as Row).typeId)?.name ?? '—' }}</td>
+                    <td>{{ types.find(t => t.id === modalEntry!.row.typeId)?.name ?? '—' }}</td>
                   </tr>
                   <tr>
                     <td class="text-muted">Utente</td>
@@ -1137,7 +865,7 @@ defineExpose({
                     <th>Data</th>
                     <th>Importo</th>
                     <th>Nota</th>
-                    <th v-if="modalEntry.kind === 'operation'">Categoria</th>
+                    <th>Categoria</th>
                     <th>Utente</th>
                   </tr>
                 </thead>
@@ -1163,11 +891,11 @@ defineExpose({
                       <span v-else class="text-danger">−{{ currency(m.amount) }}</span>
                     </td>
                     <td>{{ m.note }}</td>
-                    <td v-if="modalEntry.kind === 'operation'">{{ m.type_name ?? '—' }}</td>
+                    <td>{{ m.type_name ?? '—' }}</td>
                     <td>{{ m.user_name ?? '—' }}</td>
                   </tr>
                   <tr v-if="modalEntry.loadingContextual">
-                    <td :colspan="modalEntry.kind === 'operation' ? 7 : 6" class="text-center text-muted small py-2">
+                    <td colspan="7" class="text-center text-muted small py-2">
                       <span class="spinner-border spinner-border-sm me-1"></span>Ricerca nel mese in corso…
                     </td>
                   </tr>
@@ -1187,7 +915,7 @@ defineExpose({
                       <span v-else class="text-danger">−{{ currency(m.amount) }}</span>
                     </td>
                     <td>{{ m.note }}</td>
-                    <td v-if="modalEntry.kind === 'operation'">{{ m.type_name ?? '—' }}</td>
+                    <td>{{ m.type_name ?? '—' }}</td>
                     <td>{{ m.user_name ?? '—' }}</td>
                   </tr>
                 </tbody>
@@ -1197,9 +925,7 @@ defineExpose({
               <label class="d-flex align-items-center gap-2 me-auto">
                 <input type="checkbox" class="form-check-input"
                   v-model="modalEntry.row.updateExisting"
-                  @change="modalEntry!.kind === 'operation'
-                    ? onOpUpdateExistingChange(modalEntry!.row as Row)
-                    : onWdUpdateExistingChange(modalEntry!.row as WithdrawalRow)" />
+                  @change="onOpUpdateExistingChange(modalEntry!.row)" />
                 <span>Aggiorna il record selezionato con i dati da importare</span>
               </label>
               <button type="button" class="btn btn-secondary" @click="closeDuplicateModal">Chiudi</button>

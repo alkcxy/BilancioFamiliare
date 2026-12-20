@@ -6,7 +6,6 @@ class Account < ApplicationRecord
   KINDS = %w[bank cash investment].freeze
 
   has_many :operations, dependent: :nullify
-  has_many :withdrawals, dependent: :nullify
   has_many :transfers_from, class_name: "Transfer", foreign_key: :from_account_id, dependent: :nullify
   has_many :transfers_to, class_name: "Transfer", foreign_key: :to_account_id, dependent: :nullify
   belongs_to :user, optional: true

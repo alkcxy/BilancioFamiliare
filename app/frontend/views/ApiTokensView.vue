@@ -8,11 +8,10 @@ const SCOPE_GROUPS = [
   { key: 'types', label: 'Categorie', scopes: ['types:create', 'types:update', 'types:read'] },
   { key: 'accounts', label: 'Conti', scopes: ['accounts:create', 'accounts:update', 'accounts:read'] },
   { key: 'transfers', label: 'Trasferimenti', scopes: ['transfers:create', 'transfers:update', 'transfers:read'] },
-  { key: 'withdrawals', label: 'Prelievi', scopes: ['withdrawals:create', 'withdrawals:update', 'withdrawals:read'] },
   { key: 'users', label: 'Utenti', scopes: ['users:read'] },
 ]
 const ALL_SCOPES = SCOPE_GROUPS.flatMap((g) => g.scopes)
-const READ_SCOPES = ['operations:read', 'types:read', 'users:read', 'withdrawals:read']
+const READ_SCOPES = ['operations:read', 'types:read', 'users:read']
 
 const tokens = ref<ApiToken[]>([])
 const name = ref('')

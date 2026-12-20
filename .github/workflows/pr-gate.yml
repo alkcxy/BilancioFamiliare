@@ -70,7 +70,7 @@ jobs:
 
       - name: Run RuboCop on Ruby files changed in the PR
         run: |
-          files=$(git diff --name-only origin/master...HEAD | grep -E '\.rb$' | grep -v '^db/schema\.rb$' || true)
+          files=$(git diff --name-only --diff-filter=ACMR origin/master...HEAD | grep -E '\.rb$' | grep -v '^db/schema\.rb$' || true)
           if [ -n "$files" ]; then
             echo "$files" | xargs bundle exec rubocop --force-exclusion
           else
@@ -96,7 +96,7 @@ jobs:
 
       - name: Run ESLint on frontend files changed in the PR
         run: |
-          files=$(git diff --name-only origin/master...HEAD | grep -E '\.(ts|vue)$' || true)
+          files=$(git diff --name-only --diff-filter=ACMR origin/master...HEAD | grep -E '\.(ts|vue)$' || true)
           if [ -n "$files" ]; then
             echo "$files" | xargs yarn eslint
           else

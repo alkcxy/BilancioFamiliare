@@ -4,11 +4,6 @@ import LoginView from '../views/LoginView.vue'
 import TypesList from '../views/types/TypesList.vue'
 import TypeShow from '../views/types/TypeShow.vue'
 import TypeForm from '../views/types/TypeForm.vue'
-import WithdrawalsList from '../views/withdrawals/WithdrawalsList.vue'
-import WithdrawalsAll from '../views/withdrawals/WithdrawalsAll.vue'
-import WithdrawalsArchive from '../views/withdrawals/WithdrawalsArchive.vue'
-import WithdrawalShow from '../views/withdrawals/WithdrawalShow.vue'
-import WithdrawalForm from '../views/withdrawals/WithdrawalForm.vue'
 import UsersList from '../views/users/UsersList.vue'
 import UserShow from '../views/users/UserShow.vue'
 import UserForm from '../views/users/UserForm.vue'
@@ -87,12 +82,6 @@ export const router = createRouter({
     { path: '/transfers', component: TransfersList },
     { path: '/transfers/new', component: TransferForm },
     { path: '/transfers/:id/edit', component: TransferForm },
-
-    { path: '/withdrawals', component: WithdrawalsList },
-    { path: '/withdrawals/all', component: WithdrawalsAll },
-    { path: '/withdrawals/archive', component: WithdrawalsArchive },
-    { path: '/withdrawals/:id/edit', component: WithdrawalForm },
-    { path: '/withdrawals/:id', component: WithdrawalShow },
   ],
 })
 

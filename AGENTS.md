@@ -10,8 +10,7 @@ BilancioFamiliare is a family budget management application. It features a Ruby 
 - **Key Models:**
   - `Operation`: Individual financial transactions (income/expense).
   - `Type`: Categories for operations, supporting hierarchical structures (master-types) and spending limits.
-  - `Withdrawal`: Cash withdrawals or specific bank movements.
-  - `OperationWithdrawal`: Join model linking expenses to the withdrawals that funded them (many-to-many).
+  - `Transfer`: Movements of money between two own accounts (cash is tracked via transfers + account balance).
   - `User`: Application users with authentication.
 
 ## Building and Running

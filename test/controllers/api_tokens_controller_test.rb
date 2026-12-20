@@ -65,11 +65,14 @@ class ApiTokensControllerTest < ActionDispatch::IntegrationTest
     assert_equal ["operations:create"], JSON.parse(response.body)["scopes"]
 
     post api_tokens_path, params: { name: "default" }, headers: @headers, as: :json
-    assert_equal %w[types:read users:read operations:read withdrawals:read], JSON.parse(response.body)["scopes"]
+    assert_equal %w[types:read users:read operations:read], JSON.parse(response.body)["scopes"]
   end
 
   test "create rejects unknown scopes with 422" do
     post api_tokens_path, params: { name: "x", scopes: ["admin:all"] }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+
+    post api_tokens_path, params: { name: "x", scopes: ["withdrawals:create"] }, headers: @headers, as: :json
     assert_response :unprocessable_content
   end
 

@@ -43,15 +43,6 @@ class AccountTest < ActiveSupport::TestCase
     assert_equal false, Account.new(name: "Conto nuovo").cash?
   end
 
-  test "destroying an account nullifies its withdrawals" do
-    a = Account.create!(name: "Contanti tmp", kind: "cash")
-    w = Withdrawal.create!(amount: 10, date: Date.today, user: users(:one), account: a)
-    assert_no_difference("Withdrawal.count") do
-      a.destroy
-    end
-    assert_nil w.reload.account_id
-  end
-
   test "last_activity_date is the max date of operations and transfers (both directions) on the account" do
     a = Account.create!(name: "Broker", kind: "investment", opening_balance: 0, opening_date: Date.new(2026, 1, 1))
     b = Account.create!(name: "Banca", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))

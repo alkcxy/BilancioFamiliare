@@ -17,15 +17,6 @@ Rails.application.routes.draw do
   get "*path", to: "vue#index", format: false,
                constraints: ->(req) { !req.path.start_with?("/cable") && !req.path.downcase.end_with?(".json") && req.format.html? }
 
-  resources :withdrawals do
-    collection do
-      get "/all" => "withdrawals#all", :as => :all
-      get "/archive" => "withdrawals#archive", :as => :archive
-      get "income_candidates"
-      post "check_duplicates"
-      post "check_contextual"
-    end
-  end
   resources :types
   resources :accounts, only: %i[index show create update destroy] do
     collection do

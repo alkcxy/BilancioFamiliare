@@ -114,16 +114,6 @@ watch(
             </div>
           </div>
 
-          <!-- Prelievi -->
-          <div class="nav-item dropdown" :class="{ show: openMenu === 'withdrawals' }">
-            <a class="nav-link dropdown-toggle" href="#" @click.prevent="toggle('withdrawals')">Prelievi</a>
-            <div class="dropdown-menu" :class="{ show: openMenu === 'withdrawals' }">
-              <router-link to="/withdrawals" class="dropdown-item" @click="close">Lista</router-link>
-              <router-link to="/withdrawals/all" class="dropdown-item" @click="close">Tutti</router-link>
-              <router-link to="/withdrawals/archive" class="dropdown-item" @click="close">Archivio</router-link>
-            </div>
-          </div>
-
           <!-- Anno -->
           <div class="nav-item dropdown" :class="{ show: openMenu === 'year' }">
             <a class="nav-link dropdown-toggle" href="#" @click.prevent="toggle('year')">{{ yearLabel }}</a>
