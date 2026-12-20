@@ -51,7 +51,7 @@ async function archive() {
           <tr v-for="op in w.operations" :key="op.id">
             <td>{{ op.date }}</td>
             <td>{{ op.sign }}</td>
-            <td>{{ op.amount }}</td>
+            <td>{{ currency(op.amount) }}</td>
             <td>{{ op.note }}</td>
             <td><router-link :to="`/operations/${op.id}`" class="btn btn-sm btn-primary">&#9432;</router-link></td>
           </tr>

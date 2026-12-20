@@ -63,8 +63,10 @@ class OperationsController < ApplicationController
     return render json: { error: "invalid years" }, status: :unprocessable_content if years.empty?
 
     type_ids = params[:type_ids].to_s.split(",").map(&:to_i).uniq
+    month = params[:month].to_i
+    month = nil unless month.between?(1, 12)
     respond_to do |format|
-      format.json { render json: cached_json(["chart-data", years.sort, type_ids.sort, Operation.where(year: years).cache_stamp, Type.cache_stamp, User.cache_stamp]) { Operation.chart_data(years, type_ids: type_ids) } }
+      format.json { render json: cached_json(["chart-data", years.sort, type_ids.sort, month, Operation.where(year: years).cache_stamp, Type.cache_stamp, User.cache_stamp]) { Operation.chart_data(years, type_ids: type_ids, month: month) } }
     end
   end
 

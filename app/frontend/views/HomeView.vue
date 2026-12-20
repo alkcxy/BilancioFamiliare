@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useOperationsStore } from '../stores/operations'
+import { useTypeFilterStore } from '../stores/typeFilter'
 import { operationService } from '../services/operationService'
 import { accountService } from '../services/accountService'
 import { MONTHS } from '../utils/months'
@@ -12,13 +13,13 @@ import SpendingVsIncomeBar from '../components/SpendingVsIncomeBar.vue'
 import SavingsVsLimitsCard from '../components/SavingsVsLimitsCard.vue'
 import AccountsOverview from '../components/AccountsOverview.vue'
 import BarChart from '../components/charts/BarChart.vue'
-import LineChart from '../components/charts/LineChart.vue'
-import type { ChartDatasets, PeriodSummary, Type, SpendingVsIncome, AccountSummary } from '../types'
+import type { ChartDatasets, PeriodSummary, SpendingVsIncome, AccountSummary } from '../types'
 
 const store = useOperationsStore()
 
 const selectedYears = ref<number[]>([])
-const selectedTypes = ref<Type[]>([])
+const typeFilter = useTypeFilterStore()
+const selectedTypes = computed(() => typeFilter.selectedTypeIds)
 const failed = ref(false)
 const spendingVsIncome = ref<SpendingVsIncome | null>(null)
 const yearSummary = ref<PeriodSummary | null>(null)
@@ -32,8 +33,6 @@ const now = new Date()
 const currentYear = now.getFullYear()
 const currentMonth = now.getMonth() + 1
 
-const currentYearOps = computed(() => store.byYear.get(currentYear) ?? [])
-const currentMonthOps = computed(() => currentYearOps.value.filter((o) => o.month === currentMonth))
 const savingsYearCard = computed(() => yearSummary.value?.savings ?? null)
 const savingsMonthCard = computed(() => monthSummary.value?.savings ?? null)
 const savingsYearTitle = `Risparmi sui limiti di spesa ${currentYear}`
@@ -57,7 +56,7 @@ async function loadSummary() {
 
 async function loadCharts() {
   const years = selectedYears.value.length ? selectedYears.value : [currentYear]
-  const typeIds = selectedTypes.value.map((t) => t.id)
+  const typeIds = selectedTypes.value
   charts.value = await operationService.chartData(years, typeIds.length ? typeIds : undefined)
 }
 
@@ -184,7 +183,7 @@ watch(selectedTypes, () => {
     </template>
 
     <FilterYears @changed="onYearsChanged" />
-    <FilterTypes @changed="selectedTypes = $event" />
+    <FilterTypes @changed="typeFilter.set($event.map((t) => t.id))" />
 
     <div v-if="failed" class="alert alert-danger mt-3">
       Impossibile caricare le operazioni. Ricarica la pagina.
@@ -226,7 +225,7 @@ watch(selectedTypes, () => {
           </div>
           <div v-for="yd in item.by_year" :key="yd.year" class="card-body">
             <h4>Anno {{ yd.year }}</h4>
-            <LineChart :data="yd.data" />
+            <BarChart :data="yd.data" />
           </div>
         </div>
       </template>
