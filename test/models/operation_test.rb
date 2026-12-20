@@ -1,4 +1,4 @@
-require 'test_helper'
+require "test_helper"
 
 class OperationTest < ActiveSupport::TestCase
   setup do
@@ -10,7 +10,7 @@ class OperationTest < ActiveSupport::TestCase
     op = Operation.new(
       amount: 100,
       date: Date.today,
-      sign: '+',
+      sign: "+",
       user: @user, account: accounts(:one),
       type: @type
     )
@@ -28,7 +28,7 @@ class OperationTest < ActiveSupport::TestCase
     op = Operation.create!(
       amount: 50,
       date: date,
-      sign: '-',
+      sign: "-",
       user: @user, account: accounts(:one),
       type: @type
     )
@@ -38,24 +38,24 @@ class OperationTest < ActiveSupport::TestCase
   end
 
   test "scope by_month" do
-    Operation.create!(amount: 10, date: Date.new(2023, 1, 1), sign: '+', user: @user, account: accounts(:one), type: @type)
-    Operation.create!(amount: 20, date: Date.new(2023, 1, 15), sign: '+', user: @user, account: accounts(:one), type: @type)
-    Operation.create!(amount: 30, date: Date.new(2023, 2, 1), sign: '+', user: @user, account: accounts(:one), type: @type)
+    Operation.create!(amount: 10, date: Date.new(2023, 1, 1), sign: "+", user: @user, account: accounts(:one), type: @type)
+    Operation.create!(amount: 20, date: Date.new(2023, 1, 15), sign: "+", user: @user, account: accounts(:one), type: @type)
+    Operation.create!(amount: 30, date: Date.new(2023, 2, 1), sign: "+", user: @user, account: accounts(:one), type: @type)
 
     assert_equal 2, Operation.by_month(2023, 1).count
     assert_equal 1, Operation.by_month(2023, 2).count
   end
 
   test "scope by_month_and_sign filters by sign" do
-    Operation.create!(amount: 100, date: Date.new(2023, 3, 1), sign: '+', user: @user, account: accounts(:one), type: @type)
-    Operation.create!(amount: 200, date: Date.new(2023, 3, 5), sign: '-', user: @user, account: accounts(:one), type: @type)
-    Operation.create!(amount: 300, date: Date.new(2023, 3, 10), sign: '+', user: @user, account: accounts(:one), type: @type)
+    Operation.create!(amount: 100, date: Date.new(2023, 3, 1), sign: "+", user: @user, account: accounts(:one), type: @type)
+    Operation.create!(amount: 200, date: Date.new(2023, 3, 5), sign: "-", user: @user, account: accounts(:one), type: @type)
+    Operation.create!(amount: 300, date: Date.new(2023, 3, 10), sign: "+", user: @user, account: accounts(:one), type: @type)
 
-    plus_ops = Operation.by_month_and_sign(2023, 3, '+')
-    minus_ops = Operation.by_month_and_sign(2023, 3, '-')
+    plus_ops = Operation.by_month_and_sign(2023, 3, "+")
+    minus_ops = Operation.by_month_and_sign(2023, 3, "-")
 
-    assert plus_ops.all? { |op| op.sign == '+' }
-    assert minus_ops.all? { |op| op.sign == '-' }
+    assert(plus_ops.all? { |op| op.sign == "+" })
+    assert(minus_ops.all? { |op| op.sign == "-" })
     assert_equal 2, plus_ops.count
     assert_equal 1, minus_ops.count
   end
@@ -66,7 +66,7 @@ class OperationTest < ActiveSupport::TestCase
   end
 
   test "maximum_update with year returns scoped maximum" do
-    Operation.create!(amount: 10, date: Date.new(2023, 1, 1), sign: '+', user: @user, account: accounts(:one), type: @type)
+    Operation.create!(amount: 10, date: Date.new(2023, 1, 1), sign: "+", user: @user, account: accounts(:one), type: @type)
     result = Operation.maximum_update(2023)
     assert_not_nil result
     assert_nil Operation.maximum_update(1900)
@@ -85,7 +85,7 @@ class OperationTest < ActiveSupport::TestCase
   test "rejects orphan type_id via foreign key" do
     op = operations(:one)
     assert_raises(ActiveRecord::InvalidForeignKey) do
-      Operation.insert!({ sign: '-', amount: 10, type_id: 999_999, user_id: op.user_id, account_id: accounts(:one).id, date: Date.current,
+      Operation.insert!({ sign: "-", amount: 10, type_id: 999_999, user_id: op.user_id, account_id: accounts(:one).id, date: Date.current,
                           year: Date.current.year, month: Date.current.month, day: Date.current.day })
     end
   end
@@ -93,7 +93,7 @@ class OperationTest < ActiveSupport::TestCase
   test "rejects orphan user_id via foreign key" do
     op = operations(:one)
     assert_raises(ActiveRecord::InvalidForeignKey) do
-      Operation.insert!({ sign: '-', amount: 10, type_id: op.type_id, user_id: 999_999, account_id: accounts(:one).id, date: Date.current,
+      Operation.insert!({ sign: "-", amount: 10, type_id: op.type_id, user_id: 999_999, account_id: accounts(:one).id, date: Date.current,
                           year: Date.current.year, month: Date.current.month, day: Date.current.day })
     end
   end

@@ -14,9 +14,7 @@ module Api
           @counters_mutex.synchronize do
             now = Time.current
             c = (@counters[user_id] ||= { count: 0, reset_at: now + WINDOW.seconds })
-            if now >= c[:reset_at]
-              @counters[user_id] = c = { count: 0, reset_at: now + WINDOW.seconds }
-            end
+            @counters[user_id] = c = { count: 0, reset_at: now + WINDOW.seconds } if now >= c[:reset_at]
             c[:count] += 1
             c[:count] > RATE_LIMIT
           end
@@ -29,9 +27,7 @@ module Api
       # POST /api/v1/operations
       def create
         amount = parse_amount(params[:amount])
-        if amount.nil? || amount <= 0 || amount > 9_999_999_999.99
-          return render json: { amount: ["non valido: #{params[:amount].inspect}"] }, status: :unprocessable_content
-        end
+        return render json: { amount: ["non valido: #{params[:amount].inspect}"] }, status: :unprocessable_content if amount.nil? || amount <= 0 || amount > 9_999_999_999.99
 
         if params[:type].blank?
           names = Type.where(disabled: [false, nil]).order(:name).pluck(:name)
@@ -43,8 +39,8 @@ module Api
         user = resolve_user
         return render json: { user: ["non trovato: #{params[:user]}"] }, status: :unprocessable_content if user.nil?
 
-        sign = params[:sign].presence || '-'
-        return render json: { sign: ["deve essere '+' o '-'"] }, status: :unprocessable_content unless ['+', '-'].include?(sign)
+        sign = params[:sign].presence || "-"
+        return render json: { sign: ["deve essere '+' o '-'"] }, status: :unprocessable_content unless ["+", "-"].include?(sign)
 
         date = params[:date].blank? ? Date.current : parse_date(params[:date])
         return render json: { date: ["non valida: #{params[:date]}"] }, status: :unprocessable_content if date.nil?
@@ -71,9 +67,9 @@ module Api
       private
 
       def throttle!
-        if self.class.throttled?(current_user.id)
-          render json: { error: 'Too many requests: max 60 per minute per user' }, status: 429
-        end
+        return unless self.class.throttled?(current_user.id)
+
+        render json: { error: "Too many requests: max 60 per minute per user" }, status: 429
       end
 
       def resolve_type
@@ -82,7 +78,7 @@ module Api
         if raw.match?(/\A\d+\z/)
           scope.find_by(id: raw)
         else
-          scope.where('LOWER(name) = ?', raw.downcase).first
+          scope.where("LOWER(name) = ?", raw.downcase).first
         end
       end
 
@@ -90,29 +86,33 @@ module Api
       def resolve_account
         raw = params[:account]
         return nil if raw.blank?
+
         raw = raw.to_s.strip
         if raw.match?(/\A\d+\z/)
           Account.find_by(id: raw) || :missing
         else
-          Account.where('LOWER(name) = ?', raw.downcase).first || :missing
+          Account.where("LOWER(name) = ?", raw.downcase).first || :missing
         end
       end
 
       def resolve_user
         raw = params[:user]
         return current_user if raw.blank?
+
         raw = raw.to_s.strip
         if raw.match?(/\A\d+\z/)
           User.where(blocked: false).find_by(id: raw)
         else
-          User.where(blocked: false).where('LOWER(name) = ? OR LOWER(email) = ?', raw.downcase, raw.downcase).first
+          User.where(blocked: false).where("LOWER(name) = ? OR LOWER(email) = ?", raw.downcase, raw.downcase).first
         end
       end
 
       def parse_amount(raw)
         return nil if raw.blank?
-        s = raw.to_s.gsub(/[€\s]/, '').tr(',', '.')
+
+        s = raw.to_s.gsub(/[€\s]/, "").tr(",", ".")
         return nil unless s.match?(/\A\d+(\.\d{1,2})?\z/)
+
         s.to_f
       end
 
@@ -124,8 +124,8 @@ module Api
 
       def operation_json(op)
         op.as_json(
-          only: [:id, :date, :note, :sign, :amount, :year, :month, :day],
-          include: { type: { only: [:id, :name] }, user: { only: [:id, :name] }, account: { only: [:id, :name, :iban] } }
+          only: %i[id date note sign amount year month day],
+          include: { type: { only: %i[id name] }, user: { only: %i[id name] }, account: { only: %i[id name iban] } }
         )
       end
     end
