@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { currency, parseItAmount, formatItAmount } from '../utils/format'
+import { currency, parseItAmount, formatItAmount, axisEuro } from '../utils/format'
 
 describe('currency', () => {
   it('formats numbers with the Italian decimal comma, never a dot', () => {
@@ -63,5 +63,23 @@ describe('formatItAmount', () => {
   it('handles null', () => {
     expect(formatItAmount(null)).toBe('')
     expect(formatItAmount(undefined)).toBe('')
+  })
+})
+
+describe('axisEuro', () => {
+  it('labels units with €', () => {
+    expect(axisEuro(0)).toBe('0 €')
+    expect(axisEuro(500)).toBe('500 €')
+    expect(axisEuro(12.5)).toBe('12,5 €')
+  })
+
+  it('labels thousands with k€ and millions with M€', () => {
+    expect(axisEuro(1500)).toBe('1,5 k€')
+    expect(axisEuro(12000)).toBe('12 k€')
+    expect(axisEuro(2_500_000)).toBe('2,5 M€')
+  })
+
+  it('keeps the sign on negative values', () => {
+    expect(axisEuro(-1500)).toBe('-1,5 k€')
   })
 })

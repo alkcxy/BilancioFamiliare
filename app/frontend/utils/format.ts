@@ -5,6 +5,15 @@ export function currency(value: number | string | null | undefined): string {
   return n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
 }
 
+// Compact euro label for chart axes: 500 -> "500 €", 1500 -> "1,5 k€", 2500000 -> "2,5 M€"
+export function axisEuro(value: number): string {
+  const abs = Math.abs(value)
+  const fmt = (n: number) => n.toLocaleString('it-IT', { maximumFractionDigits: 1 })
+  if (abs >= 1_000_000) return `${fmt(value / 1_000_000)} M€`
+  if (abs >= 1_000) return `${fmt(value / 1_000)} k€`
+  return `${fmt(value)} €`
+}
+
 export function parseItAmount(text: string): number | null {
   const t = text.trim().replace(/[€\s]/g, '')
   if (t === '') return null

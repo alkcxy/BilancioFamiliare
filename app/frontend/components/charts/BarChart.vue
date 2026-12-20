@@ -2,8 +2,15 @@
 import { computed } from 'vue'
 import { Bar } from 'vue-chartjs'
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js'
+import { euroYAxis, barEuroTooltip } from './euroChart'
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
+
+const options = {
+  responsive: true,
+  scales: { y: euroYAxis() },
+  plugins: { legend: { display: true }, tooltip: { callbacks: { label: barEuroTooltip } } },
+}
 
 const props = defineProps<{
   data: { labels: string[]; datasets: { label: string; data: number[]; backgroundColor?: string | string[]; background_color?: string | string[] }[] }
@@ -17,5 +24,5 @@ const chartData = computed(() => ({
 </script>
 
 <template>
-  <Bar :data="chartData" :options="{ responsive: true, plugins: { legend: { display: true } } }" />
+  <Bar :data="chartData" :options="options" />
 </template>
