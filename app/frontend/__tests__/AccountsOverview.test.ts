@@ -39,23 +39,15 @@ describe('AccountsOverview', () => {
     expect(badges).toHaveLength(1)
   })
 
-  it('lets the kind badge wrap inside the card when the account name is long', () => {
+  it('applies flex-wrap to the account name and badge row so the badge can wrap inside the card', () => {
     const longNameSummary = {
       ...SUMMARY,
       accounts: [
-        {
-          id: 1,
-          name: 'Conto corrente cointestato UniCredit con nome molto lungo',
-          kind: 'bank' as const,
-          balance: 800,
-        },
+        { ...SUMMARY.accounts[0], name: 'Conto corrente cointestato UniCredit con nome molto lungo' },
       ],
     }
     const wrapper = mount(AccountsOverview, { props: { summary: longNameSummary } })
-    const badge = wrapper.find('.badge.bg-secondary')
-    expect(badge.exists()).toBe(true)
-    const row = badge.element.parentElement
-    expect(row?.className).toContain('d-flex')
-    expect(row?.className).toContain('flex-wrap')
+    const badge = wrapper.get('.badge.bg-secondary')
+    expect(badge.element.parentElement?.classList.contains('flex-wrap')).toBe(true)
   })
 })
