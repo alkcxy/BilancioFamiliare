@@ -20,15 +20,21 @@ Il token in chiaro viene mostrato **una sola volta**. Scope disponibili:
 | scope | permette |
 |---|---|
 | `operations:create` | `POST /api/v1/operations` (scrittura, va richiesta esplicitamente) |
-| `operations:update` | `PATCH /operations/:id.json` |
-| `operations:read` | `GET /operations.json`, calendario mese/anno |
+| `operations:update` | `PATCH /operations/:id.json`, `POST /operations/:id/realize`, `suppress`, `unsuppress` |
+| `operations:read` | `GET /operations.json`, calendario mese/anno, `period_summary`, `forecast`, `chart_data`, `spending_limit_status` |
 | `types:create` / `types:update` | `POST /types.json`, `PATCH /types/:id.json` |
 | `types:read` | `GET /types.json` |
+| `accounts:create` / `accounts:update` | `POST /accounts.json`, `PATCH /accounts/:id.json` |
+| `accounts:read` | `GET /accounts.json`, `GET /accounts/:id.json`, `GET /accounts/summary.json`, `GET /accounts/:id/movements.json`, `GET /accounts/:id/balance.json` |
+| `transfers:create` / `transfers:update` | `POST /transfers.json`, `PATCH /transfers/:id.json` |
+| `transfers:read` | `GET /transfers.json`, `GET /transfers/:id.json` |
 | `withdrawals:create` / `withdrawals:update` | `POST /withdrawals.json`, `PATCH /withdrawals/:id.json` |
-| `withdrawals:read` | `GET /withdrawals.json`, `/all`, `/archive`, show |
+| `withdrawals:read` | `GET /withdrawals.json`, `/all`, `/archive`, `/income_candidates`, show |
 | `users:read` | `GET /users.json` |
 
-Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. **Default: solo lettura** (`types:read`, `users:read`, `operations:read`, `withdrawals:read`); la scrittura va aggiunta esplicitamente. **Niente scope di cancellazione**: `DELETE` risponde sempre 403 per gli API token.
+Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. **Default: solo lettura** (`types:read`, `users:read`, `operations:read`, `withdrawals:read`); la scrittura va aggiunta esplicitamente. **Niente scope di cancellazione**: non esiste alcuno scope `*:destroy` — `DELETE` su accounts, transfers, operations (e ogni altra risorsa) risponde sempre **403** per gli API token; la distruzione resta possibile solo con il JWT di sessione.
+
+**Scadenza**: alla creazione si può passare `expires_at` (data `YYYY-MM-DD`, valido fino a fine di quel giorno); senza, il token non scade mai. Un token scaduto risponde **401** come uno revocato. Esempio: `{"name": "AI", "scopes": ["operations:create"], "expires_at": "2027-01-31"}`.
 
 Gli API token sono **default-deny**: solo le azioni elencate nella tabella sopra sono permesse; tutto il resto (destroy, bulk, gestione token) risponde 403. La creazione e revoca dei token (`/api_tokens.json`) è réservée al JWT di sessione: un API token non può creare altri token. Elenco e revoca:
 
