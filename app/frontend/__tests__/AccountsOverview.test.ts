@@ -11,6 +11,7 @@ const SUMMARY = {
   ],
   total_balance: 1000,
   cash_balance: 200,
+  totals_by_kind: { bank: 800, cash: 200, investment: 5200 },
 }
 
 describe('AccountsOverview', () => {
@@ -37,6 +38,24 @@ describe('AccountsOverview', () => {
     expect(text).toContain('da aggiornare')
     const badges = wrapper.findAll('.badge.text-bg-warning')
     expect(badges).toHaveLength(1)
+  })
+
+  it('shows the totals grouped by account kind', () => {
+    const wrapper = mount(AccountsOverview, { props: { summary: SUMMARY } })
+    const totals = wrapper.get('[data-testid="kind-totals"]')
+    expect(totals.text()).toContain('🏦 Banca')
+    expect(totals.text()).toContain('800,00')
+    expect(totals.text()).toContain('💵 Contanti')
+    expect(totals.text()).toContain('200,00')
+    expect(totals.text()).toContain('📈 Investimento')
+    expect(totals.text()).toContain('5200,00')
+  })
+
+  it('shows 0,00 for a kind total of zero', () => {
+    const zeroSummary = { ...SUMMARY, totals_by_kind: { bank: 0, cash: 0, investment: 0 } }
+    const wrapper = mount(AccountsOverview, { props: { summary: zeroSummary } })
+    const totals = wrapper.get('[data-testid="kind-totals"]')
+    expect(totals.text()).toContain('0,00')
   })
 
   it('applies flex-wrap to the account name and badge row so the badge can wrap inside the card', () => {

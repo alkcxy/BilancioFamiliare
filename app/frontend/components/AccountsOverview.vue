@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { currency, formatDate, activityStale, kindLabel } from '../utils/format'
-import type { AccountSummary } from '../types'
+import type { AccountKind, AccountSummary } from '../types'
 
 defineProps<{ summary: AccountSummary }>()
+
+const KINDS: AccountKind[] = ['bank', 'cash', 'investment']
 </script>
 
 <template>
@@ -35,10 +37,12 @@ defineProps<{ summary: AccountSummary }>()
             <div class="fs-5">{{ currency(summary.total_balance) }}</div>
           </div>
         </div>
-        <div class="col-6 col-md-4 col-lg-3">
+      </div>
+      <div class="row g-2" data-testid="kind-totals">
+        <div v-for="kind in KINDS" :key="kind" class="col-6 col-md-4 col-lg-3">
           <div class="border rounded p-2 h-100 bg-light">
-            <div><strong>Contante</strong></div>
-            <div class="fs-5">{{ currency(summary.cash_balance) }}</div>
+            <div><strong>{{ kindLabel(kind) }}</strong></div>
+            <div class="fs-5">{{ currency(summary.totals_by_kind[kind]) }}</div>
           </div>
         </div>
       </div>

@@ -165,6 +165,7 @@ export interface AccountSummary {
   accounts: AccountSummaryRow[]
   total_balance: number
   cash_balance: number
+  totals_by_kind: Record<AccountKind, number>
 }
 
 export interface AccountMovement {
