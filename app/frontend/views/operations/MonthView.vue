@@ -2,6 +2,7 @@
 import { ref, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useOperationsStore } from '../../stores/operations'
+import { useTypeFilterStore } from '../../stores/typeFilter'
 import { operationService } from '../../services/operationService'
 import { filterByOr } from '../../utils/operationsGrouping'
 import { MONTHS } from '../../utils/months'
@@ -9,10 +10,11 @@ import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
 import SavingsVsLimitsCard from '../../components/SavingsVsLimitsCard.vue'
 import MonthSpendingTop from '../../components/MonthSpendingTop.vue'
+import BarChart from '../../components/charts/BarChart.vue'
 import NavigationMonth from './NavigationMonth.vue'
 import TitleMonth from './TitleMonth.vue'
 import TableMonth from './TableMonth.vue'
-import type { PeriodSummary, Type } from '../../types'
+import type { ChartDatasets, PeriodSummary, Type } from '../../types'
 
 const route = useRoute()
 const store = useOperationsStore()
@@ -20,12 +22,31 @@ const store = useOperationsStore()
 const year = computed(() => parseInt(route.params.year as string))
 const month = computed(() => parseInt(route.params.month as string))
 
-const selectedTypes = ref<Type[]>([])
+const typeFilter = useTypeFilterStore()
 const failed = ref(false)
 const realizeError = ref('')
 const summary = ref<PeriodSummary | null>(null)
+const charts = ref<ChartDatasets | null>(null)
+
+const chartDay = computed(() => charts.value?.per_day ?? null)
+
+function loadCharts() {
+  const typeIds = selectedTypes.value.map((t) => t.id)
+  return operationService.chartData([year.value], typeIds.length ? typeIds : undefined, month.value).then((c) => {
+    charts.value = c
+  })
+}
 
 const allOps = computed(() => (store.byYear.get(year.value) ?? []).filter((o) => o.month === month.value))
+
+// only the categories actually used in the viewed month; a selected category
+// that is not among them is discarded from the effective filter
+const availableTypes = computed(() => {
+  const map = new Map<number, Type>()
+  for (const o of allOps.value) if (o.type) map.set(o.type.id, o.type as Type)
+  return [...map.values()]
+})
+const selectedTypes = computed(() => availableTypes.value.filter((t) => typeFilter.selectedTypeIds.includes(t.id)))
 // only the viewed year is read from the store on this page (table + modal);
 // the cards come from period_summary server-side
 const yearsToLoad = computed(() => [year.value])
@@ -50,6 +71,7 @@ function loadAll() {
     operationService.periodSummary(year.value, month.value).then((s) => {
       summary.value = s
     }),
+    loadCharts(),
   ]).catch(() => {
     failed.value = true
   })
@@ -59,6 +81,18 @@ watch([year, month], loadAll, { immediate: true })
 // live updates via ActionCable mutate the store: reload the summary
 // (the initial getMax does not bump version, so it does not refire this watch)
 watch(() => store.version, loadAll)
+
+// reload the day chart when the type filter changes (debounced like the other views)
+let chartsTimer: ReturnType<typeof setTimeout> | null = null
+watch(() => selectedTypes.value.map((t) => t.id).join(','), () => {
+  if (chartsTimer) clearTimeout(chartsTimer)
+  chartsTimer = setTimeout(() => {
+    chartsTimer = null
+    loadCharts().catch(() => {
+      failed.value = true
+    })
+  }, 300)
+})
 
 async function destroy(id: number) {
   if (!confirm('Sei sicuro?')) return
@@ -106,7 +140,19 @@ async function plannedAction(action: () => Promise<unknown>, fallback: string) {
       :month="month"
     />
     <SavingsVsLimitsCard v-if="summary" :title="savingsCardTitle" :summary="summary.savings" />
-    <FilterTypes @changed="selectedTypes = $event" />
+    <FilterTypes
+      v-if="allOps.length"
+      :available="availableTypes"
+      @changed="typeFilter.set($event.map((t) => t.id))"
+    />
+    <div v-if="chartDay?.labels.length" class="card mb-3">
+      <div class="card-header">
+        <h3 class="card-title mb-0 fs-6">Entrate/Uscite per Giorno — {{ MONTHS[month - 1].name }} {{ year }}</h3>
+      </div>
+      <div class="card-body">
+        <BarChart :data="chartDay" />
+      </div>
+    </div>
     <div v-if="failed" class="alert alert-danger">
       Impossibile caricare le operazioni. Ricarica la pagina.
     </div>

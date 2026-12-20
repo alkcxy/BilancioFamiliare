@@ -249,7 +249,8 @@ export interface SpendingTopSection {
 export interface ChartDatasets {
   per_year: { labels: string[]; datasets: { label: string; data: number[]; background_color: string }[] }
   per_day_by_sign: { cat: string; data: { labels: string[]; datasets: { label: string; data: number[]; background_color: string[] }[] } }[]
-  per_month_by_sign: { cat: string; by_year: { year: string; data: { labels: string[]; datasets: { label: string; data: number[] }[] } }[] }[]
+  per_month_by_sign: { cat: string; by_year: { year: string; data: { labels: string[]; datasets: { label: string; data: number[]; background_color: string }[] } }[] }[]
+  per_day: { labels: string[]; datasets: { label: string; data: number[]; background_color: string }[] } | null
   saldo_today: number
 }
 

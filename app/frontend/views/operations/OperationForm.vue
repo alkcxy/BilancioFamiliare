@@ -76,8 +76,11 @@ const parentTypeIds = computed(() => {
   return ids
 })
 
+// selectable categories are always listed in alphabetical order
 const selectableTypes = computed(() =>
-  types.value.filter((t) => t.disabled !== true && !parentTypeIds.value.has(t.id)),
+  types.value
+    .filter((t) => t.disabled !== true && !parentTypeIds.value.has(t.id))
+    .sort((a, b) => a.name.localeCompare(b.name, 'it')),
 )
 
 const filteredTypes = computed(() => {

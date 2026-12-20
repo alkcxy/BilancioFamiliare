@@ -86,3 +86,27 @@ describe('operationService.getList', () => {
     expect(useOperationsStore().getYear(2026)).toBeUndefined()
   })
 })
+
+describe('operationService.chartData', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+  })
+
+  it('appends type_ids to the query string when provided', async () => {
+    await operationService.chartData([2026], [3, 1])
+    const call = vi.mocked(api.get).mock.calls.find(([url]) => String(url).startsWith('/operations/chart_data.json'))
+    expect(String(call?.[0])).toContain('years=2026')
+    expect(String(call?.[0])).toContain('type_ids=3,1')
+  })
+
+  it('omits type_ids when the array is empty or not provided', async () => {
+    await operationService.chartData([2025, 2026])
+    await operationService.chartData([2026], [])
+    const calls = vi.mocked(api.get).mock.calls.filter(([url]) => String(url).startsWith('/operations/chart_data.json'))
+    expect(calls.length).toBe(2)
+    expect(String(calls[0]?.[0])).toContain('years=2025,2026')
+    expect(String(calls[1]?.[0])).toContain('years=2026')
+    for (const [url] of calls) expect(String(url)).not.toContain('type_ids')
+  })
+})

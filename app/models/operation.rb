@@ -423,8 +423,9 @@ class Operation < ApplicationRecord
   MONTH_LABELS = %w[Gen Feb Mar Apr Mag Giu Lug Ago Set Ott Nov Dic].freeze
   CHART_COLORS = ["#FF6384", "#36A2EB", "#FFCE56", "#4BC0C0", "#9966FF", "#FF9F40", "#C9CBCF", "#7BC8A4", "#E7E9ED", "#FDB45C"].freeze
 
-  # Aggregated chart data for the given years (per year, per month, per day averages)
-  def self.chart_data(years, type_ids: [], today: Date.current)
+  # Aggregated chart data for the given years (per year, per month, per day averages).
+  # When month is given (single year), per_day holds the total per calendar day of that month.
+  def self.chart_data(years, type_ids: [], month: nil, today: Date.current)
     scope = where(year: years)
     scope = scope.where(type_id: type_ids) if type_ids.any?
     ops = scope.includes(:type).order(:date).to_a
@@ -466,11 +467,12 @@ class Operation < ApplicationRecord
       cat = sign == "-" ? "Uscite" : "Entrate"
       by_type = sign_ops.group_by { |o| o.type.name }
       year_map = Hash.new { |h, k| h[k] = [] }
-      by_type.each do |type_name, type_ops|
+      by_type.sort.each_with_index do |(type_name, type_ops), i|
+        color = CHART_COLORS[i % CHART_COLORS.size]
         type_ops.group_by(&:year).each do |year, y_ops|
           monthly = Array.new(12, 0.0)
           y_ops.each { |o| monthly[o.month - 1] += o.amount.to_f }
-          year_map[year] << { label: type_name, data: monthly.map { |v| v.round(2) } }
+          year_map[year] << { label: type_name, data: monthly.map { |v| v.round(2) }, background_color: color }
         end
       end
       {
@@ -479,11 +481,25 @@ class Operation < ApplicationRecord
       }
     end
 
+    per_day = nil
+    if month && years.size == 1 && month.between?(1, 12)
+      days_in_month = Date.new(years.first, month, 1).end_of_month.day
+      per_day = {
+        labels: (1..days_in_month).map(&:to_s),
+        datasets: by_sign.sort.map do |sign, sign_ops|
+          cat = sign == "-" ? "Uscite" : "Entrate"
+          daily = Array.new(days_in_month, 0.0)
+          sign_ops.each { |o| daily[o.day - 1] += o.amount.to_f if o.month == month }
+          { label: cat, data: daily.map { |v| v.round(2) }, background_color: sign == "-" ? "#FF6384" : "#36A2EB" }
+        end
+      }
+    end
+
     today_key = today.year * 10_000 + today.month * 100 + today.day
     saldo_today = ops.select { |o| o.year * 10_000 + o.month * 100 + o.day < today_key }
                      .sum { |o| o.sign == "+" ? o.amount.to_f : -o.amount.to_f }.round(2)
 
-    { per_year: per_year, per_day_by_sign: per_day_by_sign, per_month_by_sign: per_month_by_sign, saldo_today: saldo_today }
+    { per_year: per_year, per_day_by_sign: per_day_by_sign, per_month_by_sign: per_month_by_sign, per_day: per_day, saldo_today: saldo_today }
   end
 
   # Form warnings: effective limit and month/year totals for a would-be operation

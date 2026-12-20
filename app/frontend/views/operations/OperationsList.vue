@@ -4,6 +4,7 @@ import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
 import PaginationBar from '../../components/PaginationBar.vue'
 import { usePagedList } from '../../composables/usePagedList'
+import { currency } from '../../utils/format'
 
 const store = useOperationsStore()
 const key = ref('')
@@ -53,7 +54,7 @@ async function destroy(id: number) {
           <td>{{ op.type.name }}</td>
           <td>{{ op.user.name }}</td>
           <td>{{ op.account?.name ?? '' }}</td>
-          <td>{{ op.sign === '-' ? -op.amount : op.amount }} €</td>
+          <td>{{ currency(op.sign === '-' ? -op.amount : op.amount) }}</td>
           <td>{{ op.note }}</td>
           <td><router-link :to="`/operations/${op.id}`" class="btn btn-sm btn-primary">&#9432;</router-link></td>
           <td><router-link :to="`/operations/${op.id}/edit`" class="btn btn-sm btn-warning">✏</router-link></td>
