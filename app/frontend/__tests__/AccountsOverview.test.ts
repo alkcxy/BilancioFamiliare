@@ -38,4 +38,16 @@ describe('AccountsOverview', () => {
     const badges = wrapper.findAll('.badge.text-bg-warning')
     expect(badges).toHaveLength(1)
   })
+
+  it('applies flex-wrap to the account name and badge row so the badge can wrap inside the card', () => {
+    const longNameSummary = {
+      ...SUMMARY,
+      accounts: [
+        { ...SUMMARY.accounts[0], name: 'Conto corrente cointestato UniCredit con nome molto lungo' },
+      ],
+    }
+    const wrapper = mount(AccountsOverview, { props: { summary: longNameSummary } })
+    const badge = wrapper.get('.badge.bg-secondary')
+    expect(badge.element.parentElement?.classList.contains('flex-wrap')).toBe(true)
+  })
 })

@@ -1,14 +1,8 @@
 <script setup lang="ts">
-import { currency, formatDate, activityStale } from '../utils/format'
+import { currency, formatDate, activityStale, kindLabel } from '../utils/format'
 import type { AccountSummary } from '../types'
 
 defineProps<{ summary: AccountSummary }>()
-
-function kindLabel(kind: string): string {
-  if (kind === 'cash') return '💵 Contanti'
-  if (kind === 'investment') return '📈 Investimento'
-  return '🏦 Banca'
-}
 </script>
 
 <template>
@@ -20,7 +14,7 @@ function kindLabel(kind: string): string {
       <div class="row g-2 mb-3">
         <div v-for="a in summary.accounts" :key="a.id" class="col-6 col-md-4 col-lg-3">
           <div class="border rounded p-2 h-100">
-            <div class="d-flex justify-content-between align-items-center">
+            <div class="d-flex flex-wrap justify-content-between align-items-center">
               <strong>{{ a.name }}</strong>
               <span class="badge bg-secondary">{{ kindLabel(a.kind) }}</span>
             </div>
