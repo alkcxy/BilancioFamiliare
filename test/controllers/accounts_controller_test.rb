@@ -72,8 +72,12 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "summary json includes totals_by_kind with the sum of balances per kind" do
+    Account.destroy_all
+    bank = Account.create!(name: "Banca test", kind: "bank", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
+    Account.create!(name: "Contanti test", kind: "cash", opening_balance: 200, opening_date: Date.new(2026, 1, 1))
     Account.create!(name: "Broker test", kind: "investment", opening_balance: 5000, opening_date: Date.new(2026, 1, 1))
-    Account.create!(name: "Banca test", kind: "bank", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
+    type = Type.create!(name: "Spesa test")
+    Operation.create!(sign: "-", amount: 50, type_id: type.id, user_id: @user.id, account_id: bank.id, date: Date.new(2026, 6, 10))
 
     get summary_accounts_path, headers: @headers, as: :json
     assert_response :success
@@ -81,10 +85,10 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     totals = json["totals_by_kind"]
     assert %w[bank cash investment].all? { |k| totals.key?(k) }, "totals_by_kind must always expose all kind keys"
 
-    expected = Account.all.group_by(&:kind).transform_values { |group| group.sum(&:balance) }
-    assert_equal expected.fetch("bank", 0), totals["bank"]
-    assert_equal expected.fetch("cash", 0), totals["cash"]
-    assert_equal expected.fetch("investment", 0), totals["investment"]
+    assert_equal 950.0, totals["bank"]
+    assert_equal 200.0, totals["cash"]
+    assert_equal 5000.0, totals["investment"]
+    assert_equal 6150.0, json["total_balance"]
     assert_equal totals.values.sum, json["total_balance"]
   end
 

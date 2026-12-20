@@ -9,13 +9,13 @@ const SUMMARY = {
     { id: 3, name: 'Vuoto', kind: 'investment' as const, balance: 0, last_activity_at: null },
     { id: 4, name: 'Broker fresco', kind: 'investment' as const, balance: 5200, last_activity_at: '2026-12-01' },
   ],
-  total_balance: 1000,
+  total_balance: 6200,
   cash_balance: 200,
   totals_by_kind: { bank: 800, cash: 200, investment: 5200 },
 }
 
 describe('AccountsOverview', () => {
-  it('shows a card per account plus total and cash', () => {
+  it('shows a card per account plus the grand total', () => {
     const wrapper = mount(AccountsOverview, { props: { summary: SUMMARY } })
     const text = wrapper.text()
     expect(text).toContain('Conto UniCredit')
@@ -24,7 +24,7 @@ describe('AccountsOverview', () => {
     expect(text).toContain('800,00')
     expect(text).toContain('200,00')
     expect(text).toContain('Totale')
-    expect(text).toContain('1000,00')
+    expect(text).toContain('6200,00')
     expect(text).toContain('🏦 Banca')
     expect(text).toContain('💵 Contanti')
     expect(text).toContain('📈 Investimento')
@@ -51,11 +51,16 @@ describe('AccountsOverview', () => {
     expect(totals.text()).toContain('5200,00')
   })
 
-  it('shows 0,00 for a kind total of zero', () => {
+  it('shows 0,00 for every kind total of zero', () => {
     const zeroSummary = { ...SUMMARY, totals_by_kind: { bank: 0, cash: 0, investment: 0 } }
     const wrapper = mount(AccountsOverview, { props: { summary: zeroSummary } })
-    const totals = wrapper.get('[data-testid="kind-totals"]')
-    expect(totals.text()).toContain('0,00')
+    const boxes = wrapper.get('[data-testid="kind-totals"]').findAll('.col-6')
+    expect(boxes).toHaveLength(3)
+    const labels = ['🏦 Banca', '💵 Contanti', '📈 Investimento']
+    boxes.forEach((box, i) => {
+      expect(box.text()).toContain(labels[i])
+      expect(box.text()).toContain('0,00')
+    })
   })
 
   it('applies flex-wrap to the account name and badge row so the badge can wrap inside the card', () => {
