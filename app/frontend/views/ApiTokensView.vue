@@ -62,8 +62,12 @@ onMounted(async () => {
 async function create() {
   error.value = ''
   createdToken.value = null
+  if (!name.value.trim()) {
+    error.value = 'Inserisci un nome per il token.'
+    return
+  }
   try {
-    const res = await apiTokenService.post(name.value.trim() || 'token', [...selectedScopes.value], expiresAt.value || undefined)
+    const res = await apiTokenService.post(name.value.trim(), [...selectedScopes.value], expiresAt.value || undefined)
     createdToken.value = res.token
     tokens.value = [
       { id: res.id, name: res.name, scopes: res.scopes, last_used_at: null, revoked_at: null, expires_at: res.expires_at, created_at: res.created_at },
@@ -113,8 +117,9 @@ async function copyToken() {
     <h1>API Token</h1>
     <p class="text-muted">
       Token personali per far registrare operazioni a un assistente AI
-      (endpoint <code>POST /api/v1/operations</code>, vedi <code>docs/api-operations.md</code>).
-      Il token in chiaro viene mostrato una sola volta alla creazione.
+      (endpoint <code>POST /api/v1/operations</code>, vedi
+      <a href="https://github.com/alkcxy/BilancioFamiliare/blob/master/docs/api-operations.md" target="_blank" rel="noopener"><code>docs/api-operations.md</code></a>
+      nel repo). Il token in chiaro viene mostrato una sola volta alla creazione.
     </p>
 
     <div v-if="error" class="alert alert-danger">{{ error }}</div>

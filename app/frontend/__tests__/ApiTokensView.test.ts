@@ -164,6 +164,7 @@ describe('ApiTokensView', () => {
     mocks.post.mockResolvedValue({ id: 3, name: 't', scopes: [], token: 'T', created_at: '2026-12-03' })
     const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
     await flushPromises()
+    await wrapper.find('#token-name').setValue('t')
 
     const group = wrapper.find('#group-accounts')
     expect((group.element as HTMLInputElement).checked).toBe(false)
@@ -177,6 +178,7 @@ describe('ApiTokensView', () => {
 
     // deselecting the group removes its scopes
     await wrapper.find('#group-accounts').setValue(false)
+    await wrapper.find('#token-name').setValue('t')
     await wrapper.find('#token-create').trigger('click')
     await flushPromises()
     const scopes2 = mocks.post.mock.calls[1][1] as string[]
@@ -198,6 +200,7 @@ describe('ApiTokensView', () => {
     mocks.post.mockResolvedValue({ id: 3, name: 't', scopes: [], token: 'T', created_at: '2026-12-03' })
     const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
     await flushPromises()
+    await wrapper.find('#token-name').setValue('t')
 
     const all = wrapper.find('#scope-all')
     expect((all.element as HTMLInputElement).checked).toBe(false)
@@ -223,6 +226,7 @@ describe('ApiTokensView', () => {
 
     const expires = wrapper.find('#token-expires')
     expect(expires.exists()).toBe(true)
+    await wrapper.find('#token-name').setValue('t')
     await expires.setValue('2027-01-31')
     await wrapper.find('#token-create').trigger('click')
     await flushPromises()
@@ -235,5 +239,26 @@ describe('ApiTokensView', () => {
     const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
     await flushPromises()
     expect(wrapper.text()).toContain('mai')
+  })
+
+  it('without a name shows a clear error and does not call the API', async () => {
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    await wrapper.find('#token-create').trigger('click')
+    await flushPromises()
+
+    expect(mocks.post).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Inserisci un nome per il token')
+  })
+
+  it('links the api-operations.md doc in the repo', async () => {
+    const wrapper = mount(ApiTokensView, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    const link = wrapper.find('a[href*="docs/api-operations.md"]')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('href')).toBe('https://github.com/alkcxy/BilancioFamiliare/blob/master/docs/api-operations.md')
+    expect(link.attributes('target')).toBe('_blank')
   })
 })
