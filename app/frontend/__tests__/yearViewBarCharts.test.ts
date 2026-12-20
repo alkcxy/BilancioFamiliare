@@ -108,10 +108,11 @@ describe('YearView monthly per-type charts', () => {
     await flushPromises()
     expect(chartDataMock).toHaveBeenCalledWith([2026], [1])
 
+    // typeB is not used in 2026, so it is discarded from the effective filter
     wrapper.findComponent(FilterTypes).vm.$emit('changed', [typeA, typeB])
     await sleep(400)
     await flushPromises()
-    expect(chartDataMock).toHaveBeenLastCalledWith([2026], [1, 2])
+    expect(chartDataMock).toHaveBeenLastCalledWith([2026], [1])
 
     // clearing the filter loads all types again (no type_ids param)
     wrapper.findComponent(FilterTypes).vm.$emit('changed', [])

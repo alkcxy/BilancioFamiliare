@@ -1,32 +1,40 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { typeService } from '../services/typeService'
+import { useTypeFilterStore } from '../stores/typeFilter'
 import type { Type } from '../types'
 
+// available: when given, only these categories are listed (e.g. the ones
+// actually used in the viewed period); the selection lives in the store
+const props = defineProps<{ available?: Type[] }>()
 const emit = defineEmits<{ changed: [types: Type[]] }>()
 
+const filterStore = useTypeFilterStore()
+
 const types = ref<Type[]>([])
-const selected = ref<Record<number, boolean>>({})
 
 onMounted(async () => {
   types.value = await typeService.getList()
 })
 
-function onChange() {
-  emit('changed', types.value.filter((t) => selected.value[t.id]))
+const visibleTypes = computed(() => props.available ?? types.value)
+
+function onChange(t: Type) {
+  filterStore.toggle(t.id)
+  emit('changed', types.value.filter((x) => filterStore.selectedTypeIds.includes(x.id)))
 }
 </script>
 
 <template>
   <div class="bg-light rounded p-3 mb-3">
     <h4>Filtri Categorie</h4>
-    <div v-for="t in types" :key="t.id" class="form-check form-check-inline">
+    <div v-for="t in visibleTypes" :key="t.id" class="form-check form-check-inline">
       <input
         :id="`t${t.id}`"
-        v-model="selected[t.id]"
         type="checkbox"
         class="form-check-input"
-        @change="onChange"
+        :checked="filterStore.selectedTypeIds.includes(t.id)"
+        @change="onChange(t)"
       />
       <label :for="`t${t.id}`" class="form-check-label">{{ t.name }}</label>
     </div>

@@ -2,6 +2,7 @@
 import { ref, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useOperationsStore } from '../../stores/operations'
+import { useTypeFilterStore } from '../../stores/typeFilter'
 import { operationService } from '../../services/operationService'
 import { filterByOr } from '../../utils/operationsGrouping'
 import { currency } from '../../utils/format'
@@ -20,12 +21,21 @@ const store = useOperationsStore()
 
 const year = computed(() => parseInt(route.params.year as string))
 
-const selectedTypes = ref<Type[]>([])
+const typeFilter = useTypeFilterStore()
 const failed = ref(false)
 const summary = ref<PeriodSummary | null>(null)
 
 const allOps = computed(() => store.byYear.get(year.value) ?? [])
 const allOpsPrev = computed(() => store.byYear.get(year.value - 1) ?? [])
+
+// only the categories actually used in the viewed year; a selected category
+// that is not among them is discarded from the effective filter
+const availableTypes = computed(() => {
+  const map = new Map<number, Type>()
+  for (const o of allOps.value) if (o.type) map.set(o.type.id, o.type as Type)
+  return [...map.values()]
+})
+const selectedTypes = computed(() => availableTypes.value.filter((t) => typeFilter.selectedTypeIds.includes(t.id)))
 
 // rolling window for the chart and the savings card: current year + previous year
 const currentYear = new Date().getFullYear()
@@ -78,7 +88,7 @@ watch(() => store.version, loadAll)
 
 // reload charts when the type filter changes (debounced like the home view)
 let chartsTimer: ReturnType<typeof setTimeout> | null = null
-watch(selectedTypes, () => {
+watch(() => selectedTypes.value.map((t) => t.id).join(','), () => {
   if (chartsTimer) clearTimeout(chartsTimer)
   chartsTimer = setTimeout(() => {
     chartsTimer = null
@@ -127,6 +137,11 @@ watch(selectedTypes, () => {
       :year="year"
     />
     <SavingsVsLimitsCard v-if="summary" :title="`Risparmi sui limiti di spesa ${year}`" :summary="summary.savings" />
+    <FilterTypes
+      v-if="allOps.length"
+      :available="availableTypes"
+      @changed="typeFilter.set($event.map((t) => t.id))"
+    />
     <div v-if="allOps.length" class="card mb-3">
       <div class="card-header">
         <h3 class="card-title mb-0 fs-6">Entrate/Uscite per Mese — Anno {{ year }}</h3>
@@ -141,7 +156,6 @@ watch(selectedTypes, () => {
         <strong class="mt-2 d-block">Saldo totale anno {{ year }}: {{ currency(saldoAnno) }}</strong>
       </div>
     </div>
-    <FilterTypes @changed="selectedTypes = $event" />
     <div v-if="failed" class="alert alert-danger">
       Impossibile caricare le operazioni. Ricarica la pagina.
     </div>
