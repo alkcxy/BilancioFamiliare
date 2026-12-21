@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { currency } from '../utils/format'
+import { currency, axisEuro } from '../utils/format'
 import type { FlowsBetweenRow, FlowsPerAccountRow } from '../types'
 
 // Flow diagram: accounts as nodes on a ring, money movements as arrows whose
@@ -184,8 +184,16 @@ function hideTooltip() {
         @mouseleave="hideTooltip"
       />
 
-      <g v-for="n in nodes" :key="n.account_id" :data-testid="`flow-node-${n.account_id}`">
+      <g
+        v-for="n in nodes"
+        :key="n.account_id"
+        :data-testid="`flow-node-${n.account_id}`"
+        class="flow-node"
+        @mouseenter="showTooltip($event, `${n.name}: ${currency(n.balance)}`)"
+        @mouseleave="hideTooltip"
+      >
         <circle :cx="n.x" :cy="n.y" :r="NODE_R" fill="#f8f9fa" stroke="#6c757d" stroke-width="1.5" />
+        <text :x="n.x" :y="n.y" text-anchor="middle" dominant-baseline="central" font-size="10" fill="#212529">{{ axisEuro(n.balance) }}</text>
         <text :x="n.x" :y="n.y + NODE_R + 16" text-anchor="middle" font-size="12" fill="#212529">{{ shortName(n.name) }}</text>
       </g>
     </svg>
@@ -199,7 +207,7 @@ function hideTooltip() {
       <span class="text-success">verde</span> = entrate,
       <span class="text-danger">rosso</span> = uscite,
       <span class="text-primary">blu</span> = trasferimenti tra conti.
-      Passa il mouse sulle frecce per gli importi esatti.
+      Nei cerchi il saldo del conto: passa il mouse su conti e frecce per gli importi esatti.
     </p>
   </div>
 </template>
@@ -210,6 +218,10 @@ function hideTooltip() {
 }
 
 .flow-arrow {
+  cursor: pointer;
+}
+
+.flow-node {
   cursor: pointer;
 }
 

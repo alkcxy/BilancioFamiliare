@@ -39,7 +39,8 @@ class AccountsController < ApplicationController
 
   # GET /accounts/flows.json?year=2026&month=12 — cash flows for a period:
   # transfers between accounts aggregated by ordered pair, and in/out totals
-  # per account (operations plus transfers, adjustments included).
+  # per account (operations plus transfers, adjustments included), plus the
+  # current balance of each account.
   def flows
     period = flows_period
     return if period.nil?
@@ -163,6 +164,7 @@ class AccountsController < ApplicationController
     Account.order(:name).map do |account|
       {
         account_id: account.id, name: account.name, kind: account.kind,
+        balance: account.balance,
         in: ops.fetch([account.id, "+"], 0).to_f + incoming.fetch(account.id, 0).to_f,
         out: ops.fetch([account.id, "-"], 0).to_f + outgoing.fetch(account.id, 0).to_f
       }

@@ -356,14 +356,17 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
     get flows_accounts_path(year: 2026, month: 3), headers: @headers, as: :json
     assert_response :success
-    json = JSON.parse(response.body)
+    json = response.parsed_body
     per = json["per_account"]
     ra = per.find { |r| r["account_id"] == a.id }
     assert_equal 1000.0, ra["in"]
     assert_equal 500.0, ra["out"]
+    # current balance: opening 10000 + 1000 in - 200 out - 300 transferred out
+    assert_equal 10_500.0, ra["balance"]
     rb = per.find { |r| r["account_id"] == b.id }
     assert_equal 370.0, rb["in"]
     assert_equal 0, rb["out"]
+    assert_equal 370.0, rb["balance"]
     assert_equal 1, json["between_accounts"].size
   end
 

@@ -191,6 +191,7 @@ export interface FlowsPerAccountRow {
   account_id: number
   name: string
   kind: AccountKind
+  balance: number
   in: number
   out: number
 }

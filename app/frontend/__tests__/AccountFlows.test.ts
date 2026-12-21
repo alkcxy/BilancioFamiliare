@@ -11,8 +11,8 @@ const FLOWS = {
     { from_id: 3, from_name: 'Contanti', to_id: 1, to_name: 'N26', amount: 100 },
   ],
   per_account: [
-    { account_id: 1, name: 'N26', kind: 'bank', in: 1000, out: 600 },
-    { account_id: 3, name: 'Contanti', kind: 'cash', in: 500, out: 100 },
+    { account_id: 1, name: 'N26', kind: 'bank', balance: 900, in: 1000, out: 600 },
+    { account_id: 3, name: 'Contanti', kind: 'cash', balance: 250, in: 500, out: 100 },
   ],
 }
 
@@ -35,9 +35,11 @@ describe('AccountFlows', () => {
     const wrapper = mount(AccountFlows)
     await flushPromises()
 
-    // account nodes with their names
+    // account nodes with their names and the available balance inside the circle
     expect(wrapper.get('[data-testid="flow-node-1"]').text()).toContain('N26')
+    expect(wrapper.get('[data-testid="flow-node-1"]').text()).toContain('900 €')
     expect(wrapper.get('[data-testid="flow-node-3"]').text()).toContain('Contanti')
+    expect(wrapper.get('[data-testid="flow-node-3"]').text()).toContain('250 €')
 
     // arrows between accounts, with stroke width proportional to the amount
     const big = strokeWidthOf(wrapper, 'flow-link-1-3')
@@ -77,9 +79,21 @@ describe('AccountFlows', () => {
     expect(wrapper.get('.flow-tooltip').text()).toContain('1000,00')
   })
 
+  it('shows the exact balance in a tooltip when hovering an account node', async () => {
+    const wrapper = mount(AccountFlows)
+    await flushPromises()
+    const node = wrapper.get('[data-testid="flow-node-1"]')
+    await node.trigger('mouseenter')
+    const tooltip = wrapper.get('.flow-tooltip')
+    expect(tooltip.text()).toContain('N26')
+    expect(tooltip.text()).toContain('900,00')
+    await node.trigger('mouseleave')
+    expect(wrapper.find('.flow-tooltip').exists()).toBe(false)
+  })
+
   it('shows the empty state when the period has no flows', async () => {
     mocks.flows.mockResolvedValue({ ...FLOWS, between_accounts: [], per_account: [
-      { account_id: 1, name: 'N26', kind: 'bank', in: 0, out: 0 },
+      { account_id: 1, name: 'N26', kind: 'bank', balance: 0, in: 0, out: 0 },
     ] })
     const wrapper = mount(AccountFlows)
     await flushPromises()
@@ -107,9 +121,9 @@ describe('AccountFlows', () => {
       ...FLOWS,
       between_accounts: [{ from_id: 1, from_name: 'N26', to_id: 3, to_name: 'Contanti', amount: 500 }],
       per_account: [
-        { account_id: 1, name: 'N26', kind: 'bank', in: 1000, out: 600 },
-        { account_id: 2, name: 'Conto fermo', kind: 'bank', in: 0, out: 0 },
-        { account_id: 3, name: 'Contanti', kind: 'cash', in: 500, out: 100 },
+        { account_id: 1, name: 'N26', kind: 'bank', balance: 900, in: 1000, out: 600 },
+        { account_id: 2, name: 'Conto fermo', kind: 'bank', balance: 0, in: 0, out: 0 },
+        { account_id: 3, name: 'Contanti', kind: 'cash', balance: 250, in: 500, out: 100 },
       ],
     })
     const wrapper = mount(AccountFlows)
