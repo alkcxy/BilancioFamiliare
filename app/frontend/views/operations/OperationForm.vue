@@ -52,6 +52,16 @@ const dayOfMonthRepeat = ref('1')
 const types = ref<Type[]>([])
 const users = ref<User[]>([])
 const accounts = ref<Account[]>([])
+// only accounts already open at the operation date are selectable; the
+// currently selected account stays listed when editing older operations
+const availableAccounts = computed(() => {
+  const open = accounts.value.filter((a) => !a.opening_date || a.opening_date <= date.value)
+  if (accountId.value !== null && !open.some((a) => a.id === accountId.value)) {
+    const current = accounts.value.find((a) => a.id === accountId.value)
+    if (current) return [...open, current]
+  }
+  return open
+})
 const submitted = ref(false)
 const errors = ref<string[]>([])
 
@@ -385,7 +395,7 @@ async function submit() {
         <div class="col-sm-10">
           <select id="op-account" v-model.number="accountId" class="form-control">
             <option :value="null">Nessuno</option>
-            <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+            <option v-for="a in availableAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
           </select>
         </div>
       </div>

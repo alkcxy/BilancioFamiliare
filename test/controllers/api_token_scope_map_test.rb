@@ -98,7 +98,7 @@ class ApiTokenScopeMapTest < ActionDispatch::IntegrationTest
   end
 
   test "DELETE on accounts, transfers and operations is always 403 for API tokens" do
-    op = Operation.create!(amount: 10, date: Date.current, sign: "-", type: types(:one), user: @user, account: @bank)
+    op = Operation.create!(amount: 10, date: Date.new(2027, 1, 5), sign: "-", type: types(:one), user: @user, account: @bank)
 
     assert_no_difference("Account.count") do
       delete account_path(@cash), headers: @full_headers, as: :json

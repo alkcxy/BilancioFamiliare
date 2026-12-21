@@ -3,11 +3,17 @@
 one:
   name: Conto UniCredit
   iban: IT60X0542811101000000123456
+  opening_date: 2015-01-01
+  opening_balance: 100000.0
 
 two:
   name: Carta Revolut
   iban: IT60X0542811101000000654321
+  opening_date: 2015-01-01
+  opening_balance: 100000.0
 
 cash:
   name: Cassa contanti
   kind: cash
+  opening_date: 2015-01-01
+  opening_balance: 100000.0
