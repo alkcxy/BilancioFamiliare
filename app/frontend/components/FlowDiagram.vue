@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, computed } from 'vue'
 import { currency } from '../utils/format'
 import type { FlowsBetweenRow, FlowsPerAccountRow } from '../types'
 
@@ -68,21 +68,11 @@ const linkGeoms = computed(() =>
       const my = (y1 + y2) / 2
       const cx = CX + (mx - CX) * 0.55
       const cy = CY + (my - CY) * 0.55
-      // label on the curve midpoint (t=0.5 of the quadratic Bezier), offset
-      // radially outward from the diagram center so it does not sit on the line
-      const lx = 0.25 * x1 + 0.5 * cx + 0.25 * x2
-      const ly = 0.25 * y1 + 0.5 * cy + 0.25 * y2
-      const ox = lx - CX
-      const oy = ly - CY
-      const olen = Math.hypot(ox, oy) || 1
       return {
         key: `${l.from_id}-${l.to_id}`,
         d: `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`,
         width: strokeWidth(l.amount),
         label: `${l.from_name} → ${l.to_name}: ${currency(l.amount)}`,
-        amountText: currency(l.amount),
-        labelX: lx + (ox / olen) * 14,
-        labelY: ly + (oy / olen) * 14,
       }
     })
     .filter((g): g is NonNullable<typeof g> => g !== null),
@@ -104,9 +94,6 @@ const radialGeoms = computed(() =>
         d: `M ${x1} ${y1} L ${x2} ${y2}`,
         width: strokeWidth(n.in),
         label: `Entrate ${n.name}: ${currency(n.in)}`,
-        amountText: currency(n.in),
-        labelX: (x1 + x2) / 2 - n.inUy * 14,
-        labelY: (y1 + y2) / 2 + n.inUx * 14,
       })
     }
     if (n.out > 0) {
@@ -122,9 +109,6 @@ const radialGeoms = computed(() =>
         d: `M ${x1} ${y1} L ${x2} ${y2}`,
         width: strokeWidth(n.out),
         label: `Uscite ${n.name}: ${currency(n.out)}`,
-        amountText: currency(n.out),
-        labelX: (x1 + x2) / 2 - n.outUy * 14,
-        labelY: (y1 + y2) / 2 + n.outUx * 14,
       })
     }
     return geoms
@@ -134,10 +118,25 @@ const radialGeoms = computed(() =>
 function shortName(name: string): string {
   return name.length > 14 ? `${name.slice(0, 13)}…` : name
 }
+
+// Hover tooltip: the exact amounts appear on demand instead of permanent
+// labels, to avoid overlapping texts when there are many flows.
+const container = ref<HTMLElement | null>(null)
+const tooltip = ref<{ x: number; y: number; text: string } | null>(null)
+
+function showTooltip(event: MouseEvent, text: string) {
+  const rect = container.value?.getBoundingClientRect()
+  if (!rect) return
+  tooltip.value = { x: event.clientX - rect.left + 12, y: event.clientY - rect.top + 12, text }
+}
+
+function hideTooltip() {
+  tooltip.value = null
+}
 </script>
 
 <template>
-  <div class="flow-diagram">
+  <div ref="container" class="flow-diagram">
     <svg :viewBox="`0 0 ${WIDTH} ${HEIGHT}`" class="w-100" role="img" aria-label="Diagramma dei flussi di cassa">
       <defs>
         <marker id="flow-arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto">
@@ -161,10 +160,12 @@ function shortName(name: string): string {
         stroke-linecap="round"
         marker-end="url(#flow-arrow-blue)"
         opacity="0.85"
+        :aria-label="l.label"
         :data-testid="`flow-link-${l.key}`"
-      >
-        <title>{{ l.label }}</title>
-      </path>
+        class="flow-arrow"
+        @mouseenter="showTooltip($event, l.label)"
+        @mouseleave="hideTooltip"
+      />
 
       <path
         v-for="g in radialGeoms"
@@ -176,48 +177,23 @@ function shortName(name: string): string {
         stroke-linecap="round"
         :marker-end="g.marker"
         opacity="0.85"
+        :aria-label="g.label"
         :data-testid="g.testid"
-      >
-        <title>{{ g.label }}</title>
-      </path>
-
-      <text
-        v-for="l in linkGeoms"
-        :key="`label-${l.key}`"
-        :x="l.labelX"
-        :y="l.labelY"
-        text-anchor="middle"
-        dominant-baseline="middle"
-        font-size="11"
-        font-weight="600"
-        fill="#0d6efd"
-        stroke="#ffffff"
-        stroke-width="3"
-        paint-order="stroke"
-        :data-testid="`flow-link-label-${l.key}`"
-      >{{ l.amountText }}</text>
-
-      <text
-        v-for="g in radialGeoms"
-        :key="`label-${g.key}`"
-        :x="g.labelX"
-        :y="g.labelY"
-        text-anchor="middle"
-        dominant-baseline="middle"
-        font-size="11"
-        font-weight="600"
-        :fill="g.color"
-        stroke="#ffffff"
-        stroke-width="3"
-        paint-order="stroke"
-        :data-testid="`${g.testid}-label`"
-      >{{ g.amountText }}</text>
+        class="flow-arrow"
+        @mouseenter="showTooltip($event, g.label)"
+        @mouseleave="hideTooltip"
+      />
 
       <g v-for="n in nodes" :key="n.account_id" :data-testid="`flow-node-${n.account_id}`">
         <circle :cx="n.x" :cy="n.y" :r="NODE_R" fill="#f8f9fa" stroke="#6c757d" stroke-width="1.5" />
         <text :x="n.x" :y="n.y + NODE_R + 16" text-anchor="middle" font-size="12" fill="#212529">{{ shortName(n.name) }}</text>
       </g>
     </svg>
+
+    <div v-if="tooltip" class="flow-tooltip" :style="{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }">
+      {{ tooltip.text }}
+    </div>
+
     <p class="text-muted small mt-2 mb-0">
       Spessore della freccia proporzionale all'importo:
       <span class="text-success">verde</span> = entrate,
@@ -227,3 +203,25 @@ function shortName(name: string): string {
     </p>
   </div>
 </template>
+
+<style scoped>
+.flow-diagram {
+  position: relative;
+}
+
+.flow-arrow {
+  cursor: pointer;
+}
+
+.flow-tooltip {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  white-space: nowrap;
+  background: #212529;
+  color: #fff;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+</style>
