@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { accountService } from '../../services/accountService'
 import FlowDiagram from '../../components/FlowDiagram.vue'
 import { currency } from '../../utils/format'
+import { MONTHS } from '../../utils/months'
 import type { AccountFlows } from '../../types'
-
-const MONTHS = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno',
-  'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre']
 
 const currentYear = new Date().getFullYear()
 const year = ref(String(currentYear))
@@ -33,8 +31,7 @@ async function load() {
   }
 }
 
-onMounted(load)
-watch([year, month], load)
+watch([year, month], load, { immediate: true })
 </script>
 
 <template>
@@ -49,7 +46,7 @@ watch([year, month], load)
       <div class="col-auto">
         <select v-model="month" class="form-select" data-testid="flows-month" aria-label="Mese">
           <option value="">Intero anno</option>
-          <option v-for="(name, i) in MONTHS" :key="i" :value="String(i + 1)">{{ name }}</option>
+          <option v-for="m in MONTHS" :key="m._id" :value="String(m._id)">{{ m.name }}</option>
         </select>
       </div>
     </div>

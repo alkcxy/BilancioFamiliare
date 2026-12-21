@@ -32,13 +32,13 @@ class AccountsController < ApplicationController
     return if period.nil?
 
     year, month = period
-    from = month ? Date.new(year, month, 1) : Date.new(year, 1, 1)
-    to = month ? from.end_of_month : Date.new(year, 12, 31)
-    transfers = Transfer.where(date: from..to).includes(:from_account, :to_account).to_a
+    # Query the normalized year/month columns: they are indexed, date is not on operations.
+    scope = month ? { year: year, month: month } : { year: year }
+    transfers = Transfer.where(scope).includes(:from_account, :to_account).to_a
     render json: {
       year: year, month: month, years: flows_years,
       between_accounts: flows_between(transfers),
-      per_account: flows_per_account(from, to, transfers)
+      per_account: flows_per_account(scope, transfers)
     }
   end
 
@@ -116,11 +116,14 @@ class AccountsController < ApplicationController
   private
 
   def flows_period
-    year = Integer(params[:year].presence || Date.current.year, exception: false)
+    raw_year = params[:year].presence
+    year = raw_year ? Integer(raw_year.to_s, exception: false) : Date.current.year
     raw_month = params[:month].presence
-    month = raw_month ? Integer(raw_month, exception: false) : nil
-    valid = year.present? && (raw_month.blank? || (month.present? && (1..12).cover?(month)))
-    return [year, month] if valid
+    month = raw_month ? Integer(raw_month.to_s, exception: false) : nil
+    # Same format and range rules as OperationsController#period_summary.
+    year_ok = year.present? && (raw_year.blank? || (raw_year.to_s.match?(/\A\d{4}\z/) && year.between?(2000, 2100)))
+    month_ok = raw_month.blank? || (raw_month.to_s.match?(/\A\d{1,2}\z/) && month.present? && (1..12).cover?(month))
+    return [year, month] if year_ok && month_ok
 
     render json: { error: "invalid year or month" }, status: :unprocessable_content
     nil
@@ -140,8 +143,8 @@ class AccountsController < ApplicationController
     end
   end
 
-  def flows_per_account(from, to, transfers)
-    ops = Operation.where(date: from..to).where.not(account_id: nil).group(:account_id, :sign).sum(:amount)
+  def flows_per_account(scope, transfers)
+    ops = Operation.where(scope).where.not(account_id: nil).group(:account_id, :sign).sum(:amount)
     incoming = transfers.select(&:to_account_id).group_by(&:to_account_id).transform_values { |rows| rows.sum(&:amount) }
     outgoing = transfers.select(&:from_account_id).group_by(&:from_account_id).transform_values { |rows| rows.sum(&:amount) }
     Account.order(:name).map do |account|

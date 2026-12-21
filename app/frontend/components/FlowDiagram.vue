@@ -80,7 +80,7 @@ const linkGeoms = computed(() =>
 
 const radialGeoms = computed(() =>
   nodes.value.flatMap((n) => {
-    const geoms = []
+    const geoms: { key: string; testid: string; color: string; marker: string; d: string; width: number; label: string }[] = []
     if (n.in > 0) {
       const x1 = n.x + n.inUx * (NODE_R + RADIAL)
       const y1 = n.y + n.inUy * (NODE_R + RADIAL)

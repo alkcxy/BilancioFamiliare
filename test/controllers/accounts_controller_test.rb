@@ -322,10 +322,90 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
     get flows_accounts_path(year: 2026, month: 13), headers: @headers, as: :json
     assert_response :unprocessable_content
+
+    # same format and range rules as period_summary
+    get flows_accounts_path(year: 99_999), headers: @headers, as: :json
+    assert_response :unprocessable_content
+
+    get flows_accounts_path(year: 2026, month: "abc"), headers: @headers, as: :json
+    assert_response :unprocessable_content
   end
 
   test "flows returns 401 without auth token" do
     get flows_accounts_path(year: 2026), as: :json
     assert_response :unauthorized
+  end
+
+  test "flows filters per_account by period too" do
+    Account.destroy_all
+    a = Account.create!(name: "Banca A", kind: "bank", opening_balance: 10_000, opening_date: Date.new(2026, 1, 1))
+    u = users(:one)
+    type = Type.create!(name: "Spesa")
+    Operation.create!(sign: "-", amount: 100, type_id: type.id, user_id: u.id, account_id: a.id, date: Date.new(2026, 3, 5))
+    Operation.create!(sign: "-", amount: 40, type_id: type.id, user_id: u.id, account_id: a.id, date: Date.new(2026, 7, 5))
+
+    get flows_accounts_path(year: 2026, month: 3), headers: @headers, as: :json
+    ra = response.parsed_body["per_account"].find { |r| r["account_id"] == a.id }
+    assert_equal 100.0, ra["out"]
+
+    get flows_accounts_path(year: 2026), headers: @headers, as: :json
+    ra = response.parsed_body["per_account"].find { |r| r["account_id"] == a.id }
+    assert_equal 140.0, ra["out"]
+  end
+
+  test "flows counts outgoing adjustments in per_account but not in between_accounts" do
+    Account.destroy_all
+    a = Account.create!(name: "Banca A", kind: "bank", opening_balance: 10_000, opening_date: Date.new(2026, 1, 1))
+    u = users(:one)
+    Transfer.create!(from_account: a, to_account: nil, amount: 25, date: Date.new(2026, 3, 5), user: u, note: "adj out")
+
+    get flows_accounts_path(year: 2026, month: 3), headers: @headers, as: :json
+    assert_response :success
+    json = response.parsed_body
+    ra = json["per_account"].find { |r| r["account_id"] == a.id }
+    assert_equal 25.0, ra["out"]
+    assert_empty json["between_accounts"]
+  end
+
+  test "flows ignores operations without an account" do
+    Account.destroy_all
+    a = Account.create!(name: "Banca A", kind: "bank", opening_balance: 10_000, opening_date: Date.new(2026, 1, 1))
+    u = users(:one)
+    type = Type.create!(name: "Spesa")
+    Operation.create!(sign: "-", amount: 100, type_id: type.id, user_id: u.id, account_id: a.id, date: Date.new(2026, 3, 5))
+    # account_id becomes nil only via dependent: :nullify on account destroy
+    orphan = Operation.create!(sign: "-", amount: 999, type_id: type.id, user_id: u.id, account_id: a.id, date: Date.new(2026, 3, 6))
+    orphan.update_column(:account_id, nil)
+
+    get flows_accounts_path(year: 2026, month: 3), headers: @headers, as: :json
+    ra = response.parsed_body["per_account"].find { |r| r["account_id"] == a.id }
+    assert_equal 100.0, ra["out"]
+  end
+
+  test "flows returns the available years and zero totals for an empty period" do
+    Account.destroy_all
+    a = Account.create!(name: "Banca A", kind: "bank", opening_balance: 10_000, opening_date: Date.new(2026, 1, 1))
+    u = users(:one)
+    type = Type.create!(name: "Spesa")
+    Operation.create!(sign: "-", amount: 100, type_id: type.id, user_id: u.id, account_id: a.id, date: Date.new(2026, 3, 5))
+
+    get flows_accounts_path(year: 2026), headers: @headers, as: :json
+    assert_response :success
+    assert_includes response.parsed_body["years"], 2026
+
+    get flows_accounts_path(year: 2025), headers: @headers, as: :json
+    assert_response :success
+    json = response.parsed_body
+    assert_empty json["between_accounts"]
+    assert(json["per_account"].all? { |r| r["in"].zero? && r["out"].zero? })
+  end
+
+  test "flows defaults to the current year when the year param is missing" do
+    travel_to Date.new(2026, 6, 15) do
+      get flows_accounts_path, headers: @headers, as: :json
+      assert_response :success
+      assert_equal 2026, response.parsed_body["year"]
+      assert_nil response.parsed_body["month"]
+    end
   end
 end

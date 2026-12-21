@@ -94,6 +94,35 @@ describe('AccountFlows', () => {
     expect(mocks.flows).toHaveBeenLastCalledWith({ year: expect.any(Number), month: 3 })
   })
 
+  it('reloads the flows when the year changes', async () => {
+    const wrapper = mount(AccountFlows)
+    await flushPromises()
+    await wrapper.get('[data-testid="flows-year"]').setValue('2025')
+    await flushPromises()
+    expect(mocks.flows).toHaveBeenLastCalledWith({ year: 2025, month: undefined })
+  })
+
+  it('does not draw in/out arrows for accounts with zero flows', async () => {
+    mocks.flows.mockResolvedValue({
+      ...FLOWS,
+      between_accounts: [{ from_id: 1, from_name: 'N26', to_id: 3, to_name: 'Contanti', amount: 500 }],
+      per_account: [
+        { account_id: 1, name: 'N26', kind: 'bank', in: 1000, out: 600 },
+        { account_id: 2, name: 'Conto fermo', kind: 'bank', in: 0, out: 0 },
+        { account_id: 3, name: 'Contanti', kind: 'cash', in: 500, out: 100 },
+      ],
+    })
+    const wrapper = mount(AccountFlows)
+    await flushPromises()
+    // the diagram is rendered and the zero account still appears as a node
+    expect(wrapper.find('[data-testid="flow-node-1"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="flow-node-2"]').exists()).toBe(true)
+    // but no phantom arrows for it
+    expect(wrapper.find('[data-testid="flow-in-2"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="flow-out-2"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="flow-link-1-2"]').exists()).toBe(false)
+  })
+
   it('shows an error alert when the request fails', async () => {
     mocks.flows.mockRejectedValue(new Error('boom'))
     const wrapper = mount(AccountFlows)
