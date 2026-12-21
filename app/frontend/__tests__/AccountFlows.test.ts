@@ -59,6 +59,22 @@ describe('AccountFlows', () => {
     expect(wrapper.text()).toContain('500,00')
   })
 
+  it('separates opposite flows between the same pair of accounts', async () => {
+    const wrapper = mount(AccountFlows)
+    await flushPromises()
+    const d1 = wrapper.get('[data-testid="flow-link-1-3"]').attributes('d') ?? ''
+    const d2 = wrapper.get('[data-testid="flow-link-3-1"]').attributes('d') ?? ''
+    expect(d1).not.toBe(d2)
+    const control = (d: string) => {
+      const m = d.match(/Q ([\d.-]+) ([\d.-]+)/)
+      return { x: Number(m![1]), y: Number(m![2]) }
+    }
+    const c1 = control(d1)
+    const c2 = control(d2)
+    // the two control points sit on opposite sides: about 2 * BOW apart
+    expect(Math.hypot(c1.x - c2.x, c1.y - c2.y)).toBeGreaterThan(60)
+  })
+
   it('shows the exact amount in a tooltip on hover and hides it on leave', async () => {
     const wrapper = mount(AccountFlows)
     await flushPromises()

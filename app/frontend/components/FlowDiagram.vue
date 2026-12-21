@@ -66,8 +66,12 @@ const linkGeoms = computed(() =>
       const y2 = to.y - uy * (NODE_R + 8)
       const mx = (x1 + x2) / 2
       const my = (y1 + y2) / 2
-      const cx = CX + (mx - CX) * 0.55
-      const cy = CY + (my - CY) * 0.55
+      // Base control point pulled toward the diagram center, plus a perpendicular
+      // offset to the left of the travel direction: opposite flows between the
+      // same pair bow to opposite sides instead of overlapping.
+      const BOW = 36
+      const cx = CX + (mx - CX) * 0.55 - uy * BOW
+      const cy = CY + (my - CY) * 0.55 + ux * BOW
       return {
         key: `${l.from_id}-${l.to_id}`,
         d: `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`,
