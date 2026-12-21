@@ -52,15 +52,30 @@ describe('AccountsOverview', () => {
   })
 
   it('shows 0,00 for every kind total of zero', () => {
-    const zeroSummary = { ...SUMMARY, totals_by_kind: { bank: 0, cash: 0, investment: 0 } }
+    const zeroSummary = { ...SUMMARY, total_balance: 0, totals_by_kind: { bank: 0, cash: 0, investment: 0 } }
     const wrapper = mount(AccountsOverview, { props: { summary: zeroSummary } })
     const boxes = wrapper.get('[data-testid="kind-totals"]').findAll('.col-6')
-    expect(boxes).toHaveLength(3)
-    const labels = ['🏦 Banca', '💵 Contanti', '📈 Investimento']
+    expect(boxes).toHaveLength(4)
+    const labels = ['🏦 Banca', '💵 Contanti', '📈 Investimento', 'Totale']
     boxes.forEach((box, i) => {
       expect(box.text()).toContain(labels[i])
       expect(box.text()).toContain('0,00')
     })
+  })
+
+  it('draws the grand total last, in a totals subsection separate from the account boxes', () => {
+    const wrapper = mount(AccountsOverview, { props: { summary: SUMMARY } })
+    const accounts = wrapper.get('[data-testid="account-boxes"]')
+    expect(accounts.text()).not.toContain('Totale')
+    const section = wrapper.get('[data-testid="totals-section"]')
+    expect(section.text()).toContain('Totali')
+    const boxes = section.findAll('.col-6')
+    expect(boxes).toHaveLength(4)
+    expect(boxes[3].text()).toContain('Totale')
+    expect(boxes[3].text()).toContain('6200,00')
+    // the totals subsection comes after the account boxes
+    const html = wrapper.html()
+    expect(html.indexOf('data-testid="account-boxes"')).toBeLessThan(html.indexOf('data-testid="totals-section"'))
   })
 
   it('applies flex-wrap to the account name and badge row so the badge can wrap inside the card', () => {
