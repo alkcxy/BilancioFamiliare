@@ -25,6 +25,8 @@ gem 'listen'
 
 gem 'prometheus-client', '~> 2.1'
 
+gem 'mcp', '~> 1.14'
+
 
 group :development, :test do
   gem 'byebug', platform: :mri

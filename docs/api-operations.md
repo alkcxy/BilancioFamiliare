@@ -75,3 +75,10 @@ Risposte:
 > `Authorization: Bearer <API_TOKEN>`, `amount` come numero, `type` scegliendo
 > il nome più vicino tra quelli restituiti da `GET /types.json`, `note` con la
 > descrizione. Se la risposta è 422, leggi il messaggio e riprova correggendo.
+
+## 4. Server MCP in-app
+
+Lo stesso token funziona anche con il server MCP montato su `/mcp`
+(streamable-http): tool `bilancio_add_operation`, `bilancio_list_types`,
+`bilancio_list_accounts`, con gli scope richiesti per tool. Configurazione
+client e note di sicurezza in [docs/mcp-server.md](mcp-server.md).

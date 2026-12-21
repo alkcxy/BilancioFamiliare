@@ -75,6 +75,18 @@ class ApiV1OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
   end
 
+  test "422 when sign is invalid" do
+    post "/api/v1/operations", params: { amount: 5, type: @type.name, sign: "x" }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+    assert_includes JSON.parse(response.body)["sign"].first, "deve essere"
+  end
+
+  test "422 when account does not exist" do
+    post "/api/v1/operations", params: { amount: 5, type: @type.name, account: "ContoInesistente" }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+    assert_includes JSON.parse(response.body)["account"].first, "non trovato"
+  end
+
   test "401 without token, with unknown token, with revoked token" do
     post "/api/v1/operations", params: { account: accounts(:one).name, amount: 5, type: @type.name }, as: :json
     assert_response :unauthorized

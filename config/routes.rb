@@ -1,4 +1,8 @@
 Rails.application.routes.draw do
+  # MCP endpoint (Streamable HTTP): Rack app with its own ApiToken auth, mounted
+  # before the SPA catch-all so GET/POST/DELETE on /mcp never reach vue#index.
+  mount ->(env) { Rails.application.config.x.mcp_endpoint.call(env) } => "/mcp"
+
   post "/login" => "sessions#create"
   get "/auth/sso" => "sso#show"
 
