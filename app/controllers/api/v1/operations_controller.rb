@@ -26,37 +26,10 @@ module Api
 
       # POST /api/v1/operations
       def create
-        amount = parse_amount(params[:amount])
-        return render json: { amount: ["non valido: #{params[:amount].inspect}"] }, status: :unprocessable_content if amount.nil? || amount <= 0 || amount > 9_999_999_999.99
+        input = OperationInput.new(params, current_user: current_user)
+        return render json: input.error, status: :unprocessable_content unless input.error.empty?
 
-        if params[:type].blank?
-          names = Type.where(disabled: [false, nil]).order(:name).pluck(:name)
-          return render json: { type: ["mancante: usa uno di: #{names.join(', ')}"] }, status: :unprocessable_content
-        end
-        type = resolve_type
-        return render json: { type: ["non trovata: #{params[:type]}"] }, status: :unprocessable_content if type.nil?
-
-        user = resolve_user
-        return render json: { user: ["non trovato: #{params[:user]}"] }, status: :unprocessable_content if user.nil?
-
-        sign = params[:sign].presence || "-"
-        return render json: { sign: ["deve essere '+' o '-'"] }, status: :unprocessable_content unless ["+", "-"].include?(sign)
-
-        date = params[:date].blank? ? Date.current : parse_date(params[:date])
-        return render json: { date: ["non valida: #{params[:date]}"] }, status: :unprocessable_content if date.nil?
-
-        account = resolve_account
-        return render json: { account: ["non trovato: #{params[:account]}"] }, status: :unprocessable_content if account == :missing
-
-        @operation = Operation.new(
-          sign: sign,
-          amount: amount,
-          note: params[:note].presence,
-          date: date,
-          type: type,
-          user: user,
-          account: account
-        )
+        @operation = Operation.new(input.attributes)
         if @operation.save
           render json: operation_json(@operation), status: :created
         else
@@ -70,56 +43,6 @@ module Api
         return unless self.class.throttled?(current_user.id)
 
         render json: { error: "Too many requests: max 60 per minute per user" }, status: 429
-      end
-
-      def resolve_type
-        raw = params[:type].to_s.strip
-        scope = Type.where(disabled: [false, nil])
-        if raw.match?(/\A\d+\z/)
-          scope.find_by(id: raw)
-        else
-          scope.where("LOWER(name) = ?", raw.downcase).first
-        end
-      end
-
-      # optional: blank means no account, :missing means the name/id matched nothing
-      def resolve_account
-        raw = params[:account]
-        return nil if raw.blank?
-
-        raw = raw.to_s.strip
-        if raw.match?(/\A\d+\z/)
-          Account.find_by(id: raw) || :missing
-        else
-          Account.where("LOWER(name) = ?", raw.downcase).first || :missing
-        end
-      end
-
-      def resolve_user
-        raw = params[:user]
-        return current_user if raw.blank?
-
-        raw = raw.to_s.strip
-        if raw.match?(/\A\d+\z/)
-          User.where(blocked: false).find_by(id: raw)
-        else
-          User.where(blocked: false).where("LOWER(name) = ? OR LOWER(email) = ?", raw.downcase, raw.downcase).first
-        end
-      end
-
-      def parse_amount(raw)
-        return nil if raw.blank?
-
-        s = raw.to_s.gsub(/[€\s]/, "").tr(",", ".")
-        return nil unless s.match?(/\A\d+(\.\d{1,2})?\z/)
-
-        s.to_f
-      end
-
-      def parse_date(raw)
-        Date.parse(raw.to_s)
-      rescue ArgumentError, TypeError
-        nil
       end
 
       def operation_json(op)
