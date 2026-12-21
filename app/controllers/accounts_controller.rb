@@ -24,6 +24,24 @@ class AccountsController < ApplicationController
     @cash_balance = cash ? cash.balance : 0
   end
 
+  # GET /accounts/flows.json?year=2026&month=12 — cash flows for a period:
+  # transfers between accounts aggregated by ordered pair, and in/out totals
+  # per account (operations plus transfers, adjustments included).
+  def flows
+    period = flows_period
+    return if period.nil?
+
+    year, month = period
+    from = month ? Date.new(year, month, 1) : Date.new(year, 1, 1)
+    to = month ? from.end_of_month : Date.new(year, 12, 31)
+    transfers = Transfer.where(date: from..to).includes(:from_account, :to_account).to_a
+    render json: {
+      year: year, month: month, years: flows_years,
+      between_accounts: flows_between(transfers),
+      per_account: flows_per_account(from, to, transfers)
+    }
+  end
+
   # GET /accounts/1/movements.json — operations and transfers on the account since opening_date
   def movements
     @account = Account.find(params[:id])
@@ -96,6 +114,44 @@ class AccountsController < ApplicationController
   end
 
   private
+
+  def flows_period
+    year = Integer(params[:year].presence || Date.current.year, exception: false)
+    raw_month = params[:month].presence
+    month = raw_month ? Integer(raw_month, exception: false) : nil
+    valid = year.present? && (raw_month.blank? || (month.present? && (1..12).cover?(month)))
+    return [year, month] if valid
+
+    render json: { error: "invalid year or month" }, status: :unprocessable_content
+    nil
+  end
+
+  def flows_years
+    (Operation.distinct.pluck(:year) + Transfer.distinct.pluck(:year)).uniq.sort.reverse
+  end
+
+  def flows_between(transfers)
+    transfers.reject(&:adjustment?).group_by { |t| [t.from_account_id, t.to_account_id] }.map do |(from_id, to_id), rows|
+      {
+        from_id: from_id, from_name: rows.first.from_account.name,
+        to_id: to_id, to_name: rows.first.to_account.name,
+        amount: rows.sum(&:amount).to_f
+      }
+    end
+  end
+
+  def flows_per_account(from, to, transfers)
+    ops = Operation.where(date: from..to).where.not(account_id: nil).group(:account_id, :sign).sum(:amount)
+    incoming = transfers.select(&:to_account_id).group_by(&:to_account_id).transform_values { |rows| rows.sum(&:amount) }
+    outgoing = transfers.select(&:from_account_id).group_by(&:from_account_id).transform_values { |rows| rows.sum(&:amount) }
+    Account.order(:name).map do |account|
+      {
+        account_id: account.id, name: account.name, kind: account.kind,
+        in: ops.fetch([account.id, "+"], 0).to_f + incoming.fetch(account.id, 0).to_f,
+        out: ops.fetch([account.id, "-"], 0).to_f + outgoing.fetch(account.id, 0).to_f
+      }
+    end
+  end
 
   def set_balance_stamp
     @balance_stamp = [Operation.cache_stamp, Transfer.cache_stamp]

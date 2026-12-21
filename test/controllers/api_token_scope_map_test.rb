@@ -123,4 +123,19 @@ class ApiTokenScopeMapTest < ActionDispatch::IntegrationTest
     assert_response :no_content
     assert_not Transfer.exists?(@transfer.id)
   end
+
+  test "accounts:read allows GET /accounts/flows.json" do
+    get flows_accounts_path(year: 2027, month: 1), headers: @read_headers, as: :json
+    assert_response :success
+    assert_equal "application/json", response.media_type
+    assert response.parsed_body.key?("between_accounts")
+    assert response.parsed_body.key?("per_account")
+  end
+
+  test "without accounts:read, GET /accounts/flows.json is 403 with JSON body" do
+    get flows_accounts_path(year: 2027, month: 1), headers: @none_headers, as: :json
+    assert_response :forbidden
+    assert_equal "application/json", response.media_type
+    assert_equal "Token missing required scope 'accounts:read'", response.parsed_body["error"]
+  end
 end

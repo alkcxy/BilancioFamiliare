@@ -257,4 +257,75 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
     assert_equal "Not Authorized", response.parsed_body["error"]
   end
+
+  test "flows aggregates transfers between accounts by ordered pair, each counted once" do
+    Account.destroy_all
+    a = Account.create!(name: "Banca A", kind: "bank", opening_balance: 10_000, opening_date: Date.new(2026, 1, 1))
+    b = Account.create!(name: "Contanti B", kind: "cash", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
+    u = users(:one)
+    Transfer.create!(from_account: a, to_account: b, amount: 100, date: Date.new(2026, 3, 5), user: u, note: "t1")
+    Transfer.create!(from_account: a, to_account: b, amount: 50, date: Date.new(2026, 3, 6), user: u, note: "t2")
+    Transfer.create!(from_account: b, to_account: a, amount: 30, date: Date.new(2026, 3, 7), user: u, note: "t3")
+
+    get flows_accounts_path(year: 2026, month: 3), headers: @headers, as: :json
+    assert_response :success
+    between = JSON.parse(response.body)["between_accounts"]
+    assert_equal 2, between.size
+    assert_equal 150.0, between.find { |r| r["from_id"] == a.id && r["to_id"] == b.id }["amount"]
+    assert_equal 30.0, between.find { |r| r["from_id"] == b.id && r["to_id"] == a.id }["amount"]
+  end
+
+  test "flows per_account counts operations and transfers in and out, adjustments included" do
+    Account.destroy_all
+    a = Account.create!(name: "Banca A", kind: "bank", opening_balance: 10_000, opening_date: Date.new(2026, 1, 1))
+    b = Account.create!(name: "Broker B", kind: "investment", opening_balance: 0, opening_date: Date.new(2026, 1, 1), allow_negative: true)
+    u = users(:one)
+    type = Type.create!(name: "Stipendio")
+    Operation.create!(sign: "+", amount: 1000, type_id: type.id, user_id: u.id, account_id: a.id, date: Date.new(2026, 3, 1))
+    Operation.create!(sign: "-", amount: 200, type_id: type.id, user_id: u.id, account_id: a.id, date: Date.new(2026, 3, 2))
+    Transfer.create!(from_account: a, to_account: b, amount: 300, date: Date.new(2026, 3, 5), user: u, note: "giro")
+    Transfer.create!(from_account: nil, to_account: b, amount: 70, date: Date.new(2026, 3, 6), user: u, note: "adj in")
+
+    get flows_accounts_path(year: 2026, month: 3), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    per = json["per_account"]
+    ra = per.find { |r| r["account_id"] == a.id }
+    assert_equal 1000.0, ra["in"]
+    assert_equal 500.0, ra["out"]
+    rb = per.find { |r| r["account_id"] == b.id }
+    assert_equal 370.0, rb["in"]
+    assert_equal 0, rb["out"]
+    assert_equal 1, json["between_accounts"].size
+  end
+
+  test "flows filters by period: single month vs whole year" do
+    Account.destroy_all
+    a = Account.create!(name: "Banca A", kind: "bank", opening_balance: 10_000, opening_date: Date.new(2026, 1, 1))
+    b = Account.create!(name: "Contanti B", kind: "cash", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
+    u = users(:one)
+    Transfer.create!(from_account: a, to_account: b, amount: 100, date: Date.new(2026, 3, 5), user: u, note: "marzo")
+    Transfer.create!(from_account: a, to_account: b, amount: 40, date: Date.new(2026, 7, 5), user: u, note: "luglio")
+
+    get flows_accounts_path(year: 2026, month: 3), headers: @headers, as: :json
+    assert_equal 100.0, JSON.parse(response.body)["between_accounts"].first["amount"]
+
+    get flows_accounts_path(year: 2026), headers: @headers, as: :json
+    assert_equal 140.0, JSON.parse(response.body)["between_accounts"].first["amount"]
+  end
+
+  test "flows with invalid period params returns 422 with a JSON error" do
+    get flows_accounts_path(year: "abc"), headers: @headers, as: :json
+    assert_response :unprocessable_content
+    assert_equal "application/json", response.media_type
+    assert JSON.parse(response.body)["error"].present?
+
+    get flows_accounts_path(year: 2026, month: 13), headers: @headers, as: :json
+    assert_response :unprocessable_content
+  end
+
+  test "flows returns 401 without auth token" do
+    get flows_accounts_path(year: 2026), as: :json
+    assert_response :unauthorized
+  end
 end
