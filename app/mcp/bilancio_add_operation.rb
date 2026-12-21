@@ -21,7 +21,7 @@ class BilancioAddOperation < BilancioTool
 
   class << self
     def call(server_context:, **args)
-      user = User.find_by(id: server_context.auth_info&.subject)
+      user = current_user(server_context)
       return error_response("utente del token non trovato") unless user
 
       input = OperationInput.new(args, current_user: user)

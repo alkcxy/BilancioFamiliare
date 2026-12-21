@@ -31,7 +31,7 @@ module Api
 
         @operation = Operation.new(input.attributes)
         if @operation.save
-          render json: operation_json(@operation), status: :created
+          render json: CompactJson.operation_json(@operation), status: :created
         else
           render json: @operation.errors, status: :unprocessable_content
         end
@@ -43,13 +43,6 @@ module Api
         return unless self.class.throttled?(current_user.id)
 
         render json: { error: "Too many requests: max 60 per minute per user" }, status: 429
-      end
-
-      def operation_json(op)
-        op.as_json(
-          only: %i[id date note sign amount year month day],
-          include: { type: { only: %i[id name] }, user: { only: %i[id name] }, account: { only: %i[id name iban] } }
-        )
       end
     end
   end

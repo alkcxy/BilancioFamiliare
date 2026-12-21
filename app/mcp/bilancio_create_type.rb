@@ -18,34 +18,16 @@ class BilancioCreateType < BilancioTool
   class << self
     def call(**args)
       attrs = { name: args[:name] }
-      attrs[:description] = args[:description] if args.key?(:description)
-      %i[income disabled].each do |flag|
-        next unless args.key?(flag)
+      error = assign_bool(attrs, args, :income) ||
+              assign_bool(attrs, args, :disabled) ||
+              assign_type(attrs, args, :master_type, as: :master_type_id, enabled_only: false,
+                                                     error_label: "categoria padre non trovata") ||
+              assign_amount(attrs, args, :spending_roof, error_label: "tetto di spesa non valido")
+      return error_response(error) if error
 
-        value = parse_bool(args[flag])
-        return error_response("#{flag} non valido: #{args[flag].inspect}") if value.nil?
+      assign_raw(attrs, args, :description)
 
-        attrs[flag] = value
-      end
-      if args[:master_type].present?
-        master = find_type(args[:master_type], enabled_only: false)
-        return error_response("categoria padre non trovata: #{args[:master_type]}") if master.nil?
-
-        attrs[:master_type_id] = master.id
-      end
-      if args.key?(:spending_roof)
-        roof = parse_amount(args[:spending_roof])
-        return error_response("tetto di spesa non valido: #{args[:spending_roof].inspect}") if roof.nil?
-
-        attrs[:spending_roof] = roof
-      end
-
-      type = Type.new(attrs)
-      if type.save
-        json_response(type_json(type))
-      else
-        error_response(type.errors.full_messages.join("; "))
-      end
+      save_response(Type.new(attrs)) { |t| type_json(t) }
     end
   end
 end

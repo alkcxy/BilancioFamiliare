@@ -1,9 +1,6 @@
 # Rack app mounted at /mcp in front of the MCP Streamable HTTP transport.
-# Authenticates the Bearer ApiToken (same digest lookup as the rest of the
-# app), enforces the per-tool scope on tools/call, applies the shared rate
-# limit to the write tool, then hands the request to the transport with
-# env["mcp.auth_info"] set so tools read server_context.auth_info.
-# No header or body is ever logged here.
+# Authenticates the Bearer ApiToken, enforces the per-tool scope on tools/call
+# and applies the shared rate limit to the write tool. No header or body is logged.
 class BilancioMcpEndpoint
   # Default deny: every tool must be mapped here to a token scope, mirroring
   # API_TOKEN_ACTION_SCOPES. Destroy actions are never exposed as tools.

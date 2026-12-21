@@ -20,39 +20,15 @@ class BilancioCreateAccount < BilancioTool
   class << self
     def call(**args)
       attrs = { name: args[:name], kind: args[:kind].presence || "bank" }
-      if args.key?(:opening_balance)
-        balance = parse_amount(args[:opening_balance])
-        return error_response("saldo iniziale non valido: #{args[:opening_balance].inspect}") if balance.nil?
+      error = assign_amount(attrs, args, :opening_balance, error_label: "saldo iniziale non valido") ||
+              assign_date(attrs, args, :opening_date, error_label: "data di apertura non valida") ||
+              assign_bool(attrs, args, :allow_negative) ||
+              assign_user(attrs, args, :user)
+      return error_response(error) if error
 
-        attrs[:opening_balance] = balance
-      end
-      if args.key?(:opening_date)
-        date = parse_date(args[:opening_date])
-        return error_response("data di apertura non valida: #{args[:opening_date].inspect}") if date.nil?
+      assign_raw(attrs, args, :iban, :description)
 
-        attrs[:opening_date] = date
-      end
-      if args.key?(:allow_negative)
-        flag = parse_bool(args[:allow_negative])
-        return error_response("allow_negative non valido: #{args[:allow_negative].inspect}") if flag.nil?
-
-        attrs[:allow_negative] = flag
-      end
-      attrs[:iban] = args[:iban] if args.key?(:iban)
-      attrs[:description] = args[:description] if args.key?(:description)
-      if args[:user].present?
-        user = find_user(args[:user])
-        return error_response("utente non trovato: #{args[:user]}") if user.nil?
-
-        attrs[:user_id] = user.id
-      end
-
-      account = Account.new(attrs)
-      if account.save
-        json_response(account_json(account))
-      else
-        error_response(account.errors.full_messages.join("; "))
-      end
+      save_response(Account.new(attrs)) { |a| account_json(a) }
     end
   end
 end

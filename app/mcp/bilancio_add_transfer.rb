@@ -21,31 +21,18 @@ class BilancioAddTransfer < BilancioTool
       user = args[:user].present? ? find_user(args[:user]) : current_user(server_context)
       return error_response("utente non trovato: #{args[:user]}") if user.nil?
 
-      from = nil
-      if args[:from_account].present?
-        from = find_account(args[:from_account])
-        return error_response("conto di origine non trovato: #{args[:from_account]}") if from.nil?
-      end
-      to = nil
-      if args[:to_account].present?
-        to = find_account(args[:to_account])
-        return error_response("conto di destinazione non trovato: #{args[:to_account]}") if to.nil?
-      end
-      return error_response("serve almeno un conto: indica from_account o to_account") if from.nil? && to.nil?
+      attrs = { user_id: user.id, note: args[:note] }
+      error = assign_account(attrs, args, :from_account, as: :from_account_id, error_label: "conto di origine non trovato") ||
+              assign_account(attrs, args, :to_account, as: :to_account_id, error_label: "conto di destinazione non trovato")
+      return error_response(error) if error
+      return error_response("serve almeno un conto: indica from_account o to_account") if attrs[:from_account_id].nil? && attrs[:to_account_id].nil?
 
-      amount = parse_amount(args[:amount])
-      return error_response("importo non valido: #{args[:amount].inspect}") if amount.nil? || amount <= 0 || amount > Transfer::MAX_TARGET
+      error = assign_amount(attrs, args, :amount, max: Transfer::MAX_TARGET, positive: true) ||
+              assign_date(attrs, args, :date)
+      return error_response(error) if error
 
-      date = parse_date(args[:date])
-      return error_response("data non valida: #{args[:date].inspect}") if date.nil?
-
-      transfer = Transfer.new(from_account: from, to_account: to, amount: amount,
-                              date: date, user: user, note: args[:note])
-      if transfer.save
-        json_response(transfer_json(transfer))
-      else
-        error_response(transfer.errors.full_messages.join("; "))
-      end
+      attrs[:date] ||= Date.current
+      save_response(Transfer.new(attrs)) { |t| transfer_json(t) }
     end
   end
 end

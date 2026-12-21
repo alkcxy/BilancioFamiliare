@@ -31,3 +31,10 @@
 ## Prerequisiti
 - Gem `mcp` (già installata nel container di dev; in produzione entra nell'immagine Docker dalla Gemfile al prossimo build — image change = deploy, da signaler nel body PR).
 - Nessun altro prerequisito esterno: nessuna migrazione, nessuno scope nuovo.
+
+## Revisione review (PR #228)
+- Review avversativa con 4 subagent (idiomaticita', duplicazioni, linter, copertura test).
+- Fix applicati nel commit 2c268a8: scope gate default-deny (tool non mappato = 403), nil invece di TypeError su params malformati, Type.enabled, commenti in inglese, reset contatore rate limit tra test.
+- Nuovi test: token scaduto 401, tool sconosciuto 403, params malformati e batch mai 500, rami di validazione del tool, uguaglianza messaggi MCP/HTTP, rami sign/account via HTTP.
+- Verificato sui sorgenti della gem mcp 1.14: batch rifiutati con -32600, validate_object_params! prima del dispatch, server_context passato solo ai tool che lo dichiarano, input_schema validato prima del tool (i rami "mancante"/"deve essere" sono irraggiungibili via MCP).
+- Differiti a follow-up: service di auth ApiToken condiviso, sorgente unica tool->scope, parser data condiviso, rate limiter in service.

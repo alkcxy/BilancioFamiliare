@@ -24,49 +24,21 @@ class BilancioUpdateOperation < BilancioTool
       return error_response("operazione non trovata: #{args[:id]}") if op.nil?
 
       attrs = {}
-      if args.key?(:amount)
-        amount = parse_amount(args[:amount])
-        return error_response("importo non valido: #{args[:amount].inspect}") if amount.nil? || amount <= 0 || amount > OperationInput::MAX_AMOUNT
+      error = assign_amount(attrs, args, :amount, max: OperationInput::MAX_AMOUNT, positive: true) ||
+              assign_date(attrs, args, :date) ||
+              assign_type(attrs, args, :type) ||
+              assign_account(attrs, args, :account, as: :account_id, error_label: "conto non trovato") ||
+              assign_user(attrs, args, :user)
+      return error_response(error) if error
 
-        attrs[:amount] = amount
-      end
       if args.key?(:sign)
         return error_response("segno non valido: #{args[:sign].inspect}") unless %w[+ -].include?(args[:sign])
 
         attrs[:sign] = args[:sign]
       end
-      if args.key?(:date)
-        date = parse_date(args[:date])
-        return error_response("data non valida: #{args[:date].inspect}") if date.nil?
-
-        attrs[:date] = date
-      end
-      if args.key?(:type)
-        type = find_type(args[:type])
-        return error_response("categoria non trovata: #{args[:type]}") if type.nil?
-
-        attrs[:type_id] = type.id
-      end
-      if args.key?(:account)
-        account = find_account(args[:account])
-        return error_response("conto non trovato: #{args[:account]}") if account.nil?
-
-        attrs[:account_id] = account.id
-      end
-      if args.key?(:user)
-        user = find_user(args[:user])
-        return error_response("utente non trovato: #{args[:user]}") if user.nil?
-
-        attrs[:user_id] = user.id
-      end
       attrs[:note] = args[:note] if args.key?(:note)
-      return error_response("nessun campo da aggiornare") if attrs.empty?
 
-      if op.update(attrs)
-        json_response(operation_json(op.reload))
-      else
-        error_response(op.errors.full_messages.join("; "))
-      end
+      update_response(op, attrs) { |o| operation_json(o) }
     end
   end
 end

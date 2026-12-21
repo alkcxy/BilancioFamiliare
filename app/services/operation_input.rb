@@ -1,12 +1,13 @@
 # Validates and normalizes the input for creating an Operation. Shared by the
-# AI HTTP endpoint (Api::V1::OperationsController) and the MCP tool, so the
-# validation messages stay identical in both. `raw` can be an
-# ActionController::Parameters or a plain Hash (string or symbol keys).
+# AI HTTP endpoint and the MCP tool, so validation messages stay identical.
+# `raw` can be an ActionController::Parameters or a plain Hash.
 class OperationInput
   MAX_AMOUNT = 9_999_999_999.99
+  PERMITTED_KEYS = %w[amount type sign date account user note].freeze
 
   def initialize(raw, current_user:)
-    @raw = (raw.respond_to?(:to_unsafe_h) ? raw.to_unsafe_h : raw.to_h).with_indifferent_access
+    @raw = (raw.respond_to?(:to_unsafe_h) ? raw.to_unsafe_h : raw.to_h)
+           .with_indifferent_access.slice(*PERMITTED_KEYS)
     @current_user = current_user
   end
 
@@ -28,13 +29,7 @@ class OperationInput
   def amount_value
     return @amount_value if defined?(@amount_value)
 
-    raw = @raw[:amount]
-    @amount_value = if raw.blank?
-                      nil
-                    else
-                      s = raw.to_s.gsub(/[€\s]/, "").tr(",", ".")
-                      s.match?(/\A\d+(\.\d{1,2})?\z/) ? s.to_f : nil
-                    end
+    @amount_value = InputParsing.parse_amount(@raw[:amount])
   end
 
   def amount_error
@@ -46,13 +41,7 @@ class OperationInput
   def type_value
     return @type_value if defined?(@type_value)
 
-    raw = @raw[:type].to_s.strip
-    scope = Type.enabled
-    @type_value = if raw.match?(/\A\d+\z/)
-                    scope.find_by(id: raw)
-                  else
-                    scope.where("LOWER(name) = ?", raw.downcase).first
-                  end
+    @type_value = InputParsing.find_type(@raw[:type])
   end
 
   def type_error
@@ -68,15 +57,9 @@ class OperationInput
   def user_value
     return @user_value if defined?(@user_value)
 
-    raw = @raw[:user]
-    return @user_value = @current_user if raw.blank?
+    return @user_value = @current_user if @raw[:user].blank?
 
-    raw = raw.to_s.strip
-    @user_value = if raw.match?(/\A\d+\z/)
-                    User.where(blocked: false).find_by(id: raw)
-                  else
-                    User.where(blocked: false).where("LOWER(name) = ? OR LOWER(email) = ?", raw.downcase, raw.downcase).first
-                  end
+    @user_value = InputParsing.find_user(@raw[:user])
   end
 
   def user_error
@@ -98,16 +81,7 @@ class OperationInput
   def date_value
     return @date_value if defined?(@date_value)
 
-    raw = @raw[:date]
-    @date_value = if raw.blank?
-                    Date.current
-                  else
-                    begin
-                      Date.parse(raw.to_s)
-                    rescue ArgumentError, TypeError
-                      nil
-                    end
-                  end
+    @date_value = InputParsing.parse_date(@raw[:date])
   end
 
   def date_error
@@ -119,15 +93,9 @@ class OperationInput
   def account_value
     return @account_value if defined?(@account_value)
 
-    raw = @raw[:account]
-    return @account_value = nil if raw.blank?
+    return @account_value = nil if @raw[:account].blank?
 
-    raw = raw.to_s.strip
-    @account_value = if raw.match?(/\A\d+\z/)
-                       Account.find_by(id: raw) || :missing
-                     else
-                       Account.where("LOWER(name) = ?", raw.downcase).first || :missing
-                     end
+    @account_value = InputParsing.find_account(@raw[:account]) || :missing
   end
 
   def account_error

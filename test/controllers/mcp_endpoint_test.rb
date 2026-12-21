@@ -1,21 +1,7 @@
 require "test_helper"
 
 class McpEndpointTest < ActionDispatch::IntegrationTest
-  ALL_TOOL_SCOPES = {
-    "bilancio_add_operation" => "operations:create",
-    "bilancio_list_operations" => "operations:read",
-    "bilancio_update_operation" => "operations:update",
-    "bilancio_add_transfer" => "transfers:create",
-    "bilancio_list_transfers" => "transfers:read",
-    "bilancio_update_transfer" => "transfers:update",
-    "bilancio_list_accounts" => "accounts:read",
-    "bilancio_create_account" => "accounts:create",
-    "bilancio_update_account" => "accounts:update",
-    "bilancio_list_types" => "types:read",
-    "bilancio_create_type" => "types:create",
-    "bilancio_update_type" => "types:update",
-    "bilancio_list_users" => "users:read"
-  }.freeze
+  TOOL_SCOPES = BilancioMcpEndpoint::TOOL_SCOPES
 
   setup do
     host! "localhost" # the transport validates the Host header against loopback defaults
@@ -79,7 +65,7 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     rpc("tools/list", id: 2, session: session)
     assert_response :success
     names = JSON.parse(response.body).dig("result", "tools").map { |t| t["name"] }
-    assert_equal ALL_TOOL_SCOPES.keys.sort, names.sort
+    assert_equal TOOL_SCOPES.keys.sort, names.sort
   end
 
   test "bilancio_add_operation creates the operation with the token user" do
@@ -108,37 +94,31 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     assert_includes tool_text, accounts(:one).name
   end
 
-  test "403 when the token lacks the scope required by the tool" do
+  test "a token with only types:read can call bilancio_list_types" do
     _, reader = ApiToken.create_with_token!(@user, name: "reader", scopes: %w[types:read])
     h = { authorization: "Bearer #{reader}" }
-
-    rpc("tools/call", params: { name: "bilancio_add_operation", arguments: { amount: 5, type: @type.name } }, headers: h)
-    assert_response :forbidden
-
-    rpc("tools/call", params: { name: "bilancio_list_accounts", arguments: {} }, headers: h)
-    assert_response :forbidden
 
     session = open_session(headers: h)
     rpc("tools/call", params: { name: "bilancio_list_types", arguments: {} }, headers: h, session: session)
     assert_response :success
   end
 
-  test "validation errors come back as tool error results with the API messages" do
-    session = open_session
-    rpc("tools/call", params: { name: "bilancio_add_operation", arguments: { amount: "abc", type: @type.name } }, session: session)
-    assert_response :success
-    result = JSON.parse(response.body)["result"]
-    assert_equal true, result["isError"]
-    assert_includes tool_text, "non valido"
-  end
-
-  test "429 when the shared rate limit is exceeded" do
-    Api::V1::OperationsController.stub(:throttled?, true) do
+  test "429 when the shared rate limit counter is really exceeded" do
+    # 60 hits on the same counter the HTTP API uses, then the MCP write tool
+    # must be throttled too, with no side effect on the data.
+    60.times { Api::V1::OperationsController.throttled?(@user.id) }
+    assert_no_difference("Operation.count") do
       rpc("tools/call", params: { name: "bilancio_add_operation", arguments: { amount: 5, type: @type.name } })
       assert_response 429
     end
   end
 
+  test "401 on tools/call when the token is revoked after the session opened" do
+    session = open_session
+    @record.revoke!
+    rpc("tools/call", params: { name: "bilancio_list_accounts", arguments: {} }, session: session)
+    assert_response :unauthorized
+  end
   test "401 with an expired token" do
     record, token = ApiToken.create_with_token!(@user, name: "expiring", scopes: %w[operations:create], expires_at: 1.hour.from_now)
     record.update_column(:expires_at, 1.hour.ago)
@@ -151,17 +131,19 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
-  test "malformed tools/call params and batch bodies never produce a 500" do
+  test "malformed tools/call params and batch bodies are rejected with a JSON-RPC error" do
     post "/mcp", params: { jsonrpc: "2.0", method: "tools/call", params: "x", id: 1 }.to_json,
                  headers: @headers.merge("CONTENT_TYPE" => "application/json")
-    assert_not_equal 500, response.status
+    assert_response :bad_request
+    assert_equal(-32_600, JSON.parse(response.body).dig("error", "code"))
 
     assert_no_difference("Operation.count") do
       post "/mcp", params: [{ jsonrpc: "2.0", method: "tools/call",
                               params: { name: "bilancio_add_operation", arguments: { amount: 5, type: @type.name } }, id: 1 }].to_json,
                    headers: @headers.merge("CONTENT_TYPE" => "application/json")
     end
-    assert_not_equal 500, response.status
+    assert_response :bad_request
+    assert_equal(-32_600, JSON.parse(response.body).dig("error", "code"))
   end
 
   test "tool validation errors cover the OperationInput branches" do
@@ -201,7 +183,7 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
   test "403 for every tool when the token lacks its scope" do
     _, limited = ApiToken.create_with_token!(@user, name: "limited", scopes: %w[types:read])
     h = { authorization: "Bearer #{limited}" }
-    ALL_TOOL_SCOPES.each do |tool, scope|
+    TOOL_SCOPES.each do |tool, scope|
       next if scope == "types:read"
 
       rpc("tools/call", params: { name: tool, arguments: {} }, headers: h)
@@ -211,7 +193,7 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
 
   test "every tool passes the scope gate with a full-scope token" do
     session = open_session
-    ALL_TOOL_SCOPES.each_key do |tool|
+    TOOL_SCOPES.each_key do |tool|
       rpc("tools/call", params: { name: tool, arguments: {} }, session: session)
       assert_response :success, "expected the scope gate to pass for #{tool}"
     end
@@ -257,9 +239,14 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     assert_equal 25.0, t.amount.to_f
     assert_equal accounts(:one).id, t.from_account_id
 
-    rpc("tools/call", params: { name: "bilancio_add_transfer",
-                                arguments: { to_account: accounts(:cash).name, amount: 5, note: "adj" } }, session: session)
+    assert_difference("Transfer.count") do
+      rpc("tools/call", params: { name: "bilancio_add_transfer",
+                                  arguments: { to_account: accounts(:cash).name, amount: 5, note: "adj" } }, session: session)
+    end
     assert_equal false, JSON.parse(response.body).dig("result", "isError")
+    adjustment = Transfer.order(:id).last
+    assert_nil adjustment.from_account_id
+    assert_equal accounts(:cash).id, adjustment.to_account_id
 
     rpc("tools/call", params: { name: "bilancio_add_transfer",
                                 arguments: { amount: 5, note: "nessun conto" } }, session: session)
@@ -329,5 +316,198 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     rpc("tools/call", params: { name: "bilancio_list_users", arguments: {} }, session: session)
     assert_response :success
     assert(JSON.parse(tool_text).any? { |u| u["id"] == @user.id })
+  end
+
+  test "each scope unlocks exactly its own tools" do
+    TOOL_SCOPES.group_by { |_, scope| scope }.each do |scope, tools|
+      _, token = ApiToken.create_with_token!(@user, name: "scope-#{scope}", scopes: [scope])
+      h = { authorization: "Bearer #{token}" }
+      session = open_session(headers: h)
+
+      tools.map(&:first).each do |tool|
+        rpc("tools/call", params: { name: tool, arguments: {} }, headers: h, session: session)
+        assert_response :success, "expected #{tool} to pass the gate with scope #{scope}"
+      end
+
+      other = TOOL_SCOPES.keys.find { |t| TOOL_SCOPES[t] != scope }
+      rpc("tools/call", params: { name: other, arguments: {} }, headers: h, session: session)
+      assert_response :forbidden, "expected #{other} to be forbidden with scope #{scope}"
+    end
+  end
+
+  test "the user argument attributes records to another user and rejects unknown or blocked users" do
+    session = open_session
+    other = users(:two)
+
+    rpc("tools/call", params: { name: "bilancio_add_operation",
+                                arguments: { amount: 5, type: @type.name, account: accounts(:one).name,
+                                             user: other.name } }, session: session)
+    assert_equal false, JSON.parse(response.body).dig("result", "isError")
+    op = Operation.order(:id).last
+    assert_equal other.id, op.user_id
+
+    rpc("tools/call", params: { name: "bilancio_update_operation",
+                                arguments: { id: op.id, user: @user.name } }, session: session)
+    assert_equal false, JSON.parse(response.body).dig("result", "isError")
+    assert_equal @user.id, op.reload.user_id
+
+    rpc("tools/call", params: { name: "bilancio_add_operation",
+                                arguments: { amount: 5, type: @type.name, account: accounts(:one).name,
+                                             user: "Sconosciuto" } }, session: session)
+    assert_equal true, JSON.parse(response.body).dig("result", "isError")
+    assert_includes tool_text, "non trovato"
+
+    blocked = User.create!(name: "Blocked MCP", email: "blocked@mcp.example", password: "password123", blocked: true)
+    rpc("tools/call", params: { name: "bilancio_add_operation",
+                                arguments: { amount: 5, type: @type.name, account: accounts(:one).name,
+                                             user: blocked.name } }, session: session)
+    assert_equal true, JSON.parse(response.body).dig("result", "isError")
+    assert_includes tool_text, "non trovato"
+
+    rpc("tools/call", params: { name: "bilancio_add_transfer",
+                                arguments: { to_account: accounts(:cash).name, amount: 5, note: "cross",
+                                             user: other.email } }, session: session)
+    assert_equal false, JSON.parse(response.body).dig("result", "isError")
+    assert_equal other.id, Transfer.order(:id).last.user_id
+
+    rpc("tools/call", params: { name: "bilancio_create_account",
+                                arguments: { name: "Conto Cross", user: other.name } }, session: session)
+    account = Account.find_by(name: "Conto Cross")
+    assert_not_nil account
+    assert_equal other.id, account.user_id
+
+    rpc("tools/call", params: { name: "bilancio_update_account",
+                                arguments: { id: account.id, user: @user.name } }, session: session)
+    assert_equal false, JSON.parse(response.body).dig("result", "isError")
+    assert_equal @user.id, account.reload.user_id
+  end
+
+  test "bilancio_list_operations rejects invalid filters" do
+    session = open_session
+    { { year: "abc" } => "anno non valido",
+      { year: 2026, month: 13 } => "mese non valido",
+      { limit: 0 } => "limite non valido",
+      { limit: "x" } => "limite non valido",
+      { account: "ContoInesistente" } => "conto non trovato",
+      { type: "CategoriaInesistente" } => "categoria non trovata" }.each do |arguments, message|
+      rpc("tools/call", params: { name: "bilancio_list_operations", arguments: arguments }, session: session)
+      assert_equal true, JSON.parse(response.body).dig("result", "isError"), "expected an error for #{arguments}"
+      assert_includes tool_text, message
+    end
+
+    # month without year is ignored, not an error
+    rpc("tools/call", params: { name: "bilancio_list_operations", arguments: { month: 3 } }, session: session)
+    assert_equal false, JSON.parse(response.body).dig("result", "isError")
+  end
+
+  test "bilancio_list_transfers rejects invalid filters" do
+    session = open_session
+    { { year: "abc" } => "anno non valido",
+      { year: 2026, month: 0 } => "mese non valido",
+      { account: "ContoInesistente" } => "conto non trovato",
+      { limit: -1 } => "limite non valido" }.each do |arguments, message|
+      rpc("tools/call", params: { name: "bilancio_list_transfers", arguments: arguments }, session: session)
+      assert_equal true, JSON.parse(response.body).dig("result", "isError"), "expected an error for #{arguments}"
+      assert_includes tool_text, message
+    end
+  end
+
+  test "bilancio_update_operation rejects invalid fields without touching the record" do
+    session = open_session
+    op = Operation.create!(sign: "-", amount: 10, type_id: @type.id, user_id: @user.id,
+                           account_id: accounts(:one).id, date: Date.new(2026, 3, 10), note: "prima")
+    { { id: op.id, amount: "abc" } => "importo non valido",
+      { id: op.id, amount: 0 } => "importo non valido",
+      { id: op.id, date: "non-una-data" } => "data non valida",
+      { id: op.id, type: "CategoriaInesistente" } => "categoria non trovata",
+      { id: op.id, account: "ContoInesistente" } => "conto non trovato",
+      { id: op.id, user: "Sconosciuto" } => "utente non trovato",
+      { id: op.id } => "nessun campo da aggiornare" }.each do |arguments, message|
+      rpc("tools/call", params: { name: "bilancio_update_operation", arguments: arguments }, session: session)
+      assert_equal true, JSON.parse(response.body).dig("result", "isError"), "expected an error for #{arguments}"
+      assert_includes tool_text, message
+    end
+    assert_equal 10.0, op.reload.amount.to_f
+    assert_equal "prima", op.note
+  end
+
+  test "bilancio_update_transfer rejects invalid fields" do
+    session = open_session
+    t = Transfer.create!(from_account: accounts(:one), to_account: accounts(:cash), amount: 30,
+                         date: Date.new(2026, 3, 5), user: @user, note: "t")
+    { { id: 999_999, amount: 5 } => "trasferimento non trovato",
+      { id: t.id, amount: "abc" } => "importo non valido",
+      { id: t.id, date: "non-una-data" } => "data non valida",
+      { id: t.id, from_account: "ContoInesistente" } => "conto di origine non trovato",
+      { id: t.id, to_account: "ContoInesistente" } => "conto di destinazione non trovato",
+      { id: t.id } => "nessun campo da aggiornare" }.each do |arguments, message|
+      rpc("tools/call", params: { name: "bilancio_update_transfer", arguments: arguments }, session: session)
+      assert_equal true, JSON.parse(response.body).dig("result", "isError"), "expected an error for #{arguments}"
+      assert_includes tool_text, message
+    end
+    assert_equal 30.0, t.reload.amount.to_f
+  end
+
+  test "bilancio_add_transfer rejects invalid input" do
+    session = open_session
+    cash = accounts(:cash).name
+    { { to_account: cash, amount: 5, note: "x", user: "Sconosciuto" } => "utente non trovato",
+      { from_account: "ContoInesistente", amount: 5, note: "x" } => "conto di origine non trovato",
+      { to_account: "ContoInesistente", amount: 5, note: "x" } => "conto di destinazione non trovato",
+      { to_account: cash, amount: "abc", note: "x" } => "importo non valido",
+      { to_account: cash, amount: 0, note: "x" } => "importo non valido",
+      { to_account: cash, amount: Transfer::MAX_TARGET + 1, note: "x" } => "importo non valido",
+      { to_account: cash, amount: 5, note: "x", date: "non-una-data" } => "data non valida" }.each do |arguments, message|
+      rpc("tools/call", params: { name: "bilancio_add_transfer", arguments: arguments }, session: session)
+      assert_equal true, JSON.parse(response.body).dig("result", "isError"), "expected an error for #{arguments}"
+      assert_includes tool_text, message
+    end
+  end
+
+  test "bilancio_create_account and bilancio_update_account reject invalid input" do
+    session = open_session
+    { { name: "Conto Bad", opening_balance: "abc" } => "saldo iniziale non valido",
+      { name: "Conto Bad", opening_date: "non-una-data" } => "data di apertura non valida",
+      { name: "Conto Bad", allow_negative: "forse" } => "allow_negative non valido",
+      { name: "Conto Bad", user: "Sconosciuto" } => "utente non trovato" }.each do |arguments, message|
+      rpc("tools/call", params: { name: "bilancio_create_account", arguments: arguments }, session: session)
+      assert_equal true, JSON.parse(response.body).dig("result", "isError"), "expected an error for #{arguments}"
+      assert_includes tool_text, message
+    end
+    assert_nil Account.find_by(name: "Conto Bad")
+
+    account = Account.create!(name: "Conto Valid", kind: "bank", opening_date: Date.new(2026, 1, 1), user: @user)
+    { { id: 999_999, name: "x" } => "conto non trovato",
+      { id: account.id, opening_balance: "abc" } => "saldo iniziale non valido",
+      { id: account.id, allow_negative: "forse" } => "allow_negative non valido",
+      { id: account.id, user: "Sconosciuto" } => "utente non trovato",
+      { id: account.id } => "nessun campo da aggiornare" }.each do |arguments, message|
+      rpc("tools/call", params: { name: "bilancio_update_account", arguments: arguments }, session: session)
+      assert_equal true, JSON.parse(response.body).dig("result", "isError"), "expected an error for #{arguments}"
+      assert_includes tool_text, message
+    end
+  end
+
+  test "bilancio_create_type and bilancio_update_type reject invalid input" do
+    session = open_session
+    { { name: "Cat Bad", income: "forse" } => "income non valido",
+      { name: "Cat Bad", master_type: "CategoriaInesistente" } => "categoria padre non trovata",
+      { name: "Cat Bad", spending_roof: "abc" } => "tetto di spesa non valido" }.each do |arguments, message|
+      rpc("tools/call", params: { name: "bilancio_create_type", arguments: arguments }, session: session)
+      assert_equal true, JSON.parse(response.body).dig("result", "isError"), "expected an error for #{arguments}"
+      assert_includes tool_text, message
+    end
+    assert_nil Type.find_by(name: "Cat Bad")
+
+    type = Type.create!(name: "Cat Valid")
+    { { name: "CatInesistente", new_name: "x" } => "categoria non trovata",
+      { name: type.name, income: "forse" } => "income non valido",
+      { name: type.name, master_type: "CategoriaInesistente" } => "categoria padre non trovata",
+      { name: type.name, spending_roof: "abc" } => "tetto di spesa non valido",
+      { name: type.name } => "nessun campo da aggiornare" }.each do |arguments, message|
+      rpc("tools/call", params: { name: "bilancio_update_type", arguments: arguments }, session: session)
+      assert_equal true, JSON.parse(response.body).dig("result", "isError"), "expected an error for #{arguments}"
+      assert_includes tool_text, message
+    end
   end
 end

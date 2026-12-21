@@ -1,4 +1,4 @@
-# Server MCP in-app (issue #217)
+# Server MCP in-app
 
 BilancioFamiliare espone un server MCP `streamable-http` montato dentro
 l'app Rails sul path `/mcp`, dietro lo stesso reverse proxy HTTPS
@@ -36,7 +36,7 @@ Dettagli:
 - Gli errori di validazione arrivano come result MCP con `isError: true` e
   **gli stessi messaggi** dei 422 dell'API HTTP (convenzione JSON-RPC: la
   risposta HTTP resta 200).
-- `tools/list` elenca tutti e tre i tool; il controllo dello scope avviene su
+- `tools/list` elenca tutti e tredici i tool; il controllo dello scope avviene su
   `tools/call` (403 HTTP se il token non ha lo scope richiesto).
 
 ## Configurazione client Vibe

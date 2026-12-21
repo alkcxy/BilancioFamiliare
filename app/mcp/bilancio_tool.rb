@@ -1,7 +1,6 @@
-# Base class for the Bilancio MCP tools. Shares the error/text responses and
-# the record resolution rules (by name or id) used by the HTTP API, so every
-# tool behaves the same. Subclasses declare tool_name, description,
-# input_schema and implement call(server_context:, **args).
+# Base class for the Bilancio MCP tools: shared responses, input parsing
+# (via InputParsing) and compact JSON rendering (via CompactJson), so every
+# tool behaves like the HTTP API.
 class BilancioTool < MCP::Tool
   class << self
     private
@@ -23,92 +22,159 @@ class BilancioTool < MCP::Tool
     end
 
     def find_account(raw)
-      return nil if raw.blank?
-
-      s = raw.to_s.strip
-      if s.match?(/\A\d+\z/)
-        Account.find_by(id: s)
-      else
-        Account.where("LOWER(name) = ?", s.downcase).first
-      end
+      InputParsing.find_account(raw)
     end
 
     def find_type(raw, enabled_only: true)
-      return nil if raw.blank?
-
-      scope = enabled_only ? Type.enabled : Type.all
-      s = raw.to_s.strip
-      if s.match?(/\A\d+\z/)
-        scope.find_by(id: s)
-      else
-        scope.where("LOWER(name) = ?", s.downcase).first
-      end
+      InputParsing.find_type(raw, enabled_only: enabled_only)
     end
 
     def find_user(raw)
-      return nil if raw.blank?
-
-      s = raw.to_s.strip
-      scope = User.where(blocked: false)
-      if s.match?(/\A\d+\z/)
-        scope.find_by(id: s)
-      else
-        scope.where("LOWER(name) = ? OR LOWER(email) = ?", s.downcase, s.downcase).first
-      end
+      InputParsing.find_user(raw)
     end
 
     def parse_date(raw)
-      return Date.current if raw.blank?
-
-      Date.parse(raw.to_s)
-    rescue ArgumentError, TypeError
-      nil
+      InputParsing.parse_date(raw)
     end
 
     def parse_amount(raw)
-      return nil if raw.blank?
-
-      s = raw.to_s.gsub(/[€\s]/, "").tr(",", ".")
-      s.match?(/\A\d+(\.\d{1,2})?\z/) ? s.to_f : nil
+      InputParsing.parse_amount(raw)
     end
 
     def parse_integer(raw)
-      Integer(raw, exception: false)
+      InputParsing.parse_integer(raw)
     end
 
     def parse_bool(raw)
-      case raw
-      when true, "true", "1", 1 then true
-      when false, "false", "0", 0 then false
-      end
+      InputParsing.parse_bool(raw)
     end
 
     def operation_json(op)
-      { id: op.id, date: op.date.to_s, sign: op.sign, amount: op.amount.to_f, note: op.note,
-        type: op.type&.name, account: op.account&.name, user: op.user&.name }
+      CompactJson.operation_json(op)
     end
 
     def account_json(account)
-      { id: account.id, name: account.name, kind: account.kind, iban: account.iban,
-        opening_balance: account.opening_balance.to_f, opening_date: account.opening_date.to_s,
-        allow_negative: account.allow_negative, balance: account.balance.to_f,
-        user: account.user&.name, description: account.description }
+      CompactJson.account_json(account)
     end
 
     def transfer_json(transfer)
-      { id: transfer.id, date: transfer.date.to_s, amount: transfer.amount.to_f, note: transfer.note,
-        from_account: transfer.from_account&.name, to_account: transfer.to_account&.name,
-        adjustment: transfer.adjustment?, user: transfer.user&.name }
+      CompactJson.transfer_json(transfer)
     end
 
     def type_json(type)
-      { id: type.id, name: type.name, description: type.description, income: type.income,
-        disabled: type.disabled, spending_roof: type.spending_roof&.to_f,
-        master_type: type.master_type&.name }
+      CompactJson.type_json(type)
     end
 
     def user_json(user)
-      { id: user.id, name: user.name, email: user.email, blocked: user.blocked }
+      CompactJson.user_json(user)
+    end
+
+    # Applies the year/month filters. Returns [scope, nil] or [nil, error].
+    def filter_year_month(scope, args)
+      return [scope, nil] if args[:year].blank?
+
+      year = parse_integer(args[:year])
+      return [nil, "anno non valido: #{args[:year].inspect}"] if year.nil?
+
+      scope = scope.where(year: year)
+      if args[:month].present?
+        month = parse_integer(args[:month])
+        return [nil, "mese non valido: #{args[:month].inspect}"] if month.nil? || !(1..12).cover?(month)
+
+        scope = scope.where(month: month)
+      end
+      [scope, nil]
+    end
+
+    # Returns [limit, nil] or [nil, error].
+    def parse_limit(raw, default: 50, max: 200)
+      return [default, nil] if raw.blank?
+
+      limit = parse_integer(raw)
+      return [nil, "limite non valido: #{raw.inspect}"] if limit.nil? || limit < 1
+
+      [[limit, max].min, nil]
+    end
+
+    def save_response(record)
+      return json_response(yield(record)) if record.save
+
+      error_response(record.errors.full_messages.join("; "))
+    end
+
+    def update_response(record, attrs)
+      return error_response("nessun campo da aggiornare") if attrs.empty?
+      return json_response(yield(record.reload)) if record.update(attrs)
+
+      error_response(record.errors.full_messages.join("; "))
+    end
+
+    # Each assign_* copies args[field] into attrs (after validation) and returns
+    # nil, or returns the error message without touching attrs. Chain them with
+    # || and return error_response(error) if error.
+    def assign_raw(attrs, args, *fields)
+      fields.each { |f| attrs[f] = args[f] if args.key?(f) }
+      nil
+    end
+
+    def assign_amount(attrs, args, field, as: field, max: nil, positive: false, error_label: "importo non valido")
+      return nil unless args.key?(field)
+
+      amount = parse_amount(args[field])
+      return "#{error_label}: #{args[field].inspect}" if amount.nil? || (positive && amount <= 0) || (max && amount > max)
+
+      attrs[as] = amount
+      nil
+    end
+
+    def assign_date(attrs, args, field, as: field, error_label: "data non valida")
+      return nil unless args.key?(field)
+
+      date = parse_date(args[field])
+      return "#{error_label}: #{args[field].inspect}" if date.nil?
+
+      attrs[as] = date
+      nil
+    end
+
+    def assign_bool(attrs, args, field, error_label: nil)
+      return nil unless args.key?(field)
+
+      value = parse_bool(args[field])
+      return "#{error_label || "#{field} non valido"}: #{args[field].inspect}" if value.nil?
+
+      attrs[field] = value
+      nil
+    end
+
+    def assign_account(attrs, args, field, as:, error_label:)
+      return nil unless args.key?(field)
+
+      account = find_account(args[field])
+      return "#{error_label}: #{args[field]}" if account.nil?
+
+      attrs[as] = account.id
+      nil
+    end
+
+    def assign_type(attrs, args, field, as: :type_id, enabled_only: true, error_label: "categoria non trovata")
+      return nil unless args.key?(field)
+
+      type = find_type(args[field], enabled_only: enabled_only)
+      return "#{error_label}: #{args[field]}" if type.nil?
+
+      attrs[as] = type.id
+      nil
+    end
+
+    def assign_user(attrs, args, field, as: :user_id)
+      return nil unless args.key?(field)
+
+      user = find_user(args[field])
+      return "utente non trovato: #{args[field]}" if user.nil?
+
+      attrs[as] = user.id
+      nil
     end
   end
 end

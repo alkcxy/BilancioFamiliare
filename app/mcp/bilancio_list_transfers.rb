@@ -14,29 +14,19 @@ class BilancioListTransfers < BilancioTool
 
   class << self
     def call(**args)
-      scope = Transfer.includes(:from_account, :to_account, :user)
-      if args[:year].present?
-        year = parse_integer(args[:year])
-        return error_response("anno non valido: #{args[:year].inspect}") if year.nil?
+      scope, error = filter_year_month(Transfer.includes(:from_account, :to_account, :user), args)
+      return error_response(error) if error
 
-        scope = scope.where(year: year)
-        if args[:month].present?
-          month = parse_integer(args[:month])
-          return error_response("mese non valido: #{args[:month].inspect}") if month.nil? || !(1..12).cover?(month)
-
-          scope = scope.where(month: month)
-        end
-      end
       if args[:account].present?
         account = find_account(args[:account])
         return error_response("conto non trovato: #{args[:account]}") if account.nil?
 
         scope = scope.where(from_account_id: account.id).or(scope.where(to_account_id: account.id))
       end
-      limit = args[:limit].present? ? parse_integer(args[:limit]) : 50
-      return error_response("limite non valido: #{args[:limit].inspect}") if limit.nil? || limit < 1
+      limit, error = parse_limit(args[:limit])
+      return error_response(error) if error
 
-      rows = scope.order(date: :desc, id: :desc).limit([limit, 200].min).map { |t| transfer_json(t) }
+      rows = scope.order(date: :desc, id: :desc).limit(limit).map { |t| transfer_json(t) }
       json_response(rows)
     end
   end

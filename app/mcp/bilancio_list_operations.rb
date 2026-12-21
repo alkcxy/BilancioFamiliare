@@ -16,19 +16,9 @@ class BilancioListOperations < BilancioTool
 
   class << self
     def call(**args)
-      scope = Operation.includes(:type, :account, :user)
-      if args[:year].present?
-        year = parse_integer(args[:year])
-        return error_response("anno non valido: #{args[:year].inspect}") if year.nil?
+      scope, error = filter_year_month(Operation.includes(:type, :account, :user), args)
+      return error_response(error) if error
 
-        scope = scope.where(year: year)
-        if args[:month].present?
-          month = parse_integer(args[:month])
-          return error_response("mese non valido: #{args[:month].inspect}") if month.nil? || !(1..12).cover?(month)
-
-          scope = scope.where(month: month)
-        end
-      end
       if args[:account].present?
         account = find_account(args[:account])
         return error_response("conto non trovato: #{args[:account]}") if account.nil?
@@ -42,10 +32,10 @@ class BilancioListOperations < BilancioTool
         scope = scope.where(type_id: type.id)
       end
       scope = scope.where(sign: args[:sign]) if args[:sign].present?
-      limit = args[:limit].present? ? parse_integer(args[:limit]) : 50
-      return error_response("limite non valido: #{args[:limit].inspect}") if limit.nil? || limit < 1
+      limit, error = parse_limit(args[:limit])
+      return error_response(error) if error
 
-      rows = scope.order(date: :desc, id: :desc).limit([limit, 200].min).map { |op| operation_json(op) }
+      rows = scope.order(date: :desc, id: :desc).limit(limit).map { |op| operation_json(op) }
       json_response(rows)
     end
   end
