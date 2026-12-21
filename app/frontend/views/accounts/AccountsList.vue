@@ -16,9 +16,16 @@ const summary = ref<AccountSummary | null>(null)
 const selected = ref<Set<number>>(new Set())
 const filteredSummary = ref<AccountSummary | null>(null)
 const totalsError = ref('')
+const totalsLoading = ref(false)
 
 const pieData = computed(() => (summary.value ? accountsPieData(summary.value.accounts) : null))
-const totalsSummary = computed(() => (selected.value.size > 0 ? filteredSummary.value : summary.value))
+// Keep the previous totals mounted while a filtered reload is in flight:
+// the card dims and shows a spinner instead of disappearing and reappearing.
+const totalsSummary = computed(() => {
+  if (totalsError.value) return null
+  if (selected.value.size === 0) return summary.value
+  return filteredSummary.value ?? summary.value
+})
 
 // Sequence guard: rapid toggles start concurrent requests; only the latest
 // request may update the state, so totals never lag behind the selection.
@@ -28,14 +35,17 @@ watch(selected, async (sel) => {
   totalsError.value = ''
   if (sel.size === 0) {
     filteredSummary.value = null
+    totalsLoading.value = false
     return
   }
-  filteredSummary.value = null
+  totalsLoading.value = true
   try {
     const s = await accountService.summary({ account_ids: [...sel] })
     if (seq === requestSeq) filteredSummary.value = s
   } catch {
     if (seq === requestSeq) totalsError.value = 'Errore nel caricamento dei totali dei conti selezionati.'
+  } finally {
+    if (seq === requestSeq) totalsLoading.value = false
   }
 })
 
@@ -83,11 +93,12 @@ async function destroy(id: number) {
       </div>
     </div>
     <div v-if="totalsError" class="alert alert-warning py-2" data-testid="totals-error">{{ totalsError }}</div>
-    <div v-if="totalsSummary" class="card mb-3" data-testid="accounts-totals">
+    <div v-if="totalsSummary" class="card mb-3" data-testid="accounts-totals" :class="{ 'opacity-50': totalsLoading }">
       <div class="card-header">
         <h3 class="card-title mb-0 fs-6">
           Totali dei conti
           <span v-if="selected.size" class="badge text-bg-secondary">{{ selected.size }}</span>
+          <span v-if="totalsLoading" class="spinner-border spinner-border-sm ms-2" aria-hidden="true"></span>
         </h3>
       </div>
       <div class="card-body">

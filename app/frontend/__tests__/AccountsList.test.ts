@@ -224,6 +224,28 @@ describe('AccountsList', () => {
     expect(totals.find('.badge').text()).toBe('1')
   })
 
+  it('keeps the totals card mounted while the filtered summary reloads', async () => {
+    let resolveFiltered: ((v: unknown) => void) | undefined
+    mocks.summary.mockImplementation((opts?: { account_ids?: number[] }) =>
+      opts?.account_ids?.length
+        ? new Promise((r) => { resolveFiltered = r })
+        : Promise.resolve(SUMMARY),
+    )
+    const wrapper = mountList()
+    await flushPromises()
+    await wrapper.get('[data-testid="select-account-1"]').setValue(true)
+    // the fetch is still in flight: the card stays mounted, dimmed, with a spinner
+    const pending = wrapper.get('[data-testid="accounts-totals"]')
+    expect(pending.classes()).toContain('opacity-50')
+    expect(pending.find('.spinner-border').exists()).toBe(true)
+    resolveFiltered?.(FILTERED_ONE)
+    await flushPromises()
+    const totals = wrapper.get('[data-testid="accounts-totals"]')
+    expect(totals.classes()).not.toContain('opacity-50')
+    expect(totals.find('.spinner-border').exists()).toBe(false)
+    expect(totals.text()).toContain('800,00')
+  })
+
   it('reloads the totals with both ids when two accounts are selected', async () => {
     mockSummaryBySelection()
     const wrapper = mountList()
