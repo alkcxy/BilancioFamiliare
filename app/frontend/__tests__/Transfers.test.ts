@@ -60,7 +60,7 @@ vi.mock('../services/accountService', () => ({
     getPage: mocks.accGetPage,
     getList: mocks.getList,
     destroy: vi.fn(),
-    summary: vi.fn().mockResolvedValue({ accounts: [], total_balance: 0, cash_balance: 0 }),
+    summary: vi.fn().mockResolvedValue({ accounts: [], total_balance: 0, cash_balance: 0, totals_by_kind: { bank: 0, cash: 0, investment: 0 } }),
     get: mocks.accGet,
     movements: mocks.accMovements,
     balance: mocks.accBalance,

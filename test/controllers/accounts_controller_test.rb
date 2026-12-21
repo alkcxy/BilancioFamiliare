@@ -71,6 +71,41 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert row.key?("last_activity_at")
   end
 
+  test "summary json includes totals_by_kind with the sum of balances per kind" do
+    Account.destroy_all
+    bank = Account.create!(name: "Banca test", kind: "bank", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
+    Account.create!(name: "Contanti test", kind: "cash", opening_balance: 200, opening_date: Date.new(2026, 1, 1))
+    Account.create!(name: "Broker test", kind: "investment", opening_balance: 5000, opening_date: Date.new(2026, 1, 1))
+    type = Type.create!(name: "Spesa test")
+    Operation.create!(sign: "-", amount: 50, type_id: type.id, user_id: @user.id, account_id: bank.id, date: Date.new(2026, 6, 10))
+
+    get summary_accounts_path, headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    totals = json["totals_by_kind"]
+    assert %w[bank cash investment].all? { |k| totals.key?(k) }, "totals_by_kind must always expose all kind keys"
+
+    assert_equal 950.0, totals["bank"]
+    assert_equal 200.0, totals["cash"]
+    assert_equal 5000.0, totals["investment"]
+    assert_equal 6150.0, json["total_balance"]
+    assert_equal totals.values.sum, json["total_balance"]
+  end
+
+  test "summary totals_by_kind reports 0 for a kind without accounts" do
+    assert_equal 0, Account.where(kind: "investment").count
+
+    get summary_accounts_path, headers: @headers, as: :json
+    assert_response :success
+    totals = JSON.parse(response.body)["totals_by_kind"]
+    assert_equal 0, totals["investment"]
+  end
+
+  test "summary returns 401 without auth token" do
+    get summary_accounts_path, as: :json
+    assert_response :unauthorized
+  end
+
   test "index paginates with 30 per page by default and exposes total" do
     35.times { |i| Account.create!(name: "Conto #{i}") }
     get accounts_path, headers: @headers, as: :json

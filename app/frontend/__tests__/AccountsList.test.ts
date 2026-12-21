@@ -18,6 +18,7 @@ const SUMMARY = {
   ],
   total_balance: 1500,
   cash_balance: 200,
+  totals_by_kind: { bank: 1300, cash: 200, investment: 0 },
 }
 
 const mocks = vi.hoisted(() => ({ getPage: vi.fn(), destroy: vi.fn(), summary: vi.fn() }))
