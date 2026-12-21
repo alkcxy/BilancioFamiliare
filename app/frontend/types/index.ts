@@ -115,7 +115,8 @@ export interface SpendingVsIncome {
   current_year_by_user: { user_id: number; name: string | null; amount: number }[]
 }
 
-export type AccountKind = 'bank' | 'cash' | 'investment'
+export const ACCOUNT_KINDS = ['bank', 'cash', 'investment'] as const
+export type AccountKind = (typeof ACCOUNT_KINDS)[number]
 
 export interface Account {
   id: number
@@ -165,6 +166,7 @@ export interface AccountSummary {
   accounts: AccountSummaryRow[]
   total_balance: number
   cash_balance: number
+  totals_by_kind: Record<AccountKind, number>
 }
 
 export interface AccountMovement {
