@@ -1,5 +1,5 @@
-# MCP tool: registra una spesa o un'entrata. Riusa OperationInput, la stessa
-# validazione dell'endpoint HTTP API, con gli stessi messaggi di errore.
+# MCP tool: records an expense or an income. Reuses OperationInput, the same
+# validation as the HTTP API endpoint, with the same error messages.
 class BilancioAddOperation < MCP::Tool
   tool_name "bilancio_add_operation"
   description "Registra una spesa (segno -) o un'entrata (segno +) in BilancioFamiliare. " \
@@ -30,12 +30,10 @@ class BilancioAddOperation < MCP::Tool
       operation = Operation.new(input.attributes)
       return error_response(operation.errors.full_messages.join("; ")) unless operation.save
 
-      MCP::Tool::Response.new([{
-                                type: "text",
-                                text: "Operazione registrata: id #{operation.id}, #{operation.date} " \
-              "#{operation.sign} #{operation.amount.to_f} #{operation.type.name}" \
-              "#{operation.account ? " su #{operation.account.name}" : ''}"
-                              }])
+      text = "Operazione registrata: id #{operation.id}, #{operation.date} " \
+             "#{operation.sign} #{operation.amount.to_f} #{operation.type.name}" \
+             "#{operation.account ? " su #{operation.account.name}" : ''}"
+      MCP::Tool::Response.new([{ type: "text", text: text }])
     end
 
     private

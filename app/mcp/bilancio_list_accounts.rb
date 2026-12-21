@@ -1,4 +1,4 @@
-# MCP tool: elenca i conti (id, nome, tipo, IBAN) in formato JSON.
+# MCP tool: lists the accounts (id, name, kind, IBAN) as JSON.
 class BilancioListAccounts < MCP::Tool
   tool_name "bilancio_list_accounts"
   description "Elenca i conti di BilancioFamiliare con id, nome, tipo (bank/cash/investment) e IBAN, in JSON."

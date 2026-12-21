@@ -29,7 +29,9 @@ class BilancioMcpEndpoint
     tool = mcp_tool_name(body)
     if tool
       scope = TOOL_SCOPES[tool]
-      return json_error(403, "Token missing required scope '#{scope}'") if scope && !api_token.allows?(scope)
+      # Default deny: a tool without a mapped scope is forbidden for every token.
+      return json_error(403, "Token missing required scope") if scope.nil?
+      return json_error(403, "Token missing required scope '#{scope}'") unless api_token.allows?(scope)
 
       return json_error(429, "Too many requests: max 60 per minute per user") if tool == "bilancio_add_operation" && Api::V1::OperationsController.throttled?(user.id)
     end
@@ -49,7 +51,11 @@ class BilancioMcpEndpoint
     parsed = JSON.parse(body)
     return nil unless parsed.is_a?(Hash) && parsed["method"] == "tools/call"
 
-    parsed.dig("params", "name")
+    params = parsed["params"]
+    return nil unless params.is_a?(Hash)
+
+    name = params["name"]
+    name.is_a?(String) ? name : nil
   rescue JSON::ParserError
     nil
   end

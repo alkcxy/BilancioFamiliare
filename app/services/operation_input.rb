@@ -47,7 +47,7 @@ class OperationInput
     return @type_value if defined?(@type_value)
 
     raw = @raw[:type].to_s.strip
-    scope = Type.where(disabled: [false, nil])
+    scope = Type.enabled
     @type_value = if raw.match?(/\A\d+\z/)
                     scope.find_by(id: raw)
                   else
@@ -57,7 +57,7 @@ class OperationInput
 
   def type_error
     if @raw[:type].blank?
-      names = Type.where(disabled: [false, nil]).order(:name).pluck(:name)
+      names = Type.enabled.order(:name).pluck(:name)
       return { type: ["mancante: usa uno di: #{names.join(', ')}"] }
     end
     return if type_value

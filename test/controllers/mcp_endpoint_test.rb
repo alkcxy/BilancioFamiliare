@@ -7,6 +7,8 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     @type = Type.create!(name: "SpesaMCP")
     @record, @token = ApiToken.create_with_token!(@user, name: "mcp", scopes: %w[operations:create types:read accounts:read])
     @headers = { authorization: "Bearer #{@token}" }
+    # The rate limit counter is class-level state: reset it so tests stay order-independent.
+    Api::V1::OperationsController.instance_variable_set(:@counters, {})
   end
 
   def rpc(method, params: {}, id: 1, headers: @headers, session: nil)
@@ -119,5 +121,64 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
       rpc("tools/call", params: { name: "bilancio_add_operation", arguments: { amount: 5, type: @type.name } })
       assert_response 429
     end
+  end
+
+  test "401 with an expired token" do
+    record, token = ApiToken.create_with_token!(@user, name: "expiring", scopes: %w[operations:create], expires_at: 1.hour.from_now)
+    record.update_column(:expires_at, 1.hour.ago)
+    rpc("initialize", params: initialize_params, headers: { authorization: "Bearer #{token}" })
+    assert_response :unauthorized
+  end
+
+  test "403 for a tool name without a mapped scope (default deny)" do
+    rpc("tools/call", params: { name: "bilancio_unknown_tool", arguments: {} })
+    assert_response :forbidden
+  end
+
+  test "malformed tools/call params and batch bodies never produce a 500" do
+    post "/mcp", params: { jsonrpc: "2.0", method: "tools/call", params: "x", id: 1 }.to_json,
+                 headers: @headers.merge("CONTENT_TYPE" => "application/json")
+    assert_not_equal 500, response.status
+
+    assert_no_difference("Operation.count") do
+      post "/mcp", params: [{ jsonrpc: "2.0", method: "tools/call",
+                              params: { name: "bilancio_add_operation", arguments: { amount: 5, type: @type.name } }, id: 1 }].to_json,
+                   headers: @headers.merge("CONTENT_TYPE" => "application/json")
+    end
+    assert_not_equal 500, response.status
+  end
+
+  test "tool validation errors cover the OperationInput branches" do
+    session = open_session
+
+    rpc("tools/call", params: { name: "bilancio_add_operation", arguments: { amount: 5 } }, session: session)
+    assert_equal true, JSON.parse(response.body).dig("result", "isError")
+    # the gem rejects missing required schema arguments before the tool runs
+    assert_includes tool_text, "Missing required arguments"
+
+    disabled = Type.create!(name: "VecchiaMCP", disabled: true)
+    rpc("tools/call", params: { name: "bilancio_add_operation", arguments: { amount: 5, type: disabled.name } }, session: session)
+    assert_includes tool_text, "non trovata"
+
+    rpc("tools/call", params: { name: "bilancio_add_operation", arguments: { amount: 5, type: @type.name, sign: "x" } }, session: session)
+    # the input schema enum rejects an invalid sign before the tool runs
+    assert_includes tool_text, "is not one of"
+
+    rpc("tools/call", params: { name: "bilancio_add_operation", arguments: { amount: 5, type: @type.name, account: "ContoInesistente" } }, session: session)
+    assert_includes tool_text, "non trovato"
+
+    rpc("tools/call", params: { name: "bilancio_add_operation", arguments: { amount: 5, type: @type.name, date: "non-una-data" } }, session: session)
+    assert_includes tool_text, "non valida"
+  end
+
+  test "MCP error messages match the HTTP API messages for the same input" do
+    post "/api/v1/operations", params: { amount: "abc", type: @type.name }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+    http_message = JSON.parse(response.body)["amount"].first
+
+    session = open_session
+    rpc("tools/call", params: { name: "bilancio_add_operation", arguments: { amount: "abc", type: @type.name } }, session: session)
+    assert_equal true, JSON.parse(response.body).dig("result", "isError")
+    assert_equal http_message, tool_text
   end
 end
