@@ -40,6 +40,7 @@ class Operation < ApplicationRecord
   validate :type_must_be_enabled
   validate :account_cannot_be_removed, on: :update
   validate :account_balance_stays_non_negative
+  validate :account_open_at_operation_date
 
   def type_must_be_enabled
     return unless will_save_change_to_type_id? && type && type.disabled == true
@@ -51,6 +52,16 @@ class Operation < ApplicationRecord
     return unless account_id.blank? && account_id_was.present?
 
     errors.add(:account_id, "non puoi rimuovere il conto dall'operazione")
+  end
+
+  # The account must already be open at the operation date.
+  def account_open_at_operation_date
+    return if account_id.blank? || date.blank?
+
+    account = Account.find_by(id: account_id)
+    return if account.nil? || account.opening_date.blank? || date >= account.opening_date
+
+    errors.add(:account_id, "non risulta aperto alla data dell'operazione")
   end
 
   # Debits on an account must not drive its balance below zero, unless the

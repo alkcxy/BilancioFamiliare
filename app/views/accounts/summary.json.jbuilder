@@ -9,3 +9,4 @@ json.accounts do
 end
 json.total_balance @total_balance
 json.cash_balance @cash_balance
+json.totals_by_kind @totals_by_kind

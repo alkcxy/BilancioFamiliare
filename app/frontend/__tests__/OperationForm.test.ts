@@ -64,9 +64,9 @@ vi.mock('../services/operationService', () => ({
 }))
 
 const ACCOUNTS = [
-  { id: 7, name: 'Conto UniCredit', kind: 'bank', created_at: '', updated_at: '', url: '' },
-  { id: 8, name: 'Carta Revolut', kind: 'bank', created_at: '', updated_at: '', url: '' },
-  { id: 9, name: 'Cassa contanti', kind: 'cash', created_at: '', updated_at: '', url: '' },
+  { id: 7, name: 'Conto UniCredit', kind: 'bank', opening_date: '2020-01-01', created_at: '', updated_at: '', url: '' },
+  { id: 8, name: 'Carta Revolut', kind: 'bank', opening_date: '2026-01-01', created_at: '', updated_at: '', url: '' },
+  { id: 9, name: 'Cassa contanti', kind: 'cash', opening_date: '2026-06-01', created_at: '', updated_at: '', url: '' },
 ]
 
 vi.mock('../services/accountService', () => ({
@@ -255,6 +255,8 @@ describe('OperationForm', () => {
 
     it('offers the accounts in a select and sends the selected account_id on submit', async () => {
       const wrapper = await mountForm()
+      await wrapper.find('#op-date').setValue('2027-01-01')
+      await nextTick()
 
       const select = wrapper.find('#op-account')
       expect(select.exists()).toBe(true)
@@ -270,6 +272,28 @@ describe('OperationForm', () => {
       await flushPromises()
 
       expect(mocks.opPost).toHaveBeenCalledWith(expect.objectContaining({ type_id: 1, account_id: 7 }))
+    })
+
+    it('only lists accounts already open at the operation date', async () => {
+      const wrapper = await mountForm()
+      await wrapper.find('#op-date').setValue('2025-06-01')
+      await nextTick()
+      let options = wrapper.find('#op-account').findAll('option')
+      expect(options.map((o) => o.text())).toEqual(['Nessuno', 'Conto UniCredit'])
+
+      await wrapper.find('#op-date').setValue('2026-03-01')
+      await nextTick()
+      options = wrapper.find('#op-account').findAll('option')
+      expect(options.map((o) => o.text())).toEqual(['Nessuno', 'Conto UniCredit', 'Carta Revolut'])
+
+      // the selected account stays listed when the date moves before its opening
+      await wrapper.find('#op-date').setValue('2027-01-01')
+      await nextTick()
+      await wrapper.find('#op-account').setValue('9')
+      await wrapper.find('#op-date').setValue('2025-01-01')
+      await nextTick()
+      options = wrapper.find('#op-account').findAll('option')
+      expect(options.map((o) => o.text())).toContain('Cassa contanti')
     })
 
     it('sends account_id null when no account is selected', async () => {
