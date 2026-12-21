@@ -98,7 +98,7 @@ class ApiTokenScopeMapTest < ActionDispatch::IntegrationTest
   end
 
   test "DELETE on accounts, transfers and operations is always 403 for API tokens" do
-    op = Operation.create!(amount: 10, date: Date.current, sign: "-", type: types(:one), user: @user, account: @bank)
+    op = Operation.create!(amount: 10, date: Date.new(2027, 1, 5), sign: "-", type: types(:one), user: @user, account: @bank)
 
     assert_no_difference("Account.count") do
       delete account_path(@cash), headers: @full_headers, as: :json
@@ -122,5 +122,20 @@ class ApiTokenScopeMapTest < ActionDispatch::IntegrationTest
     delete transfer_path(@transfer), headers: headers, as: :json
     assert_response :no_content
     assert_not Transfer.exists?(@transfer.id)
+  end
+
+  test "accounts:read allows GET /accounts/flows.json" do
+    get flows_accounts_path(year: 2027, month: 1), headers: @read_headers, as: :json
+    assert_response :success
+    assert_equal "application/json", response.media_type
+    assert response.parsed_body.key?("between_accounts")
+    assert response.parsed_body.key?("per_account")
+  end
+
+  test "without accounts:read, GET /accounts/flows.json is 403 with JSON body" do
+    get flows_accounts_path(year: 2027, month: 1), headers: @none_headers, as: :json
+    assert_response :forbidden
+    assert_equal "application/json", response.media_type
+    assert_equal "Token missing required scope 'accounts:read'", response.parsed_body["error"]
   end
 end

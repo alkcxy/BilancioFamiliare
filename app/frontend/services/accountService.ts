@@ -1,6 +1,6 @@
 import { api } from '../lib/api'
 import { makePagedList } from '../lib/cachedList'
-import type { Account, AccountSummary, AccountMovement } from '../types'
+import type { Account, AccountSummary, AccountMovement, AccountFlows } from '../types'
 
 const listCache = makePagedList<Account, 'accounts'>('/accounts.json', 'accounts')
 
@@ -12,6 +12,11 @@ export const accountService = {
     if (opts.account_ids?.length) q.set('account_ids', opts.account_ids.join(','))
     const qs = q.toString()
     return api.get<AccountSummary>(`/accounts/summary.json${qs ? `?${qs}` : ''}`)
+  },
+  flows: (opts: { year: number; month?: number }) => {
+    const q = new URLSearchParams({ year: String(opts.year) })
+    if (opts.month) q.set('month', String(opts.month))
+    return api.get<AccountFlows>(`/accounts/flows.json?${q.toString()}`)
   },
   movements: (id: number | string) => api.get<{ account: Account; movements: AccountMovement[] }>(`/accounts/${id}/movements.json`).then((r) => r.movements),
   balance: (id: number | string, opts: { as_of?: string; except_transfer_id?: number | string } = {}) => {
