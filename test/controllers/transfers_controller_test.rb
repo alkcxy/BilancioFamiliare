@@ -190,6 +190,8 @@ class AccountsBalanceTest < ActionDispatch::IntegrationTest
     @cash = accounts(:cash)
     @bank.update!(opening_balance: 1000, opening_date: Date.new(2027, 1, 1))
     @cash.update!(opening_balance: 0, opening_date: Date.new(2027, 1, 1))
+    # keep the third fixture account out of the totals asserted below
+    accounts(:two).update!(opening_balance: 0)
   end
 
   test "summary returns per-account balances, total and cash balance" do

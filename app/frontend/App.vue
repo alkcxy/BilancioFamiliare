@@ -111,6 +111,7 @@ watch(
               <div class="dropdown-divider"></div>
               <router-link to="/transfers" class="dropdown-item" @click="close">Trasferimenti</router-link>
               <router-link to="/transfers/new" class="dropdown-item" @click="close">Nuovo trasferimento</router-link>
+              <router-link to="/accounts/flows" class="dropdown-item" @click="close">Flussi di cassa</router-link>
             </div>
           </div>
 

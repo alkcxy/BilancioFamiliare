@@ -39,10 +39,12 @@ class OperationAccountTest < ActiveSupport::TestCase
     assert_equal 350, @bank.balance(Date.new(2027, 1, 6))
   end
 
-  test "operations before opening_date do not affect the balance" do
-    Operation.create!(sign: "-", amount: 999, type: @type, user: @user, date: Date.new(2026, 12, 31), account: @bank)
-    assert_equal 500, @bank.balance(Date.new(2027, 1, 6))
-    assert_equal 500, @bank.balance(Date.new(2026, 12, 31)) # before opening: opening not counted
+  test "operation before the account opening_date is rejected" do
+    op = Operation.new(sign: "-", amount: 10, type: @type, user: @user, date: Date.new(2026, 12, 31), account: @bank)
+    assert_not op.valid?
+    assert_includes op.errors[:account_id], "non risulta aperto alla data dell'operazione"
+    op.date = Date.new(2027, 1, 1)
+    assert op.valid?
   end
 
   test "cash expense beyond cash balance is rejected from opening_date on" do
