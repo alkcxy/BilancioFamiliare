@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { accountService } from '../../services/accountService'
-import BarChart from '../../components/charts/BarChart.vue'
+import FlowDiagram from '../../components/FlowDiagram.vue'
 import { currency } from '../../utils/format'
 import type { AccountFlows } from '../../types'
 
@@ -15,20 +15,10 @@ const years = ref<number[]>([currentYear])
 const flows = ref<AccountFlows | null>(null)
 const failed = ref(false)
 
-const perAccountChart = computed(() => ({
-  labels: flows.value?.per_account.map((a) => a.name) ?? [],
-  datasets: [
-    { label: 'Entrate', data: flows.value?.per_account.map((a) => a.in) ?? [], backgroundColor: '#198754' },
-    { label: 'Uscite', data: flows.value?.per_account.map((a) => a.out) ?? [], backgroundColor: '#dc3545' },
-  ],
-}))
-
-const betweenChart = computed(() => ({
-  labels: flows.value?.between_accounts.map((r) => `${r.from_name} → ${r.to_name}`) ?? [],
-  datasets: [
-    { label: 'Importo', data: flows.value?.between_accounts.map((r) => r.amount) ?? [], backgroundColor: '#0d6efd' },
-  ],
-}))
+const hasFlows = computed(() =>
+  !!flows.value && (flows.value.between_accounts.length > 0
+    || flows.value.per_account.some((a) => a.in > 0 || a.out > 0)),
+)
 
 async function load() {
   failed.value = false
@@ -69,21 +59,20 @@ watch([year, month], load)
     <template v-if="flows">
       <div class="card mb-3">
         <div class="card-header">
-          <h3 class="card-title mb-0 fs-6">Entrate e uscite per conto</h3>
+          <h3 class="card-title mb-0 fs-6">Diagramma dei flussi</h3>
         </div>
         <div class="card-body">
-          <BarChart :data="perAccountChart" />
+          <FlowDiagram v-if="hasFlows" :accounts="flows.per_account" :links="flows.between_accounts" />
+          <p v-else class="text-muted mb-0">Nessun flusso nel periodo.</p>
         </div>
       </div>
 
-      <div class="card mb-3">
+      <div v-if="flows.between_accounts.length" class="card mb-3">
         <div class="card-header">
           <h3 class="card-title mb-0 fs-6">Trasferimenti tra conti</h3>
         </div>
         <div class="card-body">
-          <BarChart v-if="flows.between_accounts.length" :data="betweenChart" />
-          <p v-else class="text-muted">Nessun trasferimento tra conti nel periodo.</p>
-          <table v-if="flows.between_accounts.length" class="table table-sm mt-3">
+          <table class="table table-sm mb-0">
             <thead>
               <tr><th>Da</th><th>A</th><th class="text-end">Importo</th></tr>
             </thead>

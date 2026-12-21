@@ -29,3 +29,15 @@
 ## Prerequisiti
 - Nessun prerequisito esterno: nessuna migrazione, nessuna dipendenza nuova, nessuno scope nuovo.
 - Riuso: `BarChart.vue`, `euroChart.ts`, pattern delle viste esistenti (stati di caricamento/errore), `kindLabel`.
+
+## Revisione design (2026-12-21, richiesta utente)
+
+L'utente ha chiesto le frecce invece delle barre: «frecce più o meno grandi che
+escono e entrano nei conti». Il backend non cambia; la visualizzazione ora è:
+- nuovo componente `FlowDiagram.vue` (SVG puro, nessuna dipendenza): conti come
+  nodi su un anello, trasferimenti tra conti come archi curvi blu con spessore
+  proporzionale all'importo e punta della freccia (marker che scala con lo
+  stroke), entrate/uscite per conto come frecce radiali verdi/rosse;
+- tooltip `<title>` con gli importi esatti su ogni freccia; legenda sotto;
+- la tabella delle coppie resta per i valori precisi;
+- test Vitest asseriscono nodi, frecce e proporzionalità degli spessori.

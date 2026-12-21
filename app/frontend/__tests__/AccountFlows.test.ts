@@ -8,10 +8,11 @@ const FLOWS = {
   years: [2026, 2025],
   between_accounts: [
     { from_id: 1, from_name: 'N26', to_id: 3, to_name: 'Contanti', amount: 500 },
+    { from_id: 3, from_name: 'Contanti', to_id: 1, to_name: 'N26', amount: 100 },
   ],
   per_account: [
-    { account_id: 1, name: 'N26', kind: 'bank', in: 1000, out: 300 },
-    { account_id: 3, name: 'Contanti', kind: 'cash', in: 500, out: 0 },
+    { account_id: 1, name: 'N26', kind: 'bank', in: 1000, out: 600 },
+    { account_id: 3, name: 'Contanti', kind: 'cash', in: 500, out: 100 },
   ],
 }
 
@@ -21,28 +22,49 @@ vi.mock('../services/accountService', () => ({
   accountService: { flows: mocks.flows },
 }))
 
-vi.mock('../components/charts/BarChart.vue', () => ({
-  default: { name: 'BarChart', props: ['data'], template: '<div class="bar-stub" />' },
-}))
+function strokeWidthOf(wrapper: ReturnType<typeof mount>, testid: string): number {
+  return parseFloat(wrapper.get(`[data-testid="${testid}"]`).attributes('stroke-width') ?? '0')
+}
 
 describe('AccountFlows', () => {
   beforeEach(() => {
     mocks.flows.mockResolvedValue(FLOWS)
   })
 
-  it('renders the per-account chart, the between-accounts chart and the pairs table', async () => {
+  it('renders the flow diagram: account nodes, arrows between accounts and in/out arrows', async () => {
     const wrapper = mount(AccountFlows)
     await flushPromises()
-    const charts = wrapper.findAllComponents({ name: 'BarChart' })
-    expect(charts).toHaveLength(2)
-    const perAccount = charts[0].props('data')
-    expect(perAccount.labels).toEqual(['N26', 'Contanti'])
-    expect(perAccount.datasets.map((d: { label: string }) => d.label)).toEqual(['Entrate', 'Uscite'])
-    expect(perAccount.datasets[0].data).toEqual([1000, 500])
-    const between = charts[1].props('data')
-    expect(between.labels).toEqual(['N26 → Contanti'])
-    expect(between.datasets[0].data).toEqual([500])
+
+    // account nodes with their names
+    expect(wrapper.get('[data-testid="flow-node-1"]').text()).toContain('N26')
+    expect(wrapper.get('[data-testid="flow-node-3"]').text()).toContain('Contanti')
+
+    // arrows between accounts, with stroke width proportional to the amount
+    const big = strokeWidthOf(wrapper, 'flow-link-1-3')
+    const small = strokeWidthOf(wrapper, 'flow-link-3-1')
+    expect(big).toBeGreaterThan(small)
+
+    // in/out arrows per account, widest for the largest value (in 1000)
+    const inArrow = strokeWidthOf(wrapper, 'flow-in-1')
+    const outArrow = strokeWidthOf(wrapper, 'flow-out-1')
+    expect(inArrow).toBeGreaterThanOrEqual(big)
+    expect(outArrow).toBeGreaterThan(0)
+    expect(wrapper.get('[data-testid="flow-in-1"]').attributes('stroke')).toBe('#198754')
+    expect(wrapper.get('[data-testid="flow-out-1"]').attributes('stroke')).toBe('#dc3545')
+    expect(wrapper.get('[data-testid="flow-link-1-3"]').attributes('stroke')).toBe('#0d6efd')
+
+    // precise values still available in the pairs table and in the tooltips
     expect(wrapper.text()).toContain('500,00')
+    expect(wrapper.get('[data-testid="flow-link-1-3"]').find('title').text()).toContain('N26 → Contanti')
+  })
+
+  it('shows the empty state when the period has no flows', async () => {
+    mocks.flows.mockResolvedValue({ ...FLOWS, between_accounts: [], per_account: [
+      { account_id: 1, name: 'N26', kind: 'bank', in: 0, out: 0 },
+    ] })
+    const wrapper = mount(AccountFlows)
+    await flushPromises()
+    expect(wrapper.text()).toContain('Nessun flusso nel periodo')
   })
 
   it('reloads the flows when the period changes', async () => {
