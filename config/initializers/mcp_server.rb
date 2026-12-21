@@ -10,7 +10,11 @@ Rails.application.config.to_prepare do
   server = MCP::Server.new(
     name: "bilancio",
     version: "1.0.0",
-    tools: [BilancioAddOperation, BilancioListTypes, BilancioListAccounts]
+    tools: [BilancioAddOperation, BilancioListOperations, BilancioUpdateOperation,
+            BilancioAddTransfer, BilancioListTransfers, BilancioUpdateTransfer,
+            BilancioListAccounts, BilancioCreateAccount, BilancioUpdateAccount,
+            BilancioListTypes, BilancioCreateType, BilancioUpdateType,
+            BilancioListUsers]
   )
   transport = MCP::Server::Transports::StreamableHTTPTransport.new(
     server,

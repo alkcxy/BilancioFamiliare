@@ -1,12 +1,11 @@
 # MCP tool: lists the accounts (id, name, kind, IBAN) as JSON.
-class BilancioListAccounts < MCP::Tool
+class BilancioListAccounts < BilancioTool
   tool_name "bilancio_list_accounts"
-  description "Elenca i conti di BilancioFamiliare con id, nome, tipo (bank/cash/investment) e IBAN, in JSON."
+  description "Elenca i conti di BilancioFamiliare con id, nome, tipo (bank/cash/investment), IBAN, saldo e data di apertura, in JSON."
 
   class << self
-    def call
-      accounts = Account.order(:name).map { |a| { id: a.id, name: a.name, kind: a.kind, iban: a.iban } }
-      MCP::Tool::Response.new([{ type: "text", text: JSON.generate(accounts) }])
+    def call(**_args)
+      json_response(Account.order(:name).map { |a| account_json(a) })
     end
   end
 end

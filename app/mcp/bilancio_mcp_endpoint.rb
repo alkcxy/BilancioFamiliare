@@ -5,10 +5,22 @@
 # env["mcp.auth_info"] set so tools read server_context.auth_info.
 # No header or body is ever logged here.
 class BilancioMcpEndpoint
+  # Default deny: every tool must be mapped here to a token scope, mirroring
+  # API_TOKEN_ACTION_SCOPES. Destroy actions are never exposed as tools.
   TOOL_SCOPES = {
     "bilancio_add_operation" => "operations:create",
+    "bilancio_list_operations" => "operations:read",
+    "bilancio_update_operation" => "operations:update",
+    "bilancio_add_transfer" => "transfers:create",
+    "bilancio_list_transfers" => "transfers:read",
+    "bilancio_update_transfer" => "transfers:update",
+    "bilancio_list_accounts" => "accounts:read",
+    "bilancio_create_account" => "accounts:create",
+    "bilancio_update_account" => "accounts:update",
     "bilancio_list_types" => "types:read",
-    "bilancio_list_accounts" => "accounts:read"
+    "bilancio_create_type" => "types:create",
+    "bilancio_update_type" => "types:update",
+    "bilancio_list_users" => "users:read"
   }.freeze
 
   def initialize(transport)

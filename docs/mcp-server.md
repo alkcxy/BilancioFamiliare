@@ -10,8 +10,23 @@ spese e consultare dati usando lo **stesso token API personale** dell'app.
 | tool | scope richiesto | cosa fa |
 |---|---|---|
 | `bilancio_add_operation` | `operations:create` | registra una spesa/entrata (stessa validazione di `POST /api/v1/operations`) |
-| `bilancio_list_types` | `types:read` | elenca le categorie abilitate (id, nome) in JSON |
-| `bilancio_list_accounts` | `accounts:read` | elenca i conti (id, nome, tipo, IBAN) in JSON |
+| `bilancio_list_operations` | `operations:read` | elenca le operazioni con filtri anno/mese/conto/categoria/segno/limite |
+| `bilancio_update_operation` | `operations:update` | modifica un'operazione esistente (id obbligatorio, solo i campi passati) |
+| `bilancio_add_transfer` | `transfers:create` | registra un trasferimento tra conti o un aggiustamento (un solo lato) |
+| `bilancio_list_transfers` | `transfers:read` | elenca i trasferimenti con filtri anno/mese/conto/limite |
+| `bilancio_update_transfer` | `transfers:update` | modifica un trasferimento esistente (id obbligatorio) |
+| `bilancio_list_accounts` | `accounts:read` | elenca i conti (id, nome, tipo, IBAN, saldo, apertura) in JSON |
+| `bilancio_create_account` | `accounts:create` | crea un conto (nome obbligatorio, kind bank/cash/investment) |
+| `bilancio_update_account` | `accounts:update` | modifica un conto esistente (id obbligatorio) |
+| `bilancio_list_types` | `types:read` | elenca le categorie abilitate in JSON |
+| `bilancio_create_type` | `types:create` | crea una categoria (nome obbligatorio, flag income/disabled) |
+| `bilancio_update_type` | `types:update` | modifica una categoria esistente (per id o nome) |
+| `bilancio_list_users` | `users:read` | elenca gli utenti (id, nome, email, blocked) |
+
+Il perimetro copre tutto ciò che un token API può fare tranne il destroy,
+che non è mai esposto né via HTTP né via MCP. La mappa tool → scope in
+`BilancioMcpEndpoint::TOOL_SCOPES` è default-deny: un tool non mappato
+risponde 403 per ogni token.
 
 Dettagli:
 - `bilancio_add_operation` accetta `amount` anche come stringa (`"12,50"`,
