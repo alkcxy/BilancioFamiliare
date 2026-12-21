@@ -53,9 +53,14 @@ describe('AccountFlows', () => {
     expect(wrapper.get('[data-testid="flow-out-1"]').attributes('stroke')).toBe('#dc3545')
     expect(wrapper.get('[data-testid="flow-link-1-3"]').attributes('stroke')).toBe('#0d6efd')
 
-    // precise values still available in the pairs table and in the tooltips
+    // precise values still available in the pairs table, in the tooltips and
+    // as labels on the arrows
     expect(wrapper.text()).toContain('500,00')
     expect(wrapper.get('[data-testid="flow-link-1-3"]').find('title').text()).toContain('N26 → Contanti')
+    expect(wrapper.get('[data-testid="flow-link-label-1-3"]').text()).toContain('500,00')
+    expect(wrapper.get('[data-testid="flow-link-label-3-1"]').text()).toContain('100,00')
+    expect(wrapper.get('[data-testid="flow-in-1-label"]').text()).toContain('1000,00')
+    expect(wrapper.get('[data-testid="flow-out-1-label"]').text()).toContain('600,00')
   })
 
   it('shows the empty state when the period has no flows', async () => {

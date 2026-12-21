@@ -68,11 +68,21 @@ const linkGeoms = computed(() =>
       const my = (y1 + y2) / 2
       const cx = CX + (mx - CX) * 0.55
       const cy = CY + (my - CY) * 0.55
+      // label on the curve midpoint (t=0.5 of the quadratic Bezier), offset
+      // radially outward from the diagram center so it does not sit on the line
+      const lx = 0.25 * x1 + 0.5 * cx + 0.25 * x2
+      const ly = 0.25 * y1 + 0.5 * cy + 0.25 * y2
+      const ox = lx - CX
+      const oy = ly - CY
+      const olen = Math.hypot(ox, oy) || 1
       return {
         key: `${l.from_id}-${l.to_id}`,
         d: `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`,
         width: strokeWidth(l.amount),
         label: `${l.from_name} → ${l.to_name}: ${currency(l.amount)}`,
+        amountText: currency(l.amount),
+        labelX: lx + (ox / olen) * 14,
+        labelY: ly + (oy / olen) * 14,
       }
     })
     .filter((g): g is NonNullable<typeof g> => g !== null),
@@ -82,25 +92,39 @@ const radialGeoms = computed(() =>
   nodes.value.flatMap((n) => {
     const geoms = []
     if (n.in > 0) {
+      const x1 = n.x + n.inUx * (NODE_R + RADIAL)
+      const y1 = n.y + n.inUy * (NODE_R + RADIAL)
+      const x2 = n.x + n.inUx * (NODE_R + 6)
+      const y2 = n.y + n.inUy * (NODE_R + 6)
       geoms.push({
         key: `in-${n.account_id}`,
         testid: `flow-in-${n.account_id}`,
         color: '#198754',
         marker: 'url(#flow-arrow-green)',
-        d: `M ${n.x + n.inUx * (NODE_R + RADIAL)} ${n.y + n.inUy * (NODE_R + RADIAL)} L ${n.x + n.inUx * (NODE_R + 6)} ${n.y + n.inUy * (NODE_R + 6)}`,
+        d: `M ${x1} ${y1} L ${x2} ${y2}`,
         width: strokeWidth(n.in),
         label: `Entrate ${n.name}: ${currency(n.in)}`,
+        amountText: currency(n.in),
+        labelX: (x1 + x2) / 2 - n.inUy * 14,
+        labelY: (y1 + y2) / 2 + n.inUx * 14,
       })
     }
     if (n.out > 0) {
+      const x1 = n.x + n.outUx * (NODE_R + 6)
+      const y1 = n.y + n.outUy * (NODE_R + 6)
+      const x2 = n.x + n.outUx * (NODE_R + RADIAL)
+      const y2 = n.y + n.outUy * (NODE_R + RADIAL)
       geoms.push({
         key: `out-${n.account_id}`,
         testid: `flow-out-${n.account_id}`,
         color: '#dc3545',
         marker: 'url(#flow-arrow-red)',
-        d: `M ${n.x + n.outUx * (NODE_R + 6)} ${n.y + n.outUy * (NODE_R + 6)} L ${n.x + n.outUx * (NODE_R + RADIAL)} ${n.y + n.outUy * (NODE_R + RADIAL)}`,
+        d: `M ${x1} ${y1} L ${x2} ${y2}`,
         width: strokeWidth(n.out),
         label: `Uscite ${n.name}: ${currency(n.out)}`,
+        amountText: currency(n.out),
+        labelX: (x1 + x2) / 2 - n.outUy * 14,
+        labelY: (y1 + y2) / 2 + n.outUx * 14,
       })
     }
     return geoms
@@ -156,6 +180,38 @@ function shortName(name: string): string {
       >
         <title>{{ g.label }}</title>
       </path>
+
+      <text
+        v-for="l in linkGeoms"
+        :key="`label-${l.key}`"
+        :x="l.labelX"
+        :y="l.labelY"
+        text-anchor="middle"
+        dominant-baseline="middle"
+        font-size="11"
+        font-weight="600"
+        fill="#0d6efd"
+        stroke="#ffffff"
+        stroke-width="3"
+        paint-order="stroke"
+        :data-testid="`flow-link-label-${l.key}`"
+      >{{ l.amountText }}</text>
+
+      <text
+        v-for="g in radialGeoms"
+        :key="`label-${g.key}`"
+        :x="g.labelX"
+        :y="g.labelY"
+        text-anchor="middle"
+        dominant-baseline="middle"
+        font-size="11"
+        font-weight="600"
+        :fill="g.color"
+        stroke="#ffffff"
+        stroke-width="3"
+        paint-order="stroke"
+        :data-testid="`${g.testid}-label`"
+      >{{ g.amountText }}</text>
 
       <g v-for="n in nodes" :key="n.account_id" :data-testid="`flow-node-${n.account_id}`">
         <circle :cx="n.x" :cy="n.y" :r="NODE_R" fill="#f8f9fa" stroke="#6c757d" stroke-width="1.5" />
