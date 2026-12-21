@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { currency, formatDate, activityStale, kindLabel } from '../utils/format'
-import { ACCOUNT_KINDS } from '../types'
 import type { AccountSummary } from '../types'
+import AccountTotalsBoxes from './AccountTotalsBoxes.vue'
 
 defineProps<{ summary: AccountSummary }>()
 </script>
@@ -37,14 +37,7 @@ defineProps<{ summary: AccountSummary }>()
           </div>
         </div>
       </div>
-      <div class="row g-2" data-testid="kind-totals">
-        <div v-for="kind in ACCOUNT_KINDS" :key="kind" class="col-6 col-md-4 col-lg-3">
-          <div class="border rounded p-2 h-100 bg-light">
-            <div><strong>{{ kindLabel(kind) }}</strong></div>
-            <div class="fs-5">{{ currency(summary.totals_by_kind[kind]) }}</div>
-          </div>
-        </div>
-      </div>
+      <AccountTotalsBoxes :summary="summary" :grand-total="false" />
     </div>
   </div>
 </template>

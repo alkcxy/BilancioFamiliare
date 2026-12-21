@@ -72,12 +72,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "summary json includes totals_by_kind with the sum of balances per kind" do
-    Account.destroy_all
-    bank = Account.create!(name: "Banca test", kind: "bank", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
-    Account.create!(name: "Contanti test", kind: "cash", opening_balance: 200, opening_date: Date.new(2026, 1, 1))
-    Account.create!(name: "Broker test", kind: "investment", opening_balance: 5000, opening_date: Date.new(2026, 1, 1))
-    type = Type.create!(name: "Spesa test")
-    Operation.create!(sign: "-", amount: 50, type_id: type.id, user_id: @user.id, account_id: bank.id, date: Date.new(2026, 6, 10))
+    create_summary_fixtures
 
     get summary_accounts_path, headers: @headers, as: :json
     assert_response :success
@@ -107,12 +102,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "summary with account_ids returns rows and totals only for the selected accounts" do
-    Account.destroy_all
-    bank = Account.create!(name: "Banca test", kind: "bank", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
-    cash = Account.create!(name: "Contanti test", kind: "cash", opening_balance: 200, opening_date: Date.new(2026, 1, 1))
-    Account.create!(name: "Broker test", kind: "investment", opening_balance: 5000, opening_date: Date.new(2026, 1, 1))
-    type = Type.create!(name: "Spesa test")
-    Operation.create!(sign: "-", amount: 50, type_id: type.id, user_id: @user.id, account_id: bank.id, date: Date.new(2026, 6, 10))
+    bank, cash, = create_summary_fixtures
 
     get summary_accounts_path(account_ids: "#{bank.id},#{cash.id}"), headers: @headers, as: :json
     assert_response :success
@@ -121,7 +111,17 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 950.0, json["totals_by_kind"]["bank"]
     assert_equal 200.0, json["totals_by_kind"]["cash"]
     assert_equal 0, json["totals_by_kind"]["investment"]
+    assert_equal 200.0, json["cash_balance"]
     assert_equal 1150.0, json["total_balance"]
+  end
+
+  test "summary with numeric but nonexistent account_ids returns 200 with empty rows and zero totals" do
+    get summary_accounts_path(account_ids: "999999"), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_empty json["accounts"]
+    assert_equal 0, json["total_balance"]
+    assert_equal 0, json["totals_by_kind"]["bank"]
   end
 
   test "summary account_ids ignores non-numeric entries when at least one id is valid" do
@@ -136,7 +136,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     get summary_accounts_path(account_ids: "abc"), headers: @headers, as: :json
     assert_response :unprocessable_content
     assert_equal "application/json", response.media_type
-    assert JSON.parse(response.body)["error"].present?
+    assert_equal "account_ids must contain at least one valid id", JSON.parse(response.body)["error"]
   end
 
   test "index paginates with 30 per page by default and exposes total" do
@@ -324,5 +324,17 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     get balance_account_path(@account), as: :json
     assert_response :unauthorized
     assert_equal "Not Authorized", response.parsed_body["error"]
+  end
+
+  private
+
+  def create_summary_fixtures
+    Account.destroy_all
+    bank = Account.create!(name: "Banca test", kind: "bank", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
+    cash = Account.create!(name: "Contanti test", kind: "cash", opening_balance: 200, opening_date: Date.new(2026, 1, 1))
+    broker = Account.create!(name: "Broker test", kind: "investment", opening_balance: 5000, opening_date: Date.new(2026, 1, 1))
+    type = Type.create!(name: "Spesa test")
+    Operation.create!(sign: "-", amount: 50, type_id: type.id, user_id: @user.id, account_id: bank.id, date: Date.new(2026, 6, 10))
+    [bank, cash, broker]
   end
 end

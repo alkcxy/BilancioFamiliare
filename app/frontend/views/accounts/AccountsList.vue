@@ -4,10 +4,10 @@ import { accountService } from '../../services/accountService'
 import { bankLogoPath, accountIcon } from '../../utils/bankLogo'
 import PaginationBar from '../../components/PaginationBar.vue'
 import DoughnutChart from '../../components/charts/DoughnutChart.vue'
+import AccountTotalsBoxes from '../../components/AccountTotalsBoxes.vue'
 import { usePagedList } from '../../composables/usePagedList'
 import { currency, formatDate, activityStale, kindLabel } from '../../utils/format'
 import { accountsPieData } from '../../utils/accountPie'
-import { ACCOUNT_KINDS } from '../../types'
 import type { Account, AccountSummary } from '../../types'
 
 const { items: accounts, page, total, totalPages, load, goTo } = usePagedList(accountService.getPage)
@@ -15,16 +15,28 @@ const brokenLogos = ref<Set<string>>(new Set())
 const summary = ref<AccountSummary | null>(null)
 const selected = ref<Set<number>>(new Set())
 const filteredSummary = ref<AccountSummary | null>(null)
+const totalsError = ref('')
 
 const pieData = computed(() => (summary.value ? accountsPieData(summary.value.accounts) : null))
 const totalsSummary = computed(() => (selected.value.size > 0 ? filteredSummary.value : summary.value))
 
+// Sequence guard: rapid toggles start concurrent requests; only the latest
+// request may update the state, so totals never lag behind the selection.
+let requestSeq = 0
 watch(selected, async (sel) => {
+  const seq = ++requestSeq
+  totalsError.value = ''
   if (sel.size === 0) {
     filteredSummary.value = null
     return
   }
-  filteredSummary.value = await accountService.summary({ account_ids: [...sel] }).catch(() => null)
+  filteredSummary.value = null
+  try {
+    const s = await accountService.summary({ account_ids: [...sel] })
+    if (seq === requestSeq) filteredSummary.value = s
+  } catch {
+    if (seq === requestSeq) totalsError.value = 'Errore nel caricamento dei totali dei conti selezionati.'
+  }
 })
 
 function toggleSelection(id: number) {
@@ -70,6 +82,7 @@ async function destroy(id: number) {
         <DoughnutChart :data="pieData" />
       </div>
     </div>
+    <div v-if="totalsError" class="alert alert-warning py-2" data-testid="totals-error">{{ totalsError }}</div>
     <div v-if="totalsSummary" class="card mb-3" data-testid="accounts-totals">
       <div class="card-header">
         <h3 class="card-title mb-0 fs-6">
@@ -78,20 +91,7 @@ async function destroy(id: number) {
         </h3>
       </div>
       <div class="card-body">
-        <div class="row g-2">
-          <div class="col-6 col-md-4 col-lg-3">
-            <div class="border rounded p-2 h-100 bg-light">
-              <div><strong>Totale</strong></div>
-              <div class="fs-5">{{ currency(totalsSummary.total_balance) }}</div>
-            </div>
-          </div>
-          <div v-for="kind in ACCOUNT_KINDS" :key="kind" class="col-6 col-md-4 col-lg-3">
-            <div class="border rounded p-2 h-100 bg-light">
-              <div><strong>{{ kindLabel(kind) }}</strong></div>
-              <div class="fs-5">{{ currency(totalsSummary.totals_by_kind[kind]) }}</div>
-            </div>
-          </div>
-        </div>
+        <AccountTotalsBoxes :summary="totalsSummary" />
       </div>
     </div>
     <PaginationBar :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
@@ -168,9 +168,7 @@ async function destroy(id: number) {
 </template>
 
 <style scoped>
-.col-select {
-  width: 2.5rem;
-}
+.col-select,
 .col-icon {
   width: 2.5rem;
 }
