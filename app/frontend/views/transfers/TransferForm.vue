@@ -75,6 +75,9 @@ onMounted(async () => {
     const toQ = Number(q.to)
     if (Number.isInteger(fromQ) && fromQ > 0 && accounts.value.some(a => a.id === fromQ)) fromId.value = fromQ
     if (Number.isInteger(toQ) && toQ > 0 && accounts.value.some(a => a.id === toQ)) toId.value = toQ
+    // "+" from a calendar transfer group: prefill the amount too
+    const qAmount = Number(q.amount)
+    if (q.amount && Number.isFinite(qAmount) && qAmount > 0) amount.value = qAmount
   }
   if (isEdit.value) {
     const t = await transferService.get(route.params.id as string)

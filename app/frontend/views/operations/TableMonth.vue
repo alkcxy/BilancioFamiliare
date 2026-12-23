@@ -84,6 +84,16 @@ function opKey(op: Operation): string {
 function transferKey(t: CalendarTransfer): string {
   return t.planned ? `tr-planned-${t.master_id}-${t.date}` : `tr-${t.id}`
 }
+
+// "+" on a transfer group opens the form prefilled like the group's first
+// row, the same idea as the operations "+" per type
+function transferNewQuery(t: CalendarTransfer): string {
+  const params = new URLSearchParams()
+  if (t.from_account) params.set('from', String(t.from_account.id))
+  if (t.to_account) params.set('to', String(t.to_account.id))
+  params.set('amount', String(t.amount))
+  return `/transfers/new?${params.toString()}`
+}
 </script>
 
 <template>
@@ -188,7 +198,14 @@ function transferKey(t: CalendarTransfer): string {
 
       <tbody v-for="group in transferGroups" :key="`tr-group-${group.label}`">
         <tr v-for="(t, i) in group.rows" :key="transferKey(t)" :class="t.planned ? 'table-secondary' : ''">
-          <td v-if="i === 0" :rowspan="group.rows.length">{{ group.label }}</td>
+          <td v-if="i === 0" :rowspan="group.rows.length">
+            {{ group.label }}
+            <router-link
+              :to="transferNewQuery(group.rows[0])"
+              class="btn btn-info btn-sm float-end"
+              title="Aggiungi trasferimento simile"
+            >+</router-link>
+          </td>
           <td v-if="i === 0" :rowspan="group.rows.length">{{ currency(group.total) }}</td>
           <td>{{ t.day }}</td>
           <td>{{ t.user?.name ?? '' }}</td>

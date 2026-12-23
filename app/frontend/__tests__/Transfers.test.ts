@@ -135,6 +135,16 @@ describe('TransferForm', () => {
     mocks.route.query = {}
   })
 
+  it('prefills the amount from the query params (the + button of a calendar group)', async () => {
+    mocks.route.query = { from: '1', to: '2', amount: '150' }
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    expect((wrapper.find('select#transfer-from').element as HTMLSelectElement).value).toBe('1')
+    expect((wrapper.find('select#transfer-to').element as HTMLSelectElement).value).toBe('2')
+    expect((wrapper.find('input#transfer-amount').element as HTMLInputElement).value).toBe('150')
+    mocks.route.query = {}
+  })
+
   it('rejects from == to', async () => {
     const wrapper = mount(TransferForm)
     await flushPromises()

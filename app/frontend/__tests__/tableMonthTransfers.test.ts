@@ -119,6 +119,15 @@ describe('TableMonth fusa con i trasferimenti', () => {
     expect(wrapper.text()).not.toContain('Totale Trasferimenti')
   })
 
+  it('has a + button on each transfer group that prefills a similar transfer', () => {
+    const wrapper = mountTable()
+    const links = wrapper.findAll('a').map((a) => a.attributes('href'))
+    const plus = links.filter((h) => h?.startsWith('/transfers/new?'))
+    expect(plus.length).toBe(2)
+    expect(plus).toContain('/transfers/new?from=1&to=2&amount=100')
+    expect(plus).toContain('/transfers/new?from=1&to=3&amount=200')
+  })
+
   it('sums subtotals numerically even if amounts arrive as strings', () => {
     // regression: BigDecimal used to serialize as a string and the reduce
     // concatenated them ("0100200") instead of adding
