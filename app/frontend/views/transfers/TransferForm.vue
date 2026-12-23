@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { transferService, type TransferPayload } from '../../services/transferService'
 import { accountService } from '../../services/accountService'
 import { currency, round2 } from '../../utils/format'
+import FormRepeater from '../../components/FormRepeater.vue'
 import type { Account } from '../../types'
 
 const route = useRoute()
@@ -22,6 +23,22 @@ const targetBalance = ref<number | ''>('')
 const currentBalance = ref<number | null>(null)
 const submitted = ref(false)
 const errors = ref<string[]>([])
+
+// repeater fields (prefilled from the persisted rule on edit)
+const repeat = ref(0)
+const intervalRepeat = ref<number | null>(null)
+const typeRepeat = ref('')
+const weekRepeat = ref('')
+const wdayRepeat = ref('')
+const lastDateRepeat = ref('')
+const dayOfMonthRepeat = ref('1')
+// suppressed occurrence dates of the persisted rule (edit) or chosen locally
+// while creating, before any rule is persisted
+const suppressedDates = ref<string[]>([])
+const createSuppressedDates = ref<string[]>([])
+const realizedDates = ref<{ id: number; date: string }[]>([])
+
+const effectiveSuppressedDates = computed(() => (isEdit.value ? suppressedDates.value : createSuppressedDates.value))
 
 const adjustmentDiff = computed(() => {
   if (targetBalance.value === '' || currentBalance.value === null) return null
@@ -75,8 +92,42 @@ onMounted(async () => {
       fromId.value = t.from_account_id
       toId.value = t.to_account_id
     }
+    repeat.value = t.repeat ?? 0
+    intervalRepeat.value = t.interval_repeat ?? null
+    typeRepeat.value = t.type_repeat ?? ''
+    weekRepeat.value = t.week_repeat ?? ''
+    wdayRepeat.value = t.wday_repeat ?? ''
+    lastDateRepeat.value = t.last_date_repeat ?? ''
+    dayOfMonthRepeat.value = t.day_of_month_repeat ?? ''
+    suppressedDates.value = t.suppressed ?? []
+    realizedDates.value = t.realized ?? []
   }
 })
+
+async function ruleDateAction(action: 'suppress' | 'unsuppress', date: string) {
+  if (!isEdit.value) {
+    if (action === 'suppress') {
+      if (!createSuppressedDates.value.includes(date)) createSuppressedDates.value.push(date)
+    } else {
+      createSuppressedDates.value = createSuppressedDates.value.filter((d) => d !== date)
+    }
+    return
+  }
+  try {
+    const res = await transferService[action](Number(route.params.id), date)
+    suppressedDates.value = res.suppressed
+  } catch (e) {
+    errors.value.push(e instanceof Error ? e.message : 'Errore.')
+  }
+}
+
+async function unsuppress(date: string) {
+  await ruleDateAction('unsuppress', date)
+}
+
+async function suppressDate(date: string) {
+  await ruleDateAction('suppress', date)
+}
 
 async function submit() {
   submitted.value = true
@@ -114,6 +165,21 @@ async function submit() {
       return
     }
     payload = { from_account_id: fromId.value, to_account_id: toId.value, amount: Number(amount.value), date: date.value, note: note.value.trim() }
+  }
+
+  // always sent, also on edit: repeat=0 deactivates an existing rule;
+  // adjustments are one-off balance fixes and never recur
+  payload.repeat = !adjustment.value && repeat.value === 1 ? 1 : 0
+  if (payload.repeat === 1) {
+    payload.interval_repeat = intervalRepeat.value ?? undefined
+    payload.type_repeat = typeRepeat.value
+    payload.wday_repeat = wdayRepeat.value
+    payload.week_repeat = weekRepeat.value
+    payload.last_date_repeat = lastDateRepeat.value
+    if (dayOfMonthRepeat.value !== '') {
+      payload.day_of_month_repeat = dayOfMonthRepeat.value
+    }
+    if (!isEdit.value) payload.suppressed_dates = createSuppressedDates.value
   }
 
   try {
@@ -201,6 +267,32 @@ async function submit() {
           <input id="transfer-date" v-model="date" type="date" class="form-control" required />
         </div>
       </div>
+
+      <FormRepeater
+        v-if="!adjustment"
+        :date="date"
+        :repeat="repeat"
+        :interval-repeat="intervalRepeat"
+        :type-repeat="typeRepeat"
+        :week-repeat="weekRepeat"
+        :wday-repeat="wdayRepeat"
+        :last-date-repeat="lastDateRepeat"
+        :day-of-month-repeat="dayOfMonthRepeat"
+        :suppressed="effectiveSuppressedDates"
+        :realized="realizedDates"
+        :realized-link="(id: number) => `/transfers/${id}/edit`"
+        realized-label="Trasferimenti già creati:"
+        repeat-hint="Se il trasferimento si ripete periodicamente spunta il check."
+        @unsuppress="unsuppress"
+        @suppress="suppressDate"
+        @update:repeat="repeat = $event"
+        @update:interval-repeat="intervalRepeat = $event"
+        @update:type-repeat="typeRepeat = $event"
+        @update:week-repeat="weekRepeat = $event"
+        @update:wday-repeat="wdayRepeat = $event"
+        @update:last-date-repeat="lastDateRepeat = $event"
+        @update:day-of-month-repeat="dayOfMonthRepeat = $event"
+      />
       <div class="row mb-3">
         <label for="transfer-note" class="col-sm-2 col-form-label required-star">Note</label>
         <div class="col-sm-10">

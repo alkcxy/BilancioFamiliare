@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import DateHelper from '../../lib/dateHelper'
-import { isoOf, formatDate } from '../../utils/format'
+import DateHelper from '../lib/dateHelper'
+import { isoOf, formatDate } from '../utils/format'
 
 const props = defineProps<{
   date: string
@@ -14,6 +14,9 @@ const props = defineProps<{
   dayOfMonthRepeat: string
   suppressed?: string[]
   realized?: { id: number; date: string }[]
+  realizedLink?: (id: number) => string
+  realizedLabel?: string
+  repeatHint?: string
 }>()
 
 const emit = defineEmits<{
@@ -95,7 +98,7 @@ const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMI
             Ripeti periodicamente
           </label>
         </div>
-        <small class="text-muted">Se l'operazione si ripete periodicamente spunta il check.</small>
+        <small class="text-muted">{{ repeatHint ?? "Se l'operazione si ripete periodicamente spunta il check." }}</small>
       </div>
     </div>
 
@@ -216,9 +219,9 @@ const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMI
             </span>
           </div>
           <div v-if="realizedList.length" class="mt-1">
-            <small class="text-muted me-1">Operazioni già create:</small>
+            <small class="text-muted me-1">{{ realizedLabel ?? 'Operazioni già create:' }}</small>
             <span v-for="r in realizedList" :key="r.id" class="badge text-bg-success me-1 fw-normal">
-              <router-link :to="`/operations/${r.id}`" class="text-white text-decoration-none">{{ formatDate(r.date) }}</router-link>
+              <router-link :to="realizedLink ? realizedLink(r.id) : `/operations/${r.id}`" class="text-white text-decoration-none">{{ formatDate(r.date) }}</router-link>
             </span>
           </div>
           <div v-if="suppressedDates.length" class="mt-1">

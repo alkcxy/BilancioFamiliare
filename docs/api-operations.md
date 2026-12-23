@@ -26,7 +26,7 @@ Il token in chiaro viene mostrato **una sola volta**. Scope disponibili:
 | `types:read` | `GET /types.json` |
 | `accounts:create` / `accounts:update` | `POST /accounts.json`, `PATCH /accounts/:id.json` |
 | `accounts:read` | `GET /accounts.json`, `GET /accounts/:id.json`, `GET /accounts/summary.json`, `GET /accounts/flows.json`, `GET /accounts/:id/movements.json`, `GET /accounts/:id/balance.json` |
-| `transfers:create` / `transfers:update` | `POST /transfers.json`, `PATCH /transfers/:id.json` |
+| `transfers:create` / `transfers:update` | `POST /transfers.json`, `PATCH /transfers/:id.json`, `POST /transfers/:id/realize`, `suppress`, `unsuppress` |
 | `transfers:read` | `GET /transfers.json`, `GET /transfers/:id.json` |
 | `users:read` | `GET /users.json` |
 

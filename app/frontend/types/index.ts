@@ -152,6 +152,15 @@ export interface Transfer {
   user: { id: number; name: string } | null
   created_at: string
   updated_at: string
+  repeat?: number
+  interval_repeat?: number | null
+  type_repeat?: string
+  week_repeat?: string
+  wday_repeat?: string
+  day_of_month_repeat?: string
+  last_date_repeat?: string
+  suppressed?: string[]
+  realized?: { id: number; date: string }[]
 }
 
 export interface AccountSummaryRow {

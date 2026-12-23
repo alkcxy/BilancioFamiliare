@@ -7,7 +7,7 @@ import { typeService } from '../../services/typeService'
 import { accountService } from '../../services/accountService'
 import { api } from '../../lib/api'
 import { currency } from '../../utils/format'
-import FormRepeater from './FormRepeater.vue'
+import FormRepeater from '../../components/FormRepeater.vue'
 import { useAuthStore } from '../../stores/auth'
 import type { Account, SpendingLimitStatus, Type, User } from '../../types'
 

@@ -1,4 +1,6 @@
 class TransfersController < ApplicationController
+  include RecurrenceActions
+
   before_action :authorize
   before_action :set_transfer, only: %i[show update destroy]
 
@@ -36,7 +38,27 @@ class TransfersController < ApplicationController
     head :no_content
   end
 
+  # POST /transfers/:id/realize.json?date=2027-03-01
+  # Turns a planned occurrence of the master's rule into a real transfer.
+  def realize
+    with_active_rule_and_date(occurrence_message: "date is not a planned occurrence of this transfer") do |master, _rule, date|
+      @transfer = Movement.build_occurrence(master, date)
+      if @transfer.save
+        render :show, status: :created, location: transfer_url(@transfer.id, format: :json)
+      else
+        render json: @transfer.errors, status: :unprocessable_content
+      end
+    end
+  rescue ActiveRecord::InvalidForeignKey
+    render json: { account_id: ["conto non trovato"] }, status: :unprocessable_content
+  end
+
   private
+
+  # Recurrence member actions look masters up among transfer-kind movements.
+  def recurrence_scope
+    Movement.transfers
+  end
 
   def set_transfer
     @transfer = Movement.transfers.find(params[:id])
@@ -44,8 +66,11 @@ class TransfersController < ApplicationController
 
   # account_id + target_balance drive the adjustment-by-target form: they map
   # onto the virtual attributes that derive amount and sides from the balance.
+  # Repeat params pass through the Repeatable accessors like on operations.
   def transfer_params
-    prm = params.require(:transfer).permit(:from_account_id, :to_account_id, :amount, :date, :note, :type_id, :account_id, :target_balance)
+    prm = params.require(:transfer).permit(:from_account_id, :to_account_id, :amount, :date, :note, :type_id, :account_id, :target_balance,
+                                           :repeat, :interval_repeat, :type_repeat, :week_repeat, :wday_repeat, :last_date_repeat,
+                                           :day_of_month_repeat, suppressed_dates: [])
     attrs = prm.to_h.with_indifferent_access
     if attrs[:target_balance].present?
       attrs[:target_account_id] = attrs.delete(:account_id)

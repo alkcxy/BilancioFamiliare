@@ -32,7 +32,13 @@ Rails.application.routes.draw do
       get "balance"
     end
   end
-  resources :transfers, only: %i[index show create update destroy]
+  resources :transfers, only: %i[index show create update destroy] do
+    member do
+      post "realize"
+      post "suppress"
+      post "unsuppress"
+    end
+  end
   resources :operations do
     member do
       post "realize"

@@ -1,4 +1,6 @@
 class OperationsController < ApplicationController
+  include RecurrenceActions
+
   before_action :authorize
   before_action :set_operation, only: %i[show edit update destroy]
   # occurrences of active rules whose date has passed become real movements
@@ -290,20 +292,6 @@ class OperationsController < ApplicationController
     render json: { account_id: ["conto non trovato"] }, status: :unprocessable_content
   end
 
-  # POST /operations/:id/suppress.json?date=2027-03-01
-  # Hides one planned occurrence of the master's rule (stored in the rule's suppressed list).
-  def suppress
-    # any valid date is accepted: the form preview suppresses dates of the
-    # not-yet-saved rule, and non-occurrence dates are simply inert
-    with_active_rule_and_date { |master, rule, date| set_suppressed(master, rule, date, add: true) }
-  end
-
-  # POST /operations/:id/unsuppress.json?date=2027-03-01
-  # Restores a suppressed planned occurrence of the master's rule.
-  def unsuppress
-    with_active_rule_and_date { |master, rule, date| set_suppressed(master, rule, date, add: false) }
-  end
-
   # POST /operations.json
   def create
     prm = operation_params
@@ -439,10 +427,9 @@ class OperationsController < ApplicationController
     Movement.materialize_due!
   end
 
-  def parse_date_param(raw)
-    Date.parse(raw.to_s)
-  rescue ArgumentError, TypeError
-    nil
+  # Recurrence member actions look masters up among operation-kind movements.
+  def recurrence_scope
+    Movement.operations
   end
 
   # Maps the operation form params (sign + account_id) onto the movement sides:
@@ -462,40 +449,13 @@ class OperationsController < ApplicationController
     attrs
   end
 
-  # Shared guard for realize/suppress/unsuppress: yields [master, rule, date]
-  # or renders the proper error. With occurrence_message set, the date must
-  # also be a planned occurrence of the rule (strict, for realize); without
-  # it, any valid date is accepted (form preview on the not-yet-saved rule).
-  def with_active_rule_and_date(occurrence_message: nil)
-    date = parse_date_param(params[:date])
-    return render json: { error: "invalid date" }, status: :unprocessable_content if date.nil?
-
-    master = Movement.operations.find_by(id: params[:id])
-    return render json: { error: "not found" }, status: :not_found if master.nil?
-
-    rule = master.recurrence_rule
-    if rule&.active? && (occurrence_message.nil? || master.occurrence_dates(date).include?(date))
-      yield master, rule, date
-    else
-      render json: { error: occurrence_message || "no active recurrence rule" }, status: :unprocessable_content
-    end
-  end
-
-  def set_suppressed(master, rule, date, add:)
-    suppressed = Array(rule.rule["suppressed"])
-    iso = date.iso8601
-    if add ? !suppressed.include?(iso) : suppressed.include?(iso)
-      rule.update!(rule: rule.rule.merge("suppressed" => add ? suppressed + [iso] : suppressed - [iso]))
-    end
-    master.touch
-    render json: { operation_id: master.id, suppressed: rule.reload.rule["suppressed"] }
-  end
-
   # Future periods also list the virtual planned occurrences (flagged planned).
+  # Planned occurrences of transfer-kind masters stay out of this calendar.
   def with_planned(operations, from, to, year:, month: nil)
     return operations unless Movement.future_period?(year, month)
 
-    (operations + Movement.planned_occurrences(from_date: from, to_date: to)).sort_by { |o| [o.date, o.id || 0] }
+    planned = Movement.planned_occurrences(from_date: from, to_date: to).select(&:operation?)
+    (operations + planned).sort_by { |o| [o.date, o.id || 0] }
   end
 
   # Never trust parameters from the scary internet, only allow the white list through.

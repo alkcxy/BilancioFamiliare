@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import TransfersList from '../views/transfers/TransfersList.vue'
 import TransferForm from '../views/transfers/TransferForm.vue'
 import AccountsList from '../views/accounts/AccountsList.vue'
@@ -33,6 +34,9 @@ const mocks = vi.hoisted(() => ({
   post: vi.fn().mockResolvedValue({ id: 9 }),
   put: vi.fn().mockResolvedValue({ id: 1 }),
   get: vi.fn(),
+  suppress: vi.fn(),
+  unsuppress: vi.fn(),
+  realize: vi.fn(),
   getList: vi.fn().mockResolvedValue(ACCOUNTS),
   accGetPage: vi.fn(),
   accGet: vi.fn(),
@@ -52,7 +56,10 @@ vi.mock('vue-router', async (importOriginal) => {
 })
 
 vi.mock('../services/transferService', () => ({
-  transferService: { getPage: mocks.getPage, destroy: mocks.destroy, post: mocks.post, put: mocks.put, get: mocks.get },
+  transferService: {
+    getPage: mocks.getPage, destroy: mocks.destroy, post: mocks.post, put: mocks.put, get: mocks.get,
+    suppress: mocks.suppress, unsuppress: mocks.unsuppress, realize: mocks.realize,
+  },
 }))
 
 vi.mock('../services/accountService', () => ({
@@ -262,6 +269,142 @@ describe('TransferForm', () => {
     expect(target.exists()).toBe(true)
     expect((target.element as HTMLInputElement).value).toBe('850')
     mocks.route.params = {}
+  })
+
+  it('sends repeat=0 on a plain transfer (no recurrence)', async () => {
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('select#transfer-from').setValue('1')
+    await wrapper.find('select#transfer-to').setValue('2')
+    await wrapper.find('input#transfer-amount').setValue('200')
+    await wrapper.find('input#transfer-note').setValue('prelievo')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining({ repeat: 0 }))
+  })
+
+  it('shows the repeater and sends the repeat params on create', async () => {
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('select#transfer-from').setValue('1')
+    await wrapper.find('select#transfer-to').setValue('2')
+    await wrapper.find('input#transfer-amount').setValue('200')
+    await wrapper.find('input#transfer-date').setValue('2027-01-15')
+    await wrapper.find('input#transfer-note').setValue('giramento')
+
+    await wrapper.find('#rep-repeat').setValue(true)
+    await wrapper.find('#rep-interval').setValue('1')
+    await wrapper.find('#rep-type').setValue('3')
+    await wrapper.find('#rep-last-date').setValue('2027-12-31')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining({
+      repeat: 1,
+      interval_repeat: 1,
+      type_repeat: '3',
+      day_of_month_repeat: '1',
+      last_date_repeat: '2027-12-31',
+    }))
+  })
+
+  it('hides the repeater for adjustments and sends repeat=0', async () => {
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('input#transfer-adjustment').setValue(true)
+    expect(wrapper.find('#rep-repeat').exists()).toBe(false)
+    await wrapper.find('select#transfer-adjust-account').setValue('1')
+    await wrapper.find('input#transfer-target-balance').setValue('950')
+    await wrapper.find('input#transfer-note').setValue('aggiustamento')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining({ repeat: 0 }))
+  })
+
+  describe('recurrence date exclusion', () => {
+    const repeaterStub = {
+      props: ['suppressed', 'realized'],
+      emits: ['suppress', 'unsuppress', 'update:repeat'],
+      template: `<div>
+        <button class="stub-rep" @click="$emit('update:repeat', 1)">rep</button>
+        <button class="stub-sup" @click="$emit('suppress', '2027-02-15')">s</button>
+        <button class="stub-unsup" @click="$emit('unsuppress', '2027-02-15')">u</button>
+        <span class="stub-suppressed">{{ (suppressed || []).join(',') }}</span>
+      </div>`,
+    }
+
+    async function mountWithStub() {
+      const wrapper = mount(TransferForm, { global: { stubs: { FormRepeater: repeaterStub, RouterLink: routerLinkStub } } })
+      await flushPromises()
+      return wrapper
+    }
+
+    async function fillAndSubmit(wrapper: Awaited<ReturnType<typeof mountWithStub>>) {
+      await wrapper.find('select#transfer-from').setValue('1')
+      await wrapper.find('select#transfer-to').setValue('2')
+      await wrapper.find('input#transfer-amount').setValue('200')
+      await wrapper.find('input#transfer-date').setValue('2027-01-15')
+      await wrapper.find('input#transfer-note').setValue('giramento')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+    }
+
+    it('keeps excluded dates local on create and sends them as suppressed_dates', async () => {
+      const wrapper = await mountWithStub()
+
+      await wrapper.find('.stub-rep').trigger('click')
+      await wrapper.find('.stub-sup').trigger('click')
+      await nextTick()
+
+      expect(mocks.suppress).not.toHaveBeenCalled()
+      expect(wrapper.find('.stub-suppressed').text()).toBe('2027-02-15')
+
+      await fillAndSubmit(wrapper)
+      expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining({
+        repeat: 1,
+        suppressed_dates: ['2027-02-15'],
+      }))
+    })
+
+    it('prefills the rule on edit and wires suppress/unsuppress to the service', async () => {
+      mocks.route.params = { id: '5' }
+      mocks.get.mockResolvedValue({
+        id: 5, from_account_id: 1, to_account_id: 2, adjustment: false, amount: 200, date: '2027-01-15',
+        year: 2027, month: 1, day: 15, note: 'giramento',
+        from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
+        to_account: { id: 2, name: 'Contanti', kind: 'cash' },
+        user: { id: 1, name: 'User One' }, created_at: '', updated_at: '',
+        repeat: 1, interval_repeat: 1, type_repeat: '3', week_repeat: '', wday_repeat: '',
+        day_of_month_repeat: '15', last_date_repeat: '2027-12-31',
+        suppressed: ['2027-03-15'], realized: [{ id: 8, date: '2027-02-15' }],
+      })
+      mocks.suppress.mockResolvedValue({ operation_id: 5, suppressed: ['2027-03-15', '2027-02-15'] })
+      mocks.unsuppress.mockResolvedValue({ operation_id: 5, suppressed: ['2027-03-15'] })
+      mocks.put.mockResolvedValue({ id: 5 })
+
+      const wrapper = await mountWithStub()
+      expect(mocks.get).toHaveBeenCalledWith('5')
+      expect(wrapper.find('.stub-suppressed').text()).toBe('2027-03-15')
+
+      await wrapper.find('.stub-sup').trigger('click')
+      await flushPromises()
+      expect(mocks.suppress).toHaveBeenCalledWith(5, '2027-02-15')
+
+      await wrapper.find('.stub-unsup').trigger('click')
+      await flushPromises()
+      expect(mocks.unsuppress).toHaveBeenCalledWith(5, '2027-02-15')
+
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      expect(mocks.put).toHaveBeenCalledWith('5', expect.objectContaining({
+        repeat: 1,
+        interval_repeat: 1,
+        type_repeat: '3',
+        day_of_month_repeat: '15',
+        last_date_repeat: '2027-12-31',
+      }))
+      mocks.route.params = {}
+    })
   })
 })
 

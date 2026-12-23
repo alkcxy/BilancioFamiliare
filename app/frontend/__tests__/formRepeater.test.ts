@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
-import FormRepeater from '../views/operations/FormRepeater.vue'
+import FormRepeater from '../components/FormRepeater.vue'
 
 // badge text includes the exclude-button glyph
 const badgeDates = (wrapper: ReturnType<typeof mount>) =>
