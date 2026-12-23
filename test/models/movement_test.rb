@@ -131,4 +131,20 @@ class MovementTest < ActiveSupport::TestCase
 
     assert_equal 99_970.0, Movement.balance_for(@account, Date.new(2026, 12, 31), except_movement_id: incoming.id)
   end
+
+  test "movements table structure matches the plan" do
+    conn = ActiveRecord::Base.connection
+    cols = conn.columns(:movements).index_by(&:name)
+    assert cols["from_account_id"].null
+    assert cols["to_account_id"].null
+    assert cols["type_id"].null
+    assert_not cols["user_id"].null
+    assert_not cols["amount"].null
+    assert_not cols["date"].null
+    assert_equal 12, cols["amount"].precision
+    assert_equal 2, cols["amount"].scale
+    indexes = conn.indexes(:movements)
+    assert(indexes.any? { |i| i.columns == ["date"] })
+    assert(indexes.any? { |i| i.columns == %w[source_movement_id date] && i.unique })
+  end
 end
