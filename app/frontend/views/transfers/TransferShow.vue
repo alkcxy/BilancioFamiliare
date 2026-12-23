@@ -74,7 +74,7 @@ async function destroy() {
     <button class="btn btn-danger ms-2" @click="destroy">🗑</button>
     <router-link
       v-if="!transfer.adjustment"
-      :to="{ path: '/transfers/new', query: { from: transfer.from_account_id ?? undefined, to: transfer.to_account_id ?? undefined, amount: transfer.amount } }"
+      :to="{ path: '/transfers/new', query: { from: transfer.from_account_id ?? undefined, to: transfer.to_account_id ?? undefined, type_id: transfer.type_id ?? undefined, amount: transfer.amount } }"
       class="btn btn-info ms-2"
       title="Aggiungi trasferimento simile"
     >+</router-link>

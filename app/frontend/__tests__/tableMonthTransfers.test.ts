@@ -164,7 +164,8 @@ describe('TableMonth a gruppi alfabetici', () => {
     expect(hrefs).toContain('/operations/new?type_id=5&sign=-')
     expect(hrefs).toContain('/transfers/new?from=1&to=2&amount=100')
     expect(hrefs).toContain('/transfers/new?from=1&to=3&amount=350')
-    expect(hrefs).toContain('/transfers/new?from=1&to=2&amount=40')
+    // the Risparmio group prefills the category too
+    expect(hrefs).toContain('/transfers/new?from=1&to=2&type_id=6&amount=40')
   })
 
   it('emits operation and transfer events with the right payloads', async () => {

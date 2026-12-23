@@ -140,6 +140,7 @@ export interface Transfer {
   id: number
   from_account_id: number | null
   to_account_id: number | null
+  type_id: number | null
   adjustment: boolean
   amount: number
   date: string

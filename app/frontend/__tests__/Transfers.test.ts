@@ -42,6 +42,7 @@ const mocks = vi.hoisted(() => ({
   accGet: vi.fn(),
   accMovements: vi.fn(),
   accBalance: vi.fn(),
+  typeGetList: vi.fn(),
   push: vi.fn(),
   route: { params: {} as Record<string, string>, query: {} as Record<string, string> },
 }))
@@ -72,6 +73,22 @@ vi.mock('../services/accountService', () => ({
     movements: mocks.accMovements,
     balance: mocks.accBalance,
   },
+}))
+
+const CASA = { id: 3, name: 'Casa', description: null, master_type_id: null, master_type: null, created_at: '', updated_at: '', url: '' }
+const TYPES = [
+  { id: 1, name: 'Alimentari', description: null, master_type_id: 1, master_type: null, created_at: '', updated_at: '', url: '' },
+  { id: 2, name: 'Investimenti', description: null, master_type_id: 2, master_type: null, created_at: '', updated_at: '', url: '' },
+  // parent type (has children): not selectable
+  CASA,
+  // child of Casa: selectable with the "Casa > Mutuo" label
+  { id: 4, name: 'Mutuo', description: null, master_type_id: 3, master_type: CASA, created_at: '', updated_at: '', url: '' },
+  // disabled: not selectable
+  { id: 5, name: 'Vecchia', description: null, master_type_id: 5, disabled: true, master_type: null, created_at: '', updated_at: '', url: '' },
+]
+
+vi.mock('../services/typeService', () => ({
+  typeService: { getList: mocks.typeGetList },
 }))
 
 const routerLinkStub = { template: '<a><slot /></a>' }
@@ -105,6 +122,7 @@ describe('TransferForm', () => {
     mocks.route.params = {}
     mocks.post.mockResolvedValue({ id: 9 })
     mocks.accBalance.mockResolvedValue({ account_id: 1, as_of: '2027-01-05', balance: 800 })
+    mocks.typeGetList.mockResolvedValue(TYPES)
   })
 
   it('marks required fields with the red-asterisk class', async () => {
@@ -146,6 +164,55 @@ describe('TransferForm', () => {
     expect((wrapper.find('select#transfer-to').element as HTMLSelectElement).value).toBe('2')
     expect((wrapper.find('input#transfer-amount').element as HTMLInputElement).value).toBe('150')
     mocks.route.query = {}
+  })
+
+  it('shows the optional category select with the selectable types only', async () => {
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    const label = wrapper.find('label[for="transfer-type"]')
+    expect(label.exists()).toBe(true)
+    expect(label.classes()).not.toContain('required-star')
+    const select = wrapper.find('select#transfer-type')
+    // "—" plus Alimentari, Investimenti, Casa > Mutuo: the parent Casa and
+    // the disabled Vecchia are not selectable
+    expect(select.findAll('option')).toHaveLength(4)
+    expect(select.text()).toContain('Alimentari')
+    expect(select.text()).toContain('Investimenti')
+    expect(select.text()).toContain('Casa > Mutuo')
+    expect(select.text()).not.toContain('Vecchia')
+    // a one-side row with a category would be an operation: hidden for adjustments
+    await wrapper.find('input#transfer-adjustment').setValue(true)
+    expect(wrapper.find('select#transfer-type').exists()).toBe(false)
+  })
+
+  it('sends the selected category in the payload', async () => {
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('select#transfer-from').setValue('1')
+    await wrapper.find('select#transfer-to').setValue('2')
+    await wrapper.find('input#transfer-amount').setValue('200')
+    await wrapper.find('select#transfer-type').setValue('2')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.post).toHaveBeenCalledTimes(1)
+    expect(mocks.post.mock.calls[0][0]).toMatchObject({ from_account_id: 1, to_account_id: 2, amount: 200, type_id: 2 })
+  })
+
+  it('prefills the category from the query params (the + button of a category group)', async () => {
+    mocks.route.query = { from: '1', to: '2', type_id: '2', amount: '150' }
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    expect((wrapper.find('select#transfer-type').element as HTMLSelectElement).value).toBe('2')
+    mocks.route.query = {}
+  })
+
+  it('loads the category on edit', async () => {
+    mocks.route.params = { id: '1' }
+    mocks.get.mockResolvedValue({ ...TRANSFERS[0], type_id: 2 })
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    expect((wrapper.find('select#transfer-type').element as HTMLSelectElement).value).toBe('2')
+    mocks.route.params = {}
   })
 
   it('rejects from == to', async () => {

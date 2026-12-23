@@ -142,6 +142,7 @@ function plusQuery(group: Group): string {
   const params = new URLSearchParams()
   if (t.from_account) params.set('from', String(t.from_account.id))
   if (t.to_account) params.set('to', String(t.to_account.id))
+  if (t.type) params.set('type_id', String(t.type.id))
   params.set('amount', String(t.amount))
   return `/transfers/new?${params.toString()}`
 }

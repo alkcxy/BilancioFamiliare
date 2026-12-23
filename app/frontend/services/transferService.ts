@@ -10,6 +10,7 @@ export type TransferPayload = (
 ) & {
   date: string
   note?: string | null
+  type_id?: number | null
   repeat?: number
   interval_repeat?: number
   type_repeat?: string

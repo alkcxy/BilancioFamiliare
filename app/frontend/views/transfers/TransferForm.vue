@@ -3,17 +3,21 @@ import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { transferService, type TransferPayload } from '../../services/transferService'
 import { accountService } from '../../services/accountService'
+import { typeService } from '../../services/typeService'
 import { currency, round2 } from '../../utils/format'
+import { selectableTypes, typeOptionLabel } from '../../utils/typeOptions'
 import FormRepeater from '../../components/FormRepeater.vue'
-import type { Account } from '../../types'
+import type { Account, Type } from '../../types'
 
 const route = useRoute()
 const router = useRouter()
 
 const isEdit = computed(() => !!route.params.id)
 const accounts = ref<Account[]>([])
+const types = ref<Type[]>([])
 const fromId = ref<number | null>(null)
 const toId = ref<number | null>(null)
+const typeId = ref<number | null>(null)
 const amount = ref<number | ''>('')
 const date = ref(new Date().toISOString().slice(0, 10))
 const note = ref('')
@@ -39,6 +43,10 @@ const createSuppressedDates = ref<string[]>([])
 const realizedDates = ref<{ id: number; date: string }[]>([])
 
 const effectiveSuppressedDates = computed(() => (isEdit.value ? suppressedDates.value : createSuppressedDates.value))
+
+// a one-side row with a category would be an operation, not a transfer: the
+// category select stays on the two-sides form only
+const categoryOptions = computed(() => selectableTypes(types.value))
 
 const adjustmentDiff = computed(() => {
   if (targetBalance.value === '' || currentBalance.value === null) return null
@@ -68,7 +76,9 @@ async function loadCurrentBalance() {
 watch([adjustment, adjustAccountId, date], loadCurrentBalance)
 
 onMounted(async () => {
-  accounts.value = await accountService.getList()
+  const [accs, ts] = await Promise.all([accountService.getList(), typeService.getList()])
+  accounts.value = accs
+  types.value = ts
   if (!isEdit.value) {
     const q = route.query ?? {}
     const fromQ = Number(q.from)
@@ -78,12 +88,15 @@ onMounted(async () => {
     // "+" from a calendar transfer group: prefill the amount too
     const qAmount = Number(q.amount)
     if (q.amount && Number.isFinite(qAmount) && qAmount > 0) amount.value = qAmount
+    const qType = Number(q.type_id)
+    if (Number.isInteger(qType) && qType > 0 && types.value.some(t => t.id === qType)) typeId.value = qType
   }
   if (isEdit.value) {
     const t = await transferService.get(route.params.id as string)
     amount.value = t.amount
     date.value = t.date
     note.value = t.note ?? ''
+    typeId.value = t.type_id ?? null
     adjustment.value = t.adjustment
     if (t.adjustment) {
       adjustAccountId.value = (t.to_account_id ?? t.from_account_id) as number | null
@@ -149,7 +162,7 @@ async function submit() {
       errors.value.push('Il nuovo saldo coincide con quello attuale: nessuna modifica.')
       return
     }
-    payload = { account_id: adjustAccountId.value, target_balance: Number(targetBalance.value), date: date.value, note: note.value.trim() }
+    payload = { account_id: adjustAccountId.value, target_balance: Number(targetBalance.value), date: date.value, note: note.value.trim(), type_id: null }
   } else {
     if (amount.value === '' || Number(amount.value) <= 0) {
       errors.value.push("L'importo deve essere positivo.")
@@ -163,7 +176,7 @@ async function submit() {
       errors.value.push('Origine e destinazione coincidono.')
       return
     }
-    payload = { from_account_id: fromId.value, to_account_id: toId.value, amount: Number(amount.value), date: date.value, note: note.value.trim() }
+    payload = { from_account_id: fromId.value, to_account_id: toId.value, amount: Number(amount.value), date: date.value, note: note.value.trim(), type_id: typeId.value }
   }
 
   // always sent, also on edit: repeat=0 deactivates an existing rule;
@@ -217,6 +230,16 @@ async function submit() {
             <option :value="null">—</option>
             <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
           </select>
+        </div>
+      </div>
+      <div v-if="!adjustment" class="row mb-3">
+        <label for="transfer-type" class="col-sm-2 col-form-label">Categoria</label>
+        <div class="col-sm-10">
+          <select id="transfer-type" v-model="typeId" class="form-select">
+            <option :value="null">—</option>
+            <option v-for="t in categoryOptions" :key="t.id" :value="t.id">{{ typeOptionLabel(t) }}</option>
+          </select>
+          <div class="form-text">Facoltativa: serve a contare il trasferimento nei limiti della categoria.</div>
         </div>
       </div>
       <div v-if="adjustment" class="row mb-3">
