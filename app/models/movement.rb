@@ -1,5 +1,8 @@
 class Movement < ApplicationRecord
   include Repeatable
+  include MovementStatistics
+
+  scope :by_month, ->(year, month) { where(year: year, month: month) }
   set_start_date :date
 
   belongs_to :from_account, class_name: "Account", optional: true, touch: true
@@ -93,10 +96,8 @@ class Movement < ApplicationRecord
   # A type with at least one cost-direction movement is a spending category:
   # its refunds are not income. Only pure-income types count as income.
   def self.spending_type_ids
-    ids = where(to_account_id: nil).distinct.pluck(:type_id) +
-          joins(:to_account).where(accounts: { kind: "investment" }).distinct.pluck(:type_id) +
-          where(from_account_id: nil, to_account_id: nil, sign: "-").distinct.pluck(:type_id)
-    Type.where(id: ids.uniq.compact).pluck(:id)
+    where.not(type_id: nil).joins(DIRECTION_JOINS)
+         .where("#{SIGNED_AMOUNT_SQL} > 0").distinct.pluck(:type_id)
   end
 
   # Turns every occurrence of an active rule whose date has passed (<= today)
