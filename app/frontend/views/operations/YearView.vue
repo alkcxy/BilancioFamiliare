@@ -27,6 +27,7 @@ const typeFilter = useTypeFilterStore()
 const failed = ref(false)
 const summary = ref<PeriodSummary | null>(null)
 const transfers = ref<CalendarTransfer[]>([])
+const transfersError = ref('')
 
 const allOps = computed(() => store.byYear.get(year.value) ?? [])
 const allOpsPrev = computed(() => store.byYear.get(year.value - 1) ?? [])
@@ -95,6 +96,33 @@ function loadTransfers() {
     (rows) => { transfers.value = rows },
     () => { /* the section stays hidden when the endpoint is unreachable */ },
   )
+}
+
+async function transferDestroy(id: number) {
+  if (!confirm('Sei sicuro?')) return
+  await transferService.destroy(id)
+  await loadAll()
+}
+
+async function transferRealize(payload: { id: number; date: string }) {
+  transfersError.value = ''
+  try {
+    await transferService.realize(payload.id, payload.date)
+    await loadAll()
+  } catch (e) {
+    transfersError.value = e instanceof Error ? e.message : 'Errore di conferma.'
+  }
+}
+
+async function transferSuppress(payload: { id: number; date: string }) {
+  if (!confirm('Eliminare questa occorrenza prevista?')) return
+  transfersError.value = ''
+  try {
+    await transferService.suppress(payload.id, payload.date)
+    await loadAll()
+  } catch (e) {
+    transfersError.value = e instanceof Error ? e.message : 'Errore di eliminazione.'
+  }
 }
 // live updates via ActionCable mutate the store: reload summary and charts
 // (the initial getMax does not bump version, so it does not refire this watch)
@@ -173,7 +201,15 @@ watch(() => selectedTypes.value.map((t) => t.id).join(','), () => {
     <div v-if="failed" class="alert alert-danger">
       Impossibile caricare le operazioni. Ricarica la pagina.
     </div>
+    <div v-if="transfersError" class="alert alert-danger">
+      {{ transfersError }}
+    </div>
     <TableYear :operations="filteredOps" :operations-prev="filteredOpsPrev" :year="year" />
-    <TransfersCalendarCard :transfers="transfers" />
+    <TransfersCalendarCard
+      :transfers="transfers"
+      @destroy="transferDestroy"
+      @realize="transferRealize"
+      @suppress="transferSuppress"
+    />
   </div>
 </template>

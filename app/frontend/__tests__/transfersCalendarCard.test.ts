@@ -49,9 +49,41 @@ describe('TransfersCalendarCard', () => {
     expect(rows[1].classes()).toContain('table-secondary')
     expect(rows[1].find('a').exists()).toBe(false)
 
-    // realized rows link to the transfer edit form
+    // realized rows link to the transfer edit form and emit destroy
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
     expect(hrefs).toContain('/transfers/7/edit')
     expect(hrefs).toContain('/transfers/9/edit')
+  })
+
+  it('shows the note button with a popup only on realized rows with a note', async () => {
+    const wrapper = mount(TransfersCalendarCard, {
+      props: { transfers: ROWS },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    })
+    const noteButtons = wrapper.findAll('button').filter((b) => b.text() === 'Note')
+    // the planned row has a note but shows no button, like the operations table
+    expect(noteButtons).toHaveLength(2)
+
+    await noteButtons[0].trigger('click')
+    expect(wrapper.text()).toContain('prelievo')
+    await noteButtons[0].trigger('click')
+    expect(wrapper.find('.card.shadow').exists()).toBe(false)
+  })
+
+  it('emits destroy for a realized row and realize/suppress with master id and date for a planned row', async () => {
+    const wrapper = mount(TransfersCalendarCard, {
+      props: { transfers: ROWS },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    })
+    const rows = wrapper.findAll('tbody tr')
+
+    await rows[0].find('button[title="Elimina il trasferimento"]').trigger('click')
+    expect(wrapper.emitted('destroy')).toEqual([[7]])
+
+    await rows[1].find('button[title="Conferma come trasferimento reale"]').trigger('click')
+    expect(wrapper.emitted('realize')).toEqual([[{ id: 42, date: '2026-04-15' }]])
+
+    await rows[1].find('button[title="Elimina questa occorrenza prevista"]').trigger('click')
+    expect(wrapper.emitted('suppress')).toEqual([[{ id: 42, date: '2026-04-15' }]])
   })
 })

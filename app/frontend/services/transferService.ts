@@ -27,9 +27,9 @@ export const transferService = {
   post: (t: TransferPayload) => api.post<Transfer>('/transfers.json', { transfer: t }).then((r) => { listCache.invalidate(); return r }),
   put: (id: number | string, t: TransferPayload) => api.patch<Transfer>(`/transfers/${id}.json`, { transfer: t }).then((r) => { listCache.invalidate(); return r }),
   destroy: (id: number | string) => api.delete<void>(`/transfers/${id}.json`).then(() => { listCache.invalidate() }),
-  realize: (id: number | string, date: string) => api.post<Transfer>(`/transfers/${id}/realize.json?date=${date}`, {}),
-  suppress: (id: number | string, date: string) => api.post<{ operation_id: number; suppressed: string[] }>(`/transfers/${id}/suppress.json?date=${date}`, {}),
-  unsuppress: (id: number | string, date: string) => api.post<{ operation_id: number; suppressed: string[] }>(`/transfers/${id}/unsuppress.json?date=${date}`, {}),
+  realize: (id: number | string, date: string) => api.post<Transfer>(`/transfers/${id}/realize.json?date=${date}`, {}).then((r) => { listCache.invalidate(); return r }),
+  suppress: (id: number | string, date: string) => api.post<{ operation_id: number; suppressed: string[] }>(`/transfers/${id}/suppress.json?date=${date}`, {}).then((r) => { listCache.invalidate(); return r }),
+  unsuppress: (id: number | string, date: string) => api.post<{ operation_id: number; suppressed: string[] }>(`/transfers/${id}/unsuppress.json?date=${date}`, {}).then((r) => { listCache.invalidate(); return r }),
   calendarMonth: (year: number, month: number) => api.get<CalendarTransfer[]>(`/transfers/calendar/${year}/${month}.json`),
   calendarYear: (year: number) => api.get<CalendarTransfer[]>(`/transfers/calendar/year/${year}.json`),
 }

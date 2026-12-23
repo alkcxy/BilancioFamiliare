@@ -133,6 +133,33 @@ async function plannedAction(action: () => Promise<unknown>, fallback: string) {
     realizeError.value = e instanceof Error ? e.message : fallback
   }
 }
+
+async function transferDestroy(id: number) {
+  if (!confirm('Sei sicuro?')) return
+  await transferService.destroy(id)
+  await loadAll()
+}
+
+async function transferRealize(payload: { id: number; date: string }) {
+  realizeError.value = ''
+  try {
+    await transferService.realize(payload.id, payload.date)
+    await loadAll()
+  } catch (e) {
+    realizeError.value = e instanceof Error ? e.message : 'Errore di conferma.'
+  }
+}
+
+async function transferSuppress(payload: { id: number; date: string }) {
+  if (!confirm('Eliminare questa occorrenza prevista?')) return
+  realizeError.value = ''
+  try {
+    await transferService.suppress(payload.id, payload.date)
+    await loadAll()
+  } catch (e) {
+    realizeError.value = e instanceof Error ? e.message : 'Errore di eliminazione.'
+  }
+}
 </script>
 
 <template>
@@ -174,6 +201,11 @@ async function plannedAction(action: () => Promise<unknown>, fallback: string) {
       {{ realizeError }}
     </div>
     <TableMonth :operations="filteredOps" @destroy="destroy" @realize="realize" @suppress="suppress" />
-    <TransfersCalendarCard :transfers="transfers" />
+    <TransfersCalendarCard
+      :transfers="transfers"
+      @destroy="transferDestroy"
+      @realize="transferRealize"
+      @suppress="transferSuppress"
+    />
   </div>
 </template>
