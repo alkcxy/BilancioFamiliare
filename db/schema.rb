@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_082134) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_093835) do
   create_table "accounts", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.string "name", null: false
     t.datetime "created_at", null: false
@@ -205,13 +205,4 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_082134) do
   add_foreign_key "movements", "accounts", column: "to_account_id"
   add_foreign_key "movements", "types"
   add_foreign_key "movements", "users"
-  add_foreign_key "operation_withdrawals", "operations", on_delete: :cascade
-  add_foreign_key "operation_withdrawals", "withdrawals", on_delete: :cascade
-  add_foreign_key "operations", "accounts"
-  add_foreign_key "operations", "types"
-  add_foreign_key "operations", "users"
-  add_foreign_key "transfers", "accounts", column: "from_account_id"
-  add_foreign_key "transfers", "accounts", column: "to_account_id"
-  add_foreign_key "transfers", "users"
-  add_foreign_key "withdrawals", "accounts", on_delete: :nullify
 end
