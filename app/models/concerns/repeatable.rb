@@ -8,7 +8,7 @@ module Repeatable
     attr_accessor :repeat, :interval_repeat, :type_repeat, :week_repeat, :wday_repeat, :last_date_repeat, :day_of_month_repeat
     attr_accessor :planned, :recurrence_master_id, :suppressed_dates
 
-    has_one :recurrence_rule, dependent: :destroy
+    has_one :recurrence_rule, foreign_key: :operation_id, dependent: :destroy
 
     after_save :sync_recurrence_rule
 
@@ -138,7 +138,7 @@ module Repeatable
         create_recurrence_rule!(rule: rule, active: true)
       end
       # occurrences whose date has already passed become real immediately
-      Operation.materialize_due!
+      self.class.materialize_due!
     elsif recurrence_rule&.active?
       recurrence_rule.update!(active: false)
     end

@@ -10,7 +10,11 @@
 #  updated_at   :datetime         not null
 #
 class RecurrenceRule < ApplicationRecord
-  belongs_to :operation
+  # During the cutover both associations read the same operation_id column:
+  # legacy rules point at operations, new rules at movements. The operation
+  # association becomes required again when the legacy tables are dropped.
+  belongs_to :operation, optional: true
+  belongs_to :movement, foreign_key: :operation_id, optional: true
 
   # on MariaDB t.json is LONGTEXT + json_valid check: serialize is what makes
   # the attribute round-trip as JSON through the text column
