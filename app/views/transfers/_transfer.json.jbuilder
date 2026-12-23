@@ -2,6 +2,7 @@ json.extract! transfer, :id, :date, :year, :month, :day, :note, :created_at, :up
 # BigDecimal serializes as a string in JSON: emit a float like the operations
 # partial does, or the frontend sums concatenate strings instead of adding
 json.amount transfer.amount.to_f
+json.sign transfer.sign
 json.from_account_id transfer.from_account_id
 json.to_account_id transfer.to_account_id
 json.type_id transfer.type_id

@@ -172,6 +172,7 @@ export interface CalendarTransfer {
   amount: number
   note: string | null
   adjustment: boolean
+  sign?: string | null
   from_account: { id: number; name: string; kind: AccountKind } | null
   to_account: { id: number; name: string; kind: AccountKind } | null
   user?: { id: number; name: string } | null
