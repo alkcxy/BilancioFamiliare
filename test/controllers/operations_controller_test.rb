@@ -1138,4 +1138,16 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal false, json["account"]["cash"]
     assert_not json.key?("withdrawals")
   end
+
+  test "create with repeat and suppressed_dates persists the excluded dates in the rule" do
+    today = Date.today
+    excluded = (today >> 2).to_s
+    post operations_path, params: { operation: {
+      amount: 10, date: today, sign: "-", type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id,
+      repeat: "1", interval_repeat: "1", type_repeat: "3", day_of_month_repeat: "15",
+      last_date_repeat: (today >> 12).to_s, suppressed_dates: [excluded]
+    } }, headers: @headers, as: :json
+    assert_response :created
+    assert_equal [excluded], Operation.order(:id).last.recurrence_rule.rule["suppressed"]
+  end
 end

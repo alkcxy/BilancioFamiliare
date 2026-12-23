@@ -482,6 +482,6 @@ class OperationsController < ApplicationController
   # Never trust parameters from the scary internet, only allow the white list through.
   def operation_params
     params.require(:operation).permit(:note, :raw_note, :date, :sign, :amount, :type_id, :user_id, :account_id, :repeat, :interval_repeat, :type_repeat,
-                                      :week_repeat, :wday_repeat, :last_date_repeat, :day_of_month_repeat, :source_operation_id)
+                                      :week_repeat, :wday_repeat, :last_date_repeat, :day_of_month_repeat, :source_operation_id, suppressed_dates: [])
   end
 end

@@ -20,6 +20,7 @@ export interface OperationPayload {
   week_repeat?: string
   last_date_repeat?: string
   day_of_month_repeat?: number | string
+  suppressed_dates?: string[]
 }
 
 let maxPromise: Promise<MaxEntry[]> | null = null
