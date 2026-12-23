@@ -38,6 +38,10 @@ Rails.application.routes.draw do
       post "suppress"
       post "unsuppress"
     end
+    collection do
+      get "/calendar/:year/:month" => "transfers#calendar_month", :as => :calendar_month, :constraints => { year: /\d{4}/, month: /\d{1,2}/ }
+      get "/calendar/year/:year" => "transfers#calendar_year", :as => :calendar_year, :constraints => { year: /\d{4}/ }
+    end
   end
   resources :operations do
     member do

@@ -423,10 +423,6 @@ class OperationsController < ApplicationController
       sign: op.sign, type_name: op.type&.name, user_name: op.user&.name, kind: kind }
   end
 
-  def materialize_due_occurrences
-    Movement.materialize_due!
-  end
-
   # Recurrence member actions look masters up among operation-kind movements.
   def recurrence_scope
     Movement.operations

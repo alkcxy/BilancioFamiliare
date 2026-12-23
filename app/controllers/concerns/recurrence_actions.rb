@@ -30,6 +30,11 @@ module RecurrenceActions
     nil
   end
 
+  # Occurrences of active rules whose date has passed become real movements.
+  def materialize_due_occurrences
+    Movement.materialize_due!
+  end
+
   # Guard for realize/suppress/unsuppress: yields [master, rule, date] or
   # renders the error. With occurrence_message the date must also be a planned
   # occurrence (strict, for realize); without it any valid date is accepted.

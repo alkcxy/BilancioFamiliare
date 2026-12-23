@@ -17,6 +17,13 @@ vi.mock('vue-router', () => ({
 
 const typeA = { id: 1, name: 'Casa' } as Type
 
+vi.mock('../services/transferService', () => ({
+  transferService: {
+    calendarMonth: vi.fn().mockResolvedValue([]),
+    calendarYear: vi.fn().mockResolvedValue([]),
+  },
+}))
+
 vi.mock('../services/typeService', () => ({
   typeService: { getList: () => Promise.resolve([typeA]) },
 }))

@@ -3,6 +3,7 @@ class TransfersController < ApplicationController
 
   before_action :authorize
   before_action :set_transfer, only: %i[show update destroy]
+  before_action :materialize_due_occurrences, only: %i[index calendar_month calendar_year]
 
   # GET /transfers.json?page=1&per_page=30
   def index
@@ -38,6 +39,29 @@ class TransfersController < ApplicationController
     head :no_content
   end
 
+  # GET /transfers/calendar/:year/:month.json
+  # Realized transfers of the month plus, for future periods, the virtual
+  # planned occurrences of recurring transfer masters (flagged planned).
+  def calendar_month
+    year = params[:year].to_i
+    month = params[:month].to_i
+    return render json: [] unless (1..12).cover?(month)
+
+    from = Date.new(year, month, 1)
+    @transfers = Movement.transfers.by_month(year, month).includes(:from_account, :to_account, :user).order(:day, :id).to_a
+    @transfers = with_planned_transfers(@transfers, from, from.end_of_month, year: year, month: month)
+    render :calendar
+  end
+
+  # GET /transfers/calendar/year/:year.json
+  def calendar_year
+    year = params[:year].to_i
+    from = Date.new(year, 1, 1)
+    @transfers = Movement.transfers.where(year: year).includes(:from_account, :to_account, :user).order(:date, :id).to_a
+    @transfers = with_planned_transfers(@transfers, from, Date.new(year, 12, 31), year: year)
+    render :calendar
+  end
+
   # POST /transfers/:id/realize.json?date=2027-03-01
   # Turns a planned occurrence of the master's rule into a real transfer.
   def realize
@@ -62,6 +86,15 @@ class TransfersController < ApplicationController
 
   def set_transfer
     @transfer = Movement.transfers.find(params[:id])
+  end
+
+  # Planned occurrences of transfer-facade masters (both-sides transfers and
+  # one-side adjustments); operation-kind masters never appear here.
+  def with_planned_transfers(transfers, from, to, year:, month: nil)
+    return transfers unless Movement.future_period?(year, month)
+
+    planned = Movement.planned_occurrences(from_date: from, to_date: to).select { |m| m.transfer? || m.type_id.nil? }
+    (transfers + planned).sort_by { |t| [t.date, t.id || 0] }
   end
 
   # account_id + target_balance drive the adjustment-by-target form: they map

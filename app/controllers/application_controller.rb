@@ -14,7 +14,8 @@ class ApplicationController < ActionController::Base
     "TypesController" => { "index" => "types:read", "create" => "types:create", "update" => "types:update" },
     "AccountsController" => { "index" => "accounts:read", "show" => "accounts:read", "summary" => "accounts:read", "flows" => "accounts:read", "movements" => "accounts:read", "balance" => "accounts:read", "create" => "accounts:create", "update" => "accounts:update" },
     "TransfersController" => { "index" => "transfers:read", "show" => "transfers:read", "create" => "transfers:create", "update" => "transfers:update",
-                               "realize" => "transfers:create", "suppress" => "transfers:update", "unsuppress" => "transfers:update" },
+                               "realize" => "transfers:create", "suppress" => "transfers:update", "unsuppress" => "transfers:update",
+                               "calendar_month" => "transfers:read", "calendar_year" => "transfers:read" },
     "UsersController" => { "index" => "users:read" },
     "OperationsController" => { "index" => "operations:read", "calendar_month" => "operations:read", "calendar_year" => "operations:read",
                                 "period_summary" => "operations:read", "forecast" => "operations:read", "chart_data" => "operations:read", "spending_limit_status" => "operations:read", "update" => "operations:update", "realize" => "operations:create", "suppress" => "operations:update", "unsuppress" => "operations:update" }

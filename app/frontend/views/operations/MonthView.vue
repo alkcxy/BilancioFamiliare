@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useOperationsStore } from '../../stores/operations'
 import { useTypeFilterStore } from '../../stores/typeFilter'
 import { operationService } from '../../services/operationService'
+import { transferService } from '../../services/transferService'
 import { filterByOr } from '../../utils/operationsGrouping'
 import { MONTHS } from '../../utils/months'
 import FilterTypes from '../FilterTypes.vue'
@@ -14,7 +15,8 @@ import BarChart from '../../components/charts/BarChart.vue'
 import NavigationMonth from './NavigationMonth.vue'
 import TitleMonth from './TitleMonth.vue'
 import TableMonth from './TableMonth.vue'
-import type { ChartDatasets, PeriodSummary, Type } from '../../types'
+import TransfersCalendarCard from '../../components/TransfersCalendarCard.vue'
+import type { CalendarTransfer, ChartDatasets, PeriodSummary, Type } from '../../types'
 
 const route = useRoute()
 const store = useOperationsStore()
@@ -27,6 +29,7 @@ const failed = ref(false)
 const realizeError = ref('')
 const summary = ref<PeriodSummary | null>(null)
 const charts = ref<ChartDatasets | null>(null)
+const transfers = ref<CalendarTransfer[]>([])
 
 const chartDay = computed(() => charts.value?.per_day ?? null)
 
@@ -64,6 +67,7 @@ const savingsCardTitle = computed(() => `Risparmi sui limiti di spesa — ${MONT
 
 function loadAll() {
   failed.value = false
+  loadTransfers()
   // keep the previous summary visible while reloading, to avoid flicker
   Promise.all([
     operationService.month(year.value, month.value),
@@ -78,6 +82,16 @@ function loadAll() {
 }
 
 watch([year, month], loadAll, { immediate: true })
+
+// the transfers section is independent: a failure there must not mark the
+// whole view as failed, so it loads outside the Promise.all above
+function loadTransfers() {
+  transfers.value = []
+  transferService.calendarMonth(year.value, month.value).then(
+    (rows) => { transfers.value = rows },
+    () => { /* the section stays hidden when the endpoint is unreachable */ },
+  )
+}
 // live updates via ActionCable mutate the store: reload the summary
 // (the initial getMax does not bump version, so it does not refire this watch)
 watch(() => store.version, loadAll)
@@ -160,5 +174,6 @@ async function plannedAction(action: () => Promise<unknown>, fallback: string) {
       {{ realizeError }}
     </div>
     <TableMonth :operations="filteredOps" @destroy="destroy" @realize="realize" @suppress="suppress" />
+    <TransfersCalendarCard :transfers="transfers" />
   </div>
 </template>

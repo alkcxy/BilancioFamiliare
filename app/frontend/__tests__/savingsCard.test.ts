@@ -75,6 +75,13 @@ vi.mock('../services/operationService', () => ({
   },
 }))
 
+vi.mock('../services/transferService', () => ({
+  transferService: {
+    calendarMonth: vi.fn().mockResolvedValue([]),
+    calendarYear: vi.fn().mockResolvedValue([]),
+  },
+}))
+
 vi.mock('../services/typeService', () => ({
   typeService: { getList: () => Promise.resolve([] as never) },
 }))

@@ -163,6 +163,21 @@ export interface Transfer {
   realized?: { id: number; date: string }[]
 }
 
+export interface CalendarTransfer {
+  id: number | null
+  date: string
+  year: number
+  month: number
+  day: number
+  amount: number
+  note: string | null
+  adjustment: boolean
+  from_account: { id: number; name: string; kind: AccountKind } | null
+  to_account: { id: number; name: string; kind: AccountKind } | null
+  planned?: boolean
+  master_id?: number
+}
+
 export interface AccountSummaryRow {
   id: number
   name: string

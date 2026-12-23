@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useOperationsStore } from '../../stores/operations'
 import { useTypeFilterStore } from '../../stores/typeFilter'
 import { operationService } from '../../services/operationService'
+import { transferService } from '../../services/transferService'
 import { filterByOr } from '../../utils/operationsGrouping'
 import { currency } from '../../utils/format'
 import FilterTypes from '../FilterTypes.vue'
@@ -14,7 +15,8 @@ import BarChart from '../../components/charts/BarChart.vue'
 import NavigationYear from './NavigationYear.vue'
 import TitleYear from './TitleYear.vue'
 import TableYear from './TableYear.vue'
-import type { ChartDatasets, PeriodSummary, Type } from '../../types'
+import TransfersCalendarCard from '../../components/TransfersCalendarCard.vue'
+import type { CalendarTransfer, ChartDatasets, PeriodSummary, Type } from '../../types'
 
 const route = useRoute()
 const store = useOperationsStore()
@@ -24,6 +26,7 @@ const year = computed(() => parseInt(route.params.year as string))
 const typeFilter = useTypeFilterStore()
 const failed = ref(false)
 const summary = ref<PeriodSummary | null>(null)
+const transfers = ref<CalendarTransfer[]>([])
 
 const allOps = computed(() => store.byYear.get(year.value) ?? [])
 const allOpsPrev = computed(() => store.byYear.get(year.value - 1) ?? [])
@@ -69,6 +72,7 @@ function loadCharts() {
 
 function loadAll() {
   failed.value = false
+  loadTransfers()
   // keep the previous summary/charts visible while reloading, to avoid flicker
   Promise.all([
     ...yearsToLoad.value.map((y) => operationService.year(y)),
@@ -82,6 +86,16 @@ function loadAll() {
 }
 
 watch(year, loadAll, { immediate: true })
+
+// the transfers section is independent: a failure there must not mark the
+// whole view as failed, so it loads outside the Promise.all above
+function loadTransfers() {
+  transfers.value = []
+  transferService.calendarYear(year.value).then(
+    (rows) => { transfers.value = rows },
+    () => { /* the section stays hidden when the endpoint is unreachable */ },
+  )
+}
 // live updates via ActionCable mutate the store: reload summary and charts
 // (the initial getMax does not bump version, so it does not refire this watch)
 watch(() => store.version, loadAll)
@@ -160,5 +174,6 @@ watch(() => selectedTypes.value.map((t) => t.id).join(','), () => {
       Impossibile caricare le operazioni. Ricarica la pagina.
     </div>
     <TableYear :operations="filteredOps" :operations-prev="filteredOpsPrev" :year="year" />
+    <TransfersCalendarCard :transfers="transfers" />
   </div>
 </template>
