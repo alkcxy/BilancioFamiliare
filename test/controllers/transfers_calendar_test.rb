@@ -45,6 +45,15 @@ class TransfersCalendarTest < ActionDispatch::IntegrationTest
     assert_equal [], JSON.parse(response.body)
   end
 
+  test "calendar rows expose the category name when the transfer has one" do
+    categorized = Movement.create!(from_account: @from, to_account: @to, type: types(:one), user: @user,
+                                   amount: 100, date: Date.new(2026, 3, 5), note: "categorizzato")
+    get "/transfers/calendar/2026/3.json", headers: @headers, as: :json
+    assert_response :success
+    row = JSON.parse(response.body).find { |r| r["id"] == categorized.id }
+    assert_equal types(:one).name, row["type"]["name"]
+  end
+
   test "future month lists the planned occurrences of a recurring transfer, flagged planned" do
     master = create_recurring_master
     travel_to Date.new(2026, 6, 15) do

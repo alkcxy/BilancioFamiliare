@@ -15,7 +15,6 @@ import BarChart from '../../components/charts/BarChart.vue'
 import NavigationMonth from './NavigationMonth.vue'
 import TitleMonth from './TitleMonth.vue'
 import TableMonth from './TableMonth.vue'
-import TransfersCalendarCard from '../../components/TransfersCalendarCard.vue'
 import type { CalendarTransfer, ChartDatasets, PeriodSummary, Type } from '../../types'
 
 const route = useRoute()
@@ -200,12 +199,15 @@ async function transferSuppress(payload: { id: number; date: string }) {
     <div v-if="realizeError" class="alert alert-danger">
       {{ realizeError }}
     </div>
-    <TableMonth :operations="filteredOps" @destroy="destroy" @realize="realize" @suppress="suppress" />
-    <TransfersCalendarCard
+    <TableMonth
+      :operations="filteredOps"
       :transfers="transfers"
-      @destroy="transferDestroy"
-      @realize="transferRealize"
-      @suppress="transferSuppress"
+      @destroy="destroy"
+      @realize="realize"
+      @suppress="suppress"
+      @destroy-transfer="transferDestroy"
+      @realize-transfer="transferRealize"
+      @suppress-transfer="transferSuppress"
     />
   </div>
 </template>

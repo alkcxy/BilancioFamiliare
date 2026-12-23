@@ -7,7 +7,7 @@ class TransfersController < ApplicationController
 
   # GET /transfers.json?page=1&per_page=30
   def index
-    @transfers = paginate_list(Movement.transfers.includes(:from_account, :to_account, :user).order(date: :desc, id: :desc))
+    @transfers = paginate_list(Movement.transfers.includes(:from_account, :to_account, :user, :type).order(date: :desc, id: :desc))
   end
 
   # GET /transfers/1.json
@@ -48,7 +48,7 @@ class TransfersController < ApplicationController
     return render json: [] unless (1..12).cover?(month)
 
     from = Date.new(year, month, 1)
-    @transfers = Movement.transfers.by_month(year, month).includes(:from_account, :to_account, :user).order(:day, :id).to_a
+    @transfers = Movement.transfers.by_month(year, month).includes(:from_account, :to_account, :user, :type).order(:day, :id).to_a
     @transfers = with_planned_transfers(@transfers, from, from.end_of_month, year: year, month: month)
     render :calendar
   end
@@ -57,7 +57,7 @@ class TransfersController < ApplicationController
   def calendar_year
     year = params[:year].to_i
     from = Date.new(year, 1, 1)
-    @transfers = Movement.transfers.where(year: year).includes(:from_account, :to_account, :user).order(:date, :id).to_a
+    @transfers = Movement.transfers.where(year: year).includes(:from_account, :to_account, :user, :type).order(:date, :id).to_a
     @transfers = with_planned_transfers(@transfers, from, Date.new(year, 12, 31), year: year)
     render :calendar
   end

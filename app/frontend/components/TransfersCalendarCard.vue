@@ -10,14 +10,19 @@ const emit = defineEmits<{
   suppress: [payload: { id: number; date: string }]
 }>()
 
-const activeNote = ref<number | null>(null)
+const activeNote = ref<string | null>(null)
 
-function toggleNote(id: number) {
-  activeNote.value = activeNote.value === id ? null : id
+function toggleNote(key: string) {
+  activeNote.value = activeNote.value === key ? null : key
 }
 
 function rowKey(t: CalendarTransfer): string {
   return t.planned ? `planned-${t.master_id}-${t.date}` : `transfer-${t.id}`
+}
+
+function typeLabel(t: CalendarTransfer): string {
+  if (t.type?.name) return t.type.name
+  return t.adjustment ? 'Aggiustamento' : 'Trasferimento'
 }
 </script>
 
@@ -31,8 +36,10 @@ function rowKey(t: CalendarTransfer): string {
         <thead>
           <tr>
             <th>Data</th>
-            <th>Da conto</th>
-            <th>A conto</th>
+            <th>Tipo</th>
+            <th>Utente</th>
+            <th>Conto in uscita</th>
+            <th>Conto in entrata</th>
             <th>Importo</th>
             <th>Note</th>
             <th></th>
@@ -40,19 +47,17 @@ function rowKey(t: CalendarTransfer): string {
         </thead>
         <tbody>
           <tr v-for="t in transfers" :key="rowKey(t)" :class="t.planned ? 'table-secondary' : ''">
-            <td>
-              {{ formatDate(t.date) }}
-              <span v-if="t.planned" class="badge text-bg-secondary">Pianificato</span>
-              <span v-else-if="t.adjustment" class="badge text-bg-warning">Aggiustamento</span>
-            </td>
-            <td>{{ t.from_account?.name ?? '—' }}</td>
-            <td>{{ t.to_account?.name ?? '—' }}</td>
+            <td>{{ formatDate(t.date) }}</td>
+            <td>{{ typeLabel(t) }}</td>
+            <td>{{ t.user?.name ?? '' }}</td>
+            <td>{{ t.from_account?.name ?? '' }}</td>
+            <td>{{ t.to_account?.name ?? '' }}</td>
             <td>{{ currency(t.amount) }}</td>
             <td>
               <div v-if="t.note && !t.planned && t.id" style="position:relative">
-                <button type="button" class="btn btn-info btn-sm" @click.stop="toggleNote(t.id)">Note</button>
+                <button type="button" class="btn btn-info btn-sm" @click.stop="toggleNote(`tr-${t.id}`)">Note</button>
                 <div
-                  v-if="activeNote === t.id"
+                  v-if="activeNote === `tr-${t.id}`"
                   class="card shadow"
                   style="position:absolute;z-index:1050;min-width:200px;max-width:320px;left:0;top:110%"
                 >

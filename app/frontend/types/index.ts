@@ -174,6 +174,8 @@ export interface CalendarTransfer {
   adjustment: boolean
   from_account: { id: number; name: string; kind: AccountKind } | null
   to_account: { id: number; name: string; kind: AccountKind } | null
+  user?: { id: number; name: string } | null
+  type?: { id: number; name: string } | null
   planned?: boolean
   master_id?: number
 }

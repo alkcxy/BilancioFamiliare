@@ -8,17 +8,21 @@ const ROWS: CalendarTransfer[] = [
     id: 7, date: '2026-03-05', year: 2026, month: 3, day: 5, amount: 100, note: 'prelievo', adjustment: false,
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 2, name: 'Contanti', kind: 'cash' },
+    user: { id: 1, name: 'User One' },
   },
   {
     id: null, date: '2026-04-15', year: 2026, month: 4, day: 15, amount: 200, note: 'ricorrente', adjustment: false,
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 3, name: 'Moneyfarm', kind: 'investment' },
+    user: { id: 1, name: 'User One' },
+    type: { id: 5, name: 'Investimenti' },
     planned: true, master_id: 42,
   },
   {
     id: 9, date: '2026-03-06', year: 2026, month: 3, day: 6, amount: 50, note: 'saldo reale', adjustment: true,
     from_account: null,
     to_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
+    user: { id: 1, name: 'User One' },
   },
 ]
 
@@ -30,7 +34,7 @@ describe('TransfersCalendarCard', () => {
     expect(wrapper.find('table').exists()).toBe(false)
   })
 
-  it('lists realized, planned and adjustment rows with their markers', () => {
+  it('lists realized, planned and adjustment rows with type, user and both accounts', () => {
     const wrapper = mount(TransfersCalendarCard, {
       props: { transfers: ROWS },
       global: { stubs: { RouterLink: RouterLinkStub } },
@@ -42,14 +46,18 @@ describe('TransfersCalendarCard', () => {
     expect(text).toContain('Contanti')
     expect(text).toContain('Moneyfarm')
     expect(text).toContain('05/03/2026')
-    expect(text).toContain('Pianificato')
+    expect(text).toContain('User One')
+    expect(text).toContain('Investimenti')
     expect(text).toContain('Aggiustamento')
 
-    // the planned row is highlighted and has no edit link
+    // the planned row is highlighted; the "prevista" badge sits near the
+    // buttons, like the operations table, with no badge near the date
     expect(rows[1].classes()).toContain('table-secondary')
+    expect(rows[1].text()).toContain('prevista')
+    expect(rows[1].find('td').text()).not.toContain('prevista')
     expect(rows[1].find('a').exists()).toBe(false)
 
-    // realized rows link to the transfer edit form and emit destroy
+    // realized rows link to the transfer edit form
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
     expect(hrefs).toContain('/transfers/7/edit')
     expect(hrefs).toContain('/transfers/9/edit')
