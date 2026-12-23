@@ -150,6 +150,8 @@ export interface Transfer {
   from_account: { id: number; name: string; kind: AccountKind } | null
   to_account: { id: number; name: string; kind: AccountKind } | null
   user: { id: number; name: string } | null
+  type?: { id: number; name: string } | null
+  source_movement_id?: number | null
   created_at: string
   updated_at: string
   repeat?: number

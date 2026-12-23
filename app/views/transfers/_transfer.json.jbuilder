@@ -6,6 +6,8 @@ json.sign transfer.sign
 json.from_account_id transfer.from_account_id
 json.to_account_id transfer.to_account_id
 json.type_id transfer.type_id
+json.type transfer.type ? { id: transfer.type.id, name: transfer.type.name } : nil
+json.source_movement_id transfer.source_movement_id
 json.adjustment transfer.adjustment?
 json.from_account transfer.from_account ? { id: transfer.from_account.id, name: transfer.from_account.name, kind: transfer.from_account.kind } : nil
 json.to_account transfer.to_account ? { id: transfer.to_account.id, name: transfer.to_account.name, kind: transfer.to_account.kind } : nil

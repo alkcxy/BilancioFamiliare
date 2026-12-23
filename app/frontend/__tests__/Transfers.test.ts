@@ -93,6 +93,9 @@ describe('TransfersList', () => {
     expect(text).toContain('prelievo bancomat')
     expect(text).toContain('200,00')
     expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+    const hrefs = wrapper.findAll('a').map((a) => a.attributes('to'))
+    expect(hrefs).toContain('/transfers/1')
+    expect(hrefs).toContain('/transfers/1/edit')
   })
 })
 
@@ -421,22 +424,26 @@ describe('TransferForm', () => {
 })
 
 describe('AccountMovements', () => {
-  it('links operation rows to the operation detail, transfers stay plain text', async () => {
+  it('links operation rows to the operation detail and transfer rows to the transfer detail', async () => {
     mocks.route.params = { id: '1' }
     mocks.accGet.mockResolvedValue({ id: 1, name: 'Conto UniCredit', kind: 'bank', balance: 800 })
     mocks.accMovements.mockResolvedValue([
       { kind: 'operation', id: 42, date: '2027-01-05', amount: -30, sign: '-', note: 'spesa', type_name: 'Alimentari' },
       { kind: 'transfer', id: 7, date: '2027-01-06', amount: 100, sign: '+', note: 'da banca' },
+      { kind: 'adjustment', id: 9, date: '2027-01-07', amount: 5, sign: '+', note: 'interessi' },
     ])
     const wrapper = mount(AccountMovements, { global: { stubs: { RouterLink: routerLinkStub } } })
     await flushPromises()
     const rows = wrapper.findAll('tbody tr')
-    expect(rows).toHaveLength(2)
+    expect(rows).toHaveLength(3)
     const link = rows[0].find('a')
     expect(link.exists()).toBe(true)
     expect(link.attributes('to')).toBe('/operations/42')
     expect(link.text()).toContain('Alimentari')
-    expect(rows[1].find('a').exists()).toBe(false)
+    expect(rows[1].find('a').attributes('to')).toBe('/transfers/7')
+    expect(rows[1].find('a').text()).toContain('Trasferimento')
+    expect(rows[2].find('a').attributes('to')).toBe('/transfers/9')
+    expect(rows[2].find('a').text()).toContain('Aggiustamento')
     mocks.route.params = {}
   })
 
