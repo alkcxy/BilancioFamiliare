@@ -118,4 +118,14 @@ describe('TableMonth fusa con i trasferimenti', () => {
     const wrapper = mountTable([])
     expect(wrapper.text()).not.toContain('Totale Trasferimenti')
   })
+
+  it('sums subtotals numerically even if amounts arrive as strings', () => {
+    // regression: BigDecimal used to serialize as a string and the reduce
+    // concatenated them ("0100200") instead of adding
+    const stringAmounts = TRANSFERS.map((t) => ({ ...t, amount: String(t.amount) as unknown as number }))
+    const wrapper = mountTable(stringAmounts)
+    const text = wrapper.text()
+    expect(text).toContain('300,00')
+    expect(text).not.toContain('0100200')
+  })
 })

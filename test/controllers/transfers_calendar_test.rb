@@ -33,7 +33,8 @@ class TransfersCalendarTest < ActionDispatch::IntegrationTest
     assert_equal 2, rows.size
     assert_equal %w[2026-03-05 2026-03-20], rows.map { |r| r["date"] }.sort
     row = rows.find { |r| r["note"] == "a" }
-    assert_equal 100.0, row["amount"].to_f
+    assert_instance_of Float, row["amount"]
+    assert_equal 100.0, row["amount"]
     assert_equal @from.id, row["from_account"]["id"]
     assert_equal @to.id, row["to_account"]["id"]
     assert_nil row["planned"]

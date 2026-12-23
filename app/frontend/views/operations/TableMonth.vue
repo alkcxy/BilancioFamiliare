@@ -64,11 +64,11 @@ const transferGroups = computed(() => {
     .map(([label, rows]) => ({
       label,
       rows: [...rows].sort((a, b) => a.day - b.day || (a.id ?? 0) - (b.id ?? 0)),
-      total: rows.reduce((acc, r) => acc + r.amount, 0),
+      total: rows.reduce((acc, r) => acc + Number(r.amount), 0),
     }))
 })
 
-const transfersTotal = computed(() => (props.transfers ?? []).reduce((acc, t) => acc + t.amount, 0))
+const transfersTotal = computed(() => (props.transfers ?? []).reduce((acc, t) => acc + Number(t.amount), 0))
 
 // note popups are keyed by kind + id: operation and transfer ids can collide
 const activeNote = ref<string | null>(null)

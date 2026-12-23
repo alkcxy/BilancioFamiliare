@@ -25,7 +25,9 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
       post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @cash.id, amount: 200, date: "2027-01-05", note: "prelievo" } }, headers: @headers, as: :json
     end
     assert_response :created
-    assert_equal 200, JSON.parse(response.body)["amount"].to_f
+    body = JSON.parse(response.body)
+    assert_instance_of Float, body["amount"]
+    assert_equal 200, body["amount"]
   end
 
   test "create with from == to returns 422 on to_account_id" do
