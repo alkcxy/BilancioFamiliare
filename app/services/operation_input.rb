@@ -17,27 +17,17 @@ class OperationInput
     @error ||= amount_error || type_error || user_error || sign_error || date_error || account_error || {}
   end
 
-  # Movement-ready attributes: the sign maps onto the sides ("-" exits from
-  # the account, "+" enters it); a missing account is an orphan movement that
-  # keeps the stored sign.
+  # Movement-ready attributes: the sign maps onto the sides via the shared
+  # mapper; a missing account is an orphan movement that keeps the stored sign.
   def attributes
     attrs = {
       amount: amount_value, note: @raw[:note].presence, date: date_value,
       type: type_value, user: user_value
     }
-    if account_value.nil?
-      attrs[:from_account_id] = nil
-      attrs[:to_account_id] = nil
-      attrs[:sign] = sign_value
-    elsif sign_value == "+"
-      attrs[:from_account_id] = nil
-      attrs[:to_account_id] = account_value.id
-      attrs[:sign] = nil
-    else
-      attrs[:from_account_id] = account_value.id
-      attrs[:to_account_id] = nil
-      attrs[:sign] = nil
-    end
+    from_id, to_id, stored_sign = Movement.sides_for(sign_value, account_value&.id)
+    attrs[:from_account_id] = from_id
+    attrs[:to_account_id] = to_id
+    attrs[:sign] = stored_sign
     attrs
   end
 

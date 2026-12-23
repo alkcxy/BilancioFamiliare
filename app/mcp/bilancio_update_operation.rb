@@ -30,27 +30,15 @@ class BilancioUpdateOperation < BilancioTool
               assign_user(attrs, args, :user)
       return error_response(error) if error
 
-      # account and sign map onto the movement sides, like the HTTP facade
+      # account and sign map onto the movement sides via the shared mapper
       if args.key?(:account) || args.key?(:sign)
         account = args.key?(:account) ? find_account(args[:account]) : op.account
         return error_response("conto non trovato: #{args[:account]}") if args.key?(:account) && account.nil?
 
-        sign = args.key?(:sign) ? args[:sign] : op.sign
+        sign = args[:sign].presence || op.sign
         return error_response("segno non valido: #{args[:sign].inspect}") if args.key?(:sign) && !%w[+ -].include?(sign)
 
-        if account.nil?
-          attrs[:from_account_id] = nil
-          attrs[:to_account_id] = nil
-          attrs[:sign] = sign
-        elsif sign == "+"
-          attrs[:from_account_id] = nil
-          attrs[:to_account_id] = account.id
-          attrs[:sign] = nil
-        else
-          attrs[:from_account_id] = account.id
-          attrs[:to_account_id] = nil
-          attrs[:sign] = nil
-        end
+        attrs[:from_account_id], attrs[:to_account_id], attrs[:sign] = Movement.sides_for(sign, account&.id)
       end
       attrs[:note] = args[:note] if args.key?(:note)
 

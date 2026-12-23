@@ -259,4 +259,25 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
     post "/operations/#{@master.id}/realize.json", params: { date: "2026-08-01" }, headers: { authorization: "Bearer #{create_token}" }, as: :json
     assert_response :created
   end
+
+  test "realize and materialize of an orphan master keep the stored sign on the children" do
+    orphan = Movement.create!(from_account: nil, to_account: nil, sign: "-", type: @type, user: @user,
+                              amount: 50, date: Date.new(2026, 1, 1), note: "orfano")
+    orphan.create_recurrence_rule!(rule: { "interval" => 1, "type" => 3, "day_of_month" => 1, "last_date" => nil }, active: true)
+
+    travel_to Date.new(2026, 3, 15) do
+      post "/operations/#{orphan.id}/realize.json", params: { date: "2026-04-01" }, headers: @headers, as: :json
+      assert_response :created
+      child = Movement.where(source_movement_id: orphan.id).last
+      assert child.orphan?
+      assert_equal "-", child.sign
+      assert_equal "-", JSON.parse(response.body)["sign"]
+
+      # materialize_due creates the due occurrences with the same stored sign
+      Movement.materialize_due!
+      children = Movement.where(source_movement_id: orphan.id)
+      assert children.any?
+      assert(children.all? { |c| c.orphan? && c.sign == "-" })
+    end
+  end
 end

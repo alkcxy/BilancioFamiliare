@@ -252,6 +252,40 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "-", @operation.sign
   end
 
+  test "update with only sign flips the direction on the same account" do
+    assert_equal "-", @operation.sign
+    patch operation_path(id: @operation.id), params: { operation: { sign: "+" } }, headers: @headers, as: :json
+    assert_response :success
+    @operation.reload
+    assert_equal "+", @operation.sign
+    assert_nil @operation.from_account_id
+    assert_equal accounts(:one).id, @operation.to_account_id
+  end
+
+  test "update with an explicit null sign keeps the current direction" do
+    patch operation_path(id: @operation.id), params: { operation: { sign: nil } }, headers: @headers, as: :json
+    assert_response :success
+    assert_equal "-", @operation.reload.sign
+    assert_equal accounts(:one).id, @operation.from_account_id
+  end
+
+  test "create without account_id makes an orphan keeping the sign" do
+    assert_difference("Movement.count") do
+      post operations_path, params: { operation: { amount: 10, date: Date.today, sign: "-", type_id: @operation.type_id, user_id: @user.id } }, headers: @headers, as: :json
+    end
+    assert_response :created
+    json = JSON.parse(response.body)
+    assert_nil json["account_id"]
+    assert_equal "-", json["sign"]
+  end
+
+  test "create with account_id but no sign returns 422" do
+    assert_no_difference("Movement.count") do
+      post operations_path, params: { operation: { amount: 10, date: Date.today, type_id: @operation.type_id, user_id: @user.id, account_id: accounts(:one).id } }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+  end
+
   test "create with a nonexistent account_id returns 422, not 500" do
     assert_no_difference("Movement.count") do
       post operations_path, params: { operation: { amount: 10, date: Date.today, sign: "-", type_id: @operation.type_id, user_id: @user.id, account_id: 999_999 } }, headers: @headers, as: :json

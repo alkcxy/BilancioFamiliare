@@ -245,6 +245,10 @@ class OperationsController < ApplicationController
     ActiveRecord::Base.transaction do
       ops_params.each do |op|
         record = Movement.new(movement_params(op))
+        if record.account_id.present? && op[:sign].blank?
+          render json: { errors: ["Sign non deve essere lasciato in bianco"] }, status: :unprocessable_content
+          raise ActiveRecord::Rollback
+        end
         unless record.save
           render json: { errors: record.errors.full_messages }, status: :unprocessable_content
           raise ActiveRecord::Rollback
@@ -272,13 +276,7 @@ class OperationsController < ApplicationController
   # Turns a planned occurrence of the master's recurrence rule into a real movement.
   def realize
     with_active_rule_and_date(occurrence_message: "date is not a planned occurrence of this operation") do |master, _rule, date|
-      @operation = Movement.new(
-        note: master.note, raw_note: master.raw_note, amount: master.amount,
-        type_id: master.type_id, user_id: master.user_id,
-        from_account_id: master.from_account_id, to_account_id: master.to_account_id,
-        sign: master.orphan? ? master[:sign] : nil,
-        date: date, source_movement_id: master.id
-      )
+      @operation = Movement.build_occurrence(master, date)
       respond_to do |format|
         if @operation.save
           Movement.broadcast_change(@operation, "create")
@@ -315,6 +313,8 @@ class OperationsController < ApplicationController
       return render json: { source_operation_id: ["data non valida per la ricorrenza di questa operazione"] }, status: :unprocessable_content unless master&.planned_occurrence?(date)
     end
     @operation = Movement.new(movement_params(prm))
+    return render json: { sign: ["non deve essere lasciato in bianco"] }, status: :unprocessable_content if @operation.account_id.present? && prm[:sign].blank?
+
     respond_to do |format|
       if @operation.save
         Movement.broadcast_change(@operation, "create")
@@ -351,7 +351,7 @@ class OperationsController < ApplicationController
   def destroy
     @operation.destroy
     operation = Movement.facade_json(@operation)
-    last_operation = Movement.where(year: @operation.year).last
+    last_operation = Movement.operations.where(year: @operation.year).last
     max = if last_operation
             last_operation.update(updated_at: Time.now)
             last_operation.updated_at.to_i
@@ -455,21 +455,10 @@ class OperationsController < ApplicationController
     return attrs unless attrs.key?(:account_id) || attrs.key?(:sign)
 
     account_id = attrs.key?(:account_id) ? attrs[:account_id].presence : movement&.account_id
-    sign = attrs.key?(:sign) ? attrs[:sign].presence : movement&.sign
+    # an explicit null sign falls back to the current one, never to a debit
+    sign = attrs[:sign].presence || movement&.sign
     attrs.delete(:account_id)
-    if account_id.nil?
-      attrs[:from_account_id] = nil
-      attrs[:to_account_id] = nil
-      attrs[:sign] = sign
-    elsif sign == "+"
-      attrs[:from_account_id] = nil
-      attrs[:to_account_id] = account_id
-      attrs[:sign] = nil
-    else
-      attrs[:from_account_id] = account_id
-      attrs[:to_account_id] = nil
-      attrs[:sign] = nil
-    end
+    attrs[:from_account_id], attrs[:to_account_id], attrs[:sign] = Movement.sides_for(sign, account_id)
     attrs
   end
 

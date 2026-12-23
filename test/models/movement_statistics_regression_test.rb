@@ -137,11 +137,46 @@ class MovementStatisticsRegressionTest < ActiveSupport::TestCase
       june = forecast[:months].first
       assert_equal 2026, june[:year]
       assert_equal 6, june[:month]
-      # food: historical average 550/12 blended toward the 400 limit, fun: 200/12
+      # hand-computed: food average 550/12 = 45.83 (below the 400 limit, no
+      # blend), fun average 200/12 = 16.67, no recurrences
       food = june[:by_type].find { |e| e[:type_id] == @food.id }
+      assert_equal 45.83, food[:amount]
+      assert_equal 45.83, food[:average]
       assert_equal 400.0, food[:limit]
-      assert food[:amount].positive?
-      assert june[:income].positive?
+      assert_equal 0.0, food[:recurrence]
+      fun = june[:by_type].find { |e| e[:type_id] == @fun.id }
+      assert_equal 16.67, fun[:amount]
+      assert_nil fun[:limit]
+      assert_equal 62.5, june[:total]
+      assert_equal 200.0, june[:income]
+      assert_equal 137.5, june[:balance]
+      assert_not june[:over]
+      # no recurrences anywhere: every month is the same
+      assert_equal 750.0, forecast[:total_forecast_12m]
+      assert_equal 2400.0, forecast[:income_forecast_12m]
+      assert_equal 1650.0, forecast[:balance_12m]
+    end
+  end
+
+  test "forecast_12m projects a recurring income and excludes the master from the average" do
+    master = mov(Date.new(2026, 7, 1), 1000, from: nil, to: @bank, type: @salary)
+    master.create_recurrence_rule!(rule: { "interval" => 1, "type" => 3, "day_of_month" => 1, "last_date" => nil }, active: true)
+
+    travel_to Date.new(2026, 6, 15) do
+      forecast = Movement.forecast_12m
+      june = forecast[:months].find { |m| m[:year] == 2026 && m[:month] == 6 }
+      july = forecast[:months].find { |m| m[:year] == 2026 && m[:month] == 7 }
+      # june has no recurrence yet: only the historical average income
+      assert_equal 200.0, june[:income]
+      assert_equal 0.0, june[:income_recurrences]
+      # july projects the master itself as a recurrence on top of the average
+      assert_equal 1000.0, july[:income_recurrences]
+      assert_equal 1200.0, july[:income]
+      # the master is excluded from the historical average: it stays 200
+      assert_equal 200.0, forecast[:avg_monthly_income_12m]
+      # 12 months: jun 200 + jul..may 1200 each
+      assert_equal 13_400.0, forecast[:income_forecast_12m]
+      assert_equal 1116.67, forecast[:avg_monthly_income_forecast]
     end
   end
 end

@@ -159,4 +159,19 @@ class MovementTest < ActiveSupport::TestCase
     assert(indexes.any? { |i| i.columns == ["date"] })
     assert(indexes.any? { |i| i.columns == %w[source_movement_id date] && i.unique })
   end
+
+  test "foreign keys reject orphan references" do
+    conn = ActiveRecord::Base.connection
+    insert = lambda do |from:, to:, type:, user:|
+      conn.execute(<<~SQL)
+        INSERT INTO movements (from_account_id, to_account_id, type_id, user_id, amount, date, year, month, day, created_at, updated_at)
+        VALUES (#{from}, #{to}, #{type}, #{user}, 10, '2026-03-15', 2026, 3, 15, NOW(), NOW())
+      SQL
+    end
+    valid = { from: "NULL", to: "NULL", type: @type.id, user: @user.id }
+    assert_raises(ActiveRecord::InvalidForeignKey) { insert.call(**valid.merge(type: 999_999)) }
+    assert_raises(ActiveRecord::InvalidForeignKey) { insert.call(**valid.merge(user: 999_999)) }
+    assert_raises(ActiveRecord::InvalidForeignKey) { insert.call(**valid.merge(from: 999_999)) }
+    assert_raises(ActiveRecord::InvalidForeignKey) { insert.call(**valid.merge(to: 999_999)) }
+  end
 end

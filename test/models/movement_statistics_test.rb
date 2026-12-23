@@ -107,4 +107,24 @@ class MovementStatisticsTest < ActiveSupport::TestCase
                         ])
     assert_equal 1200.0, Movement.yearly_limit(type, 2026)
   end
+
+  test "SQL and Ruby signed amount agree on every direction" do
+    invest = @invest
+    rows = [
+      mov(Date.new(2026, 3, 1), 10, from: @bank, to: @cash, type: @food),      # internal: 0
+      mov(Date.new(2026, 3, 2), 10, from: @bank, to: invest, type: @food),     # to investment: +
+      mov(Date.new(2026, 3, 3), 10, from: invest, to: @bank, type: @food),     # from investment: -
+      mov(Date.new(2026, 3, 4), 10, from: @bank, to: nil, type: @food),        # to null: +
+      mov(Date.new(2026, 3, 5), 10, from: nil, to: @bank, type: @food), # from null: -
+      Movement.create!(user_id: @user.id, date: Date.new(2026, 3, 6), amount: 10, type_id: @food.id, sign: "-"), # orphan debit: +
+      Movement.create!(user_id: @user.id, date: Date.new(2026, 3, 7), amount: 10, type_id: @food.id, sign: "+"), # orphan credit: -
+      mov(Date.new(2026, 3, 8), 10, from: @bank, to: nil) # adjustment: + (no category)
+    ]
+    sql_rows = Movement.where(id: rows.map(&:id)).joins(Movement::DIRECTION_JOINS)
+                       .pluck(:id, Arel.sql(Movement::SIGNED_AMOUNT_SQL))
+    assert_equal rows.size, sql_rows.size
+    sql_rows.each do |id, sql_signed|
+      assert_equal Movement.signed_amount(Movement.find(id)), sql_signed.to_f, "direction mismatch for movement #{id}"
+    end
+  end
 end

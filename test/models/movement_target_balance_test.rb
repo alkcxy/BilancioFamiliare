@@ -94,4 +94,16 @@ class MovementTargetBalanceTest < ActiveSupport::TestCase
     assert_nil transfer.from_account_id
     assert_equal @cash.id, transfer.to_account_id
   end
+
+  test "destroying an account keeps category-less adjustments valid with their sign" do
+    adjustment = Movement.create!(from_account: @bank, amount: 25, date: Date.new(2027, 1, 5),
+                                  user: @user, note: "prelievo bancomat")
+    @bank.destroy!
+
+    adjustment.reload
+    assert adjustment.orphan?
+    assert adjustment.adjustment?
+    assert_equal "-", adjustment.sign
+    assert adjustment.valid?, "the residual row must stay updatable: #{adjustment.errors.full_messages}"
+  end
 end

@@ -42,7 +42,7 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
   test "create with both accounts null returns 422 on base" do
     post transfers_path, params: { transfer: { amount: 10, date: "2027-01-05" } }, headers: @headers, as: :json
     assert_response :unprocessable_content
-    assert_includes response.parsed_body["base"].join, "serve almeno un conto o una categoria"
+    assert_includes response.parsed_body["base"].join, "serve almeno un conto, una categoria o un segno"
   end
 
   test "adjustment without note is 201: the note is optional everywhere" do
@@ -225,10 +225,33 @@ class AccountsBalanceTest < ActionDispatch::IntegrationTest
     type = types(:one)
     Movement.create!(from_account: @bank, to_account: nil, amount: 100, type: type, user: @user, date: Date.new(2027, 1, 5))
     Movement.create!(from_account: @bank, to_account: @cash, amount: 200, date: Date.new(2027, 1, 6), user: @user, note: "prelievo")
+    Movement.create!(to_account: @bank, amount: 30, date: Date.new(2027, 1, 7), user: @user, note: "aggiustamento")
     get movements_account_path(@bank), headers: @headers, as: :json
     assert_response :success
-    kinds = JSON.parse(response.body)["movements"].map { |m| m["kind"] }
+    rows = JSON.parse(response.body)["movements"]
+    kinds = rows.map { |m| m["kind"] }
     assert_includes kinds, "operation"
     assert_includes kinds, "transfer"
+    assert_includes kinds, "adjustment"
+    operation = rows.find { |m| m["kind"] == "operation" }
+    assert_equal(-100.0, operation["amount"].to_f)
+    assert_equal "-", operation["sign"]
+    assert_equal type.name, operation["type_name"]
+    transfer = rows.find { |m| m["kind"] == "transfer" }
+    assert_equal(-200.0, transfer["amount"].to_f)
+    adjustment = rows.find { |m| m["kind"] == "adjustment" }
+    assert_equal 30.0, adjustment["amount"].to_f
+    assert_equal "+", adjustment["sign"]
+  end
+
+  test "create transfer with a category keeps it and stays a transfer" do
+    type = types(:one)
+    post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @cash.id, amount: 200, date: "2027-01-05", note: "investimento", type_id: type.id } }, headers: @headers, as: :json
+    assert_response :created
+    movement = Movement.order(:id).last
+    assert_equal type.id, movement.type_id
+    assert movement.transfer?
+    json = JSON.parse(response.body)
+    assert_equal type.id, json["type_id"]
   end
 end

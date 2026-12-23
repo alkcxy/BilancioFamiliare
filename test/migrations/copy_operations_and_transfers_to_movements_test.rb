@@ -1,9 +1,12 @@
 require "test_helper"
+require Rails.root.join("db/migrate/20261223063942_copy_operations_and_transfers_to_movements").to_s
 
-# Verifies the copy SQL of the legacy tables into movements. The legacy models
-# are gone, so the source rows are inserted with raw SQL, exactly like the
-# historical data the migration finds on a real database.
-class LegacyMovementCopyTest < ActiveSupport::TestCase
+# Verifies the copy SQL of the migration that fills movements from the legacy
+# tables. The legacy models are gone, so the source rows are inserted with raw
+# SQL, exactly like the historical data the migration finds on a real database.
+# The migration is executed directly (its up), not through LegacyMovementCopy:
+# migrations must be self-contained.
+class CopyOperationsAndTransfersToMovementsTest < ActiveSupport::TestCase
   setup do
     Movement.delete_all
     RecurrenceRule.delete_all
@@ -15,6 +18,12 @@ class LegacyMovementCopyTest < ActiveSupport::TestCase
     @connection.execute("DELETE FROM operation_withdrawals")
     @connection.execute("DELETE FROM operations")
     @connection.execute("DELETE FROM transfers")
+  end
+
+  def run_copy
+    ActiveRecord::Migration.suppress_messages do
+      CopyOperationsAndTransfersToMovements.new.migrate(:up)
+    end
   end
 
   def insert_operation(**attrs)
@@ -51,7 +60,7 @@ class LegacyMovementCopyTest < ActiveSupport::TestCase
     inn = insert_operation(sign: "+", account_id: @other.id, amount: 20)
     orphan = insert_operation(amount: 5, date: "2026-03-16", sign: "-", account_id: nil)
 
-    LegacyMovementCopy.copy_operations
+    run_copy
 
     m_out = Movement.find(out)
     assert_equal @account.id, m_out.from_account_id
@@ -77,7 +86,7 @@ class LegacyMovementCopyTest < ActiveSupport::TestCase
     orphan = insert_operation(amount: 5, date: "2026-03-16", sign: "+", account_id: nil)
     with_account = insert_operation(sign: "-", account_id: @account.id)
 
-    LegacyMovementCopy.copy_operations
+    run_copy
 
     assert_equal "+", Movement.find(orphan)[:sign]
     assert_nil Movement.find(with_account)[:sign]
@@ -87,7 +96,7 @@ class LegacyMovementCopyTest < ActiveSupport::TestCase
     master = insert_operation
     child = insert_operation(source_operation_id: master, date: "2026-04-15", raw_note: "ESSELUNGA")
 
-    LegacyMovementCopy.copy_operations
+    run_copy
 
     m = Movement.find(child)
     assert_equal master, m.source_movement_id
@@ -99,7 +108,7 @@ class LegacyMovementCopyTest < ActiveSupport::TestCase
     op = insert_operation
     t = insert_transfer
 
-    LegacyMovementCopy.copy_all
+    run_copy
 
     m = Movement.find(t + op)
     assert_equal @account.id, m.from_account_id
@@ -112,7 +121,7 @@ class LegacyMovementCopyTest < ActiveSupport::TestCase
 
   test "after the copy new movements get ids above the copied ones" do
     insert_operation
-    LegacyMovementCopy.copy_all
+    run_copy
     max_copied = Movement.maximum(:id)
 
     m = Movement.create!(amount: 1, date: Date.new(2026, 5, 1), user: @user,

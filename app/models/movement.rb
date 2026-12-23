@@ -33,7 +33,7 @@ class Movement < ApplicationRecord
   validate :at_least_one_side_or_category
   validate :accounts_must_differ
   validate :from_account_balance_stays_non_negative
-  validate :accounts_open_at_movement_date, on: :create
+  validate :accounts_open_at_movement_date
   validate :sign_consistency
   validate :type_must_be_enabled
 
@@ -62,8 +62,10 @@ class Movement < ApplicationRecord
   # Operation-compatible readers: the operations facade and the recurrence
   # code use them, so the legacy interface keeps working on movements.
   # sign comes from the stored column for orphans, otherwise from the sides.
+  # Both-sides rows (transfers) have no operation sign.
   def sign
     return self[:sign] if self[:sign].present?
+    return nil if transfer?
     return "-" if from_account_id.present?
     return "+" if to_account_id.present?
 
@@ -99,6 +101,29 @@ class Movement < ApplicationRecord
 
   before_validation :derive_from_target_balance, if: -> { target_balance.present? }
 
+  # Maps an operation-form sign + account onto the movement sides: "-" exits
+  # from the account, "+" enters it, a nil account is an orphan that keeps the
+  # stored sign. Single source of truth for the operations facade, the API
+  # input and the MCP tools. Returns [from_account_id, to_account_id, sign].
+  def self.sides_for(sign, account_id)
+    return [nil, nil, sign] if account_id.nil?
+    return [nil, account_id, nil] if sign == "+"
+
+    [account_id, nil, nil]
+  end
+
+  # Builds the realized occurrence of a recurring master at a date, copying
+  # every propagated attribute. Used by materialize_due! and by realize.
+  def self.build_occurrence(master, date)
+    new(
+      note: master.note, raw_note: master.raw_note, amount: master.amount,
+      type_id: master.type_id, user_id: master.user_id,
+      from_account_id: master.from_account_id, to_account_id: master.to_account_id,
+      sign: master.orphan? ? master[:sign] : nil,
+      date: date, source_movement_id: master.id
+    )
+  end
+
   # Balance of an account at a date, computed from movements only.
   # Movements before the account opening date never count, and a date before
   # the opening date yields the opening balance itself.
@@ -133,8 +158,7 @@ class Movement < ApplicationRecord
   # A type with at least one cost-direction movement is a spending category:
   # its refunds are not income. Only pure-income types count as income.
   def self.spending_type_ids
-    where.not(type_id: nil).joins(DIRECTION_JOINS)
-         .where("#{SIGNED_AMOUNT_SQL} > 0").distinct.pluck(:type_id)
+    stats_scope.where("#{SIGNED_AMOUNT_SQL} > 0").distinct.pluck(:type_id)
   end
 
   # Turns every occurrence of an active rule whose date has passed (<= today)
@@ -153,13 +177,7 @@ class Movement < ApplicationRecord
       Repeatable.occurrence_dates(rule.rule, master.start_date, today).each do |d|
         next if realized.include?([master.id, d])
 
-        movement = new(
-          note: master.note, raw_note: master.raw_note, amount: master.amount,
-          type_id: master.type_id, user_id: master.user_id,
-          from_account_id: master.from_account_id, to_account_id: master.to_account_id,
-          sign: master.orphan? ? master[:sign] : nil,
-          date: d, source_movement_id: master.id
-        )
+        movement = build_occurrence(master, d)
         begin
           if movement.save
             created << movement
@@ -263,7 +281,11 @@ class Movement < ApplicationRecord
 
   # ActionCable payload on the operations channel, same shape the frontend
   # store already consumes, with the facade readers for sign and account.
+  # Only operation-kind rows are broadcast: transfer-kind rows keep their own
+  # list, invalidated by the cache stamp.
   def self.broadcast_change(movement, method)
+    return unless movement.operation?
+
     payload = facade_json(movement)
     ActionCable.server.broadcast "operations",
                                  { message: payload.merge("has_recurrence_rule" => movement.recurrence_rule.present?),
@@ -322,9 +344,9 @@ class Movement < ApplicationRecord
   end
 
   def at_least_one_side_or_category
-    return if from_account_id.present? || to_account_id.present? || type_id.present?
+    return if from_account_id.present? || to_account_id.present? || type_id.present? || self[:sign].present?
 
-    errors.add(:base, "serve almeno un conto o una categoria")
+    errors.add(:base, "serve almeno un conto, una categoria o un segno")
   end
 
   def accounts_must_differ
@@ -341,8 +363,11 @@ class Movement < ApplicationRecord
     errors.add(:from_account_id, "saldo del conto di uscita insufficiente") if projected.negative?
   end
 
+  # Historical rows dated before the account opening stay updatable: the check
+  # runs on create always, and on update only when the date or the sides change.
   def accounts_open_at_movement_date
     return if date.blank?
+    return if persisted? && !will_save_change_to_date? && !will_save_change_to_from_account_id? && !will_save_change_to_to_account_id?
 
     [from_account, to_account].compact.each do |account|
       next if account.opening_date.blank? || date >= account.opening_date

@@ -28,12 +28,22 @@ class RepeatableTest < ActiveSupport::TestCase
   test "creating a master at its own date materializes no children and broadcasts nothing" do
     payloads = []
     before = Movement.count
+    master = nil
     ActionCable.server.stub(:broadcast, ->(_stream, data) { payloads << data }) do
-      create_master
+      master = create_master
     end
 
     assert_equal before + 1, Movement.count
     assert_empty payloads
+
+    # the repeat params map onto the stored rule JSON
+    rule = master.recurrence_rule
+    assert rule, "expected a persisted recurrence rule"
+    assert rule.active?
+    assert_equal 1, rule.rule["interval"]
+    assert_equal 3, rule.rule["type"]
+    assert_equal 15, rule.rule["day_of_month"]
+    assert_equal "2026-07-15", rule.rule["last_date"]
   end
 
   test "repeat=0 on update deactivates the rule without deleting it" do

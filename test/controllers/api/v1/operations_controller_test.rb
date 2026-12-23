@@ -164,4 +164,18 @@ class ApiV1OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :created
     assert_equal cash.id, Movement.order(:id).last.account_id
   end
+
+  test "create without account makes an orphan movement that keeps the sign" do
+    assert_difference("Movement.count") do
+      post "/api/v1/operations", params: { amount: 15, type: @type.name, sign: "-" }, headers: @headers, as: :json
+    end
+    assert_response :created
+    op = Movement.order(:id).last
+    assert op.orphan?
+    assert_equal "-", op.sign
+    assert_nil op.account_id
+    json = JSON.parse(response.body)
+    assert_equal "-", json["sign"]
+    assert_nil json["account"]
+  end
 end

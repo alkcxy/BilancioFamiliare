@@ -129,8 +129,8 @@ class TypesControllerTest < ActionDispatch::IntegrationTest
   test "update broadcasts to operations channel" do
     Movement.create!(from_account: accounts(:one), type: @type, user: @user, amount: 10, date: Date.new(2016, 3, 15))
     Movement.create!(from_account: accounts(:one), type: @type, user: @user, amount: 10, date: Date.new(2017, 3, 15))
-    # one broadcast per distinct year of the type's movements
-    expected = Movement.where(type_id: @type.id).select(:year).distinct.count
+    # one broadcast per distinct year of the type's operation-kind movements
+    expected = Movement.operations.where(type_id: @type.id).select(:year).distinct.count
     assert_broadcasts("operations", expected) do
       patch type_path(id: @type.id), params: { type: { name: @type.name, description: @type.description } }, headers: @headers, as: :json
     end
@@ -138,14 +138,18 @@ class TypesControllerTest < ActionDispatch::IntegrationTest
 
   test "destroy broadcasts to operations channel" do
     # an operation-kind movement (deleted with the type) and a categorized
-    # transfer (survives with type_id nullified): one broadcast per year each
-    Movement.create!(from_account: accounts(:one), type: @type, user: @user, amount: 10, date: Date.new(2016, 3, 15))
-    Movement.create!(from_account: accounts(:one), to_account: accounts(:two), type: @type, user: @user, amount: 10, date: Date.new(2017, 3, 15))
-    expected = Movement.operations.where(type_id: @type.id).distinct.pluck(:year).size +
-               Movement.transfers.where(type_id: @type.id).distinct.pluck(:year).size
-    assert_broadcasts("operations", expected) do
+    # transfer (survives with type_id nullified, refetched on the cache stamp)
+    operation = Movement.create!(from_account: accounts(:one), type: @type, user: @user, amount: 10, date: Date.new(2016, 3, 15))
+    transfer = Movement.create!(from_account: accounts(:one), to_account: accounts(:two), type: @type, user: @user, amount: 10, date: Date.new(2017, 3, 15))
+    assert_broadcasts("operations", 1) do
       delete type_path(id: @type.id), headers: @headers, as: :json
     end
+    assert_response :no_content
+    # DB side effects: the operation-kind movement is deleted, the categorized
+    # transfer survives without the category
+    assert_not Movement.exists?(operation.id)
+    assert transfer.reload.type_id.nil?
+    assert_not Type.exists?(@type.id)
   end
 
   test "type JSON exposes disabled and income flags" do

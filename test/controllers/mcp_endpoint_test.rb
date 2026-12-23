@@ -227,6 +227,47 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     assert_includes tool_text, "non trovata"
   end
 
+  test "bilancio_update_operation maps account and sign onto the movement sides" do
+    session = open_session
+    op = Movement.create!(from_account: accounts(:one), to_account: nil, amount: 10, type_id: @type.id, user_id: @user.id,
+                          date: Date.new(2026, 3, 10), note: "prima")
+    # flip direction on the same account: debit becomes credit
+    rpc("tools/call", params: { name: "bilancio_update_operation",
+                                arguments: { id: op.id, sign: "+" } }, session: session)
+    assert_equal false, JSON.parse(response.body).dig("result", "isError")
+    op.reload
+    assert_equal "+", op.sign
+    assert_nil op.from_account_id
+    assert_equal accounts(:one).id, op.to_account_id
+
+    # move the movement to another account keeping the direction
+    rpc("tools/call", params: { name: "bilancio_update_operation",
+                                arguments: { id: op.id, account: accounts(:two).name } }, session: session)
+    assert_equal false, JSON.parse(response.body).dig("result", "isError")
+    op.reload
+    assert_equal "+", op.sign
+    assert_equal accounts(:two).id, op.to_account_id
+  end
+
+  test "bilancio_list_operations filters by sign direction" do
+    session = open_session
+    debit = Movement.create!(from_account: accounts(:one), to_account: nil, amount: 42, type_id: @type.id, user_id: @user.id,
+                             date: Date.new(2026, 3, 10), note: "uscita")
+    credit = Movement.create!(from_account: nil, to_account: accounts(:one), amount: 77, type_id: @type.id, user_id: @user.id,
+                              date: Date.new(2026, 3, 11), note: "entrata")
+    rpc("tools/call", params: { name: "bilancio_list_operations",
+                                arguments: { year: 2026, month: 3, sign: "-" } }, session: session)
+    rows = JSON.parse(tool_text)
+    assert(rows.any? { |r| r["id"] == debit.id })
+    assert_not(rows.any? { |r| r["id"] == credit.id })
+
+    rpc("tools/call", params: { name: "bilancio_list_operations",
+                                arguments: { year: 2026, month: 3, sign: "+" } }, session: session)
+    rows = JSON.parse(tool_text)
+    assert(rows.any? { |r| r["id"] == credit.id })
+    assert_not(rows.any? { |r| r["id"] == debit.id })
+  end
+
   test "bilancio_add_transfer creates transfers, adjustments and validates input" do
     session = open_session
     assert_difference("Movement.count") do

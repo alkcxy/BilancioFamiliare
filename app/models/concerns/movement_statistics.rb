@@ -28,13 +28,12 @@ module MovementStatistics
   class_methods do
     # Base scope for statistics: only movements with a category, with the
     # account joins needed by SIGNED_AMOUNT_SQL. Callers add their filters.
-    def stats_scope
-      where.not(type_id: nil).joins(DIRECTION_JOINS)
+    def stats_scope(relation = all)
+      relation.where.not(type_id: nil).joins(DIRECTION_JOINS)
     end
 
     def net_spending(relation, spending_type_ids)
-      relation.where.not(type_id: nil).joins(DIRECTION_JOINS)
-              .where(type_id: spending_type_ids).sum(SIGNED_AMOUNT_SQL).to_f
+      stats_scope(relation).where(type_id: spending_type_ids).sum(SIGNED_AMOUNT_SQL).to_f
     end
 
     # Same net spending as legacy, grouped per master type.
@@ -125,11 +124,17 @@ module MovementStatistics
       end
     end
 
+    # Latest dated limit entry valid at (year, month): the newest entry whose
+    # (year, month) is not after the given one.
+    def limit_entry_at(type, year, month)
+      limit_entries(type).select { |x| x[:year] < year || (x[:year] == year && x[:month] <= month) }
+                         .max_by { |x| [x[:year], x[:month]] }
+    end
+
     # effective monthly limit at (year, month): latest dated entry valid from its
     # (year, month) onward, spending_roof as fallback
     def effective_monthly_limit(type, year, month)
-      e = limit_entries(type).select { |x| x[:year] < year || (x[:year] == year && x[:month] <= month) }
-                             .max_by { |x| [x[:year], x[:month]] }
+      e = limit_entry_at(type, year, month)
       e ? e[:amount] : type.spending_roof&.to_f
     end
 
@@ -184,24 +189,21 @@ module MovementStatistics
 
     # Movements in income direction (negative signed amount) of types that are
     # not spending categories. Internal movements never count.
-    def income_scope(spending_type_ids)
-      where.not(type_id: nil).joins(DIRECTION_JOINS)
-           .where.not(type_id: spending_type_ids)
-           .where("#{SIGNED_AMOUNT_SQL} < 0")
+    def income_scope(spending_type_ids, relation = all)
+      stats_scope(relation)
+        .where.not(type_id: spending_type_ids)
+        .where("#{SIGNED_AMOUNT_SQL} < 0")
     end
 
     # Sum of the amounts of the income-direction movements of the relation.
     def income_sum(relation, spending_type_ids)
-      rel = relation.where.not(type_id: nil).joins(DIRECTION_JOINS)
-                    .where.not(type_id: spending_type_ids)
-                    .where("#{SIGNED_AMOUNT_SQL} < 0")
-      -rel.sum(SIGNED_AMOUNT_SQL).to_f
+      -income_scope(spending_type_ids, relation).sum(SIGNED_AMOUNT_SQL).to_f
     end
 
-    # Trailing 12 months: the window ends in the current month when it already
-    # has income booked, otherwise in the previous month (a partial month
-    # without income would lower the average).
-    def avg_monthly_income_12m(today, spending_type_ids)
+    # End of the trailing-12m window: the current month when it already has
+    # income booked, otherwise the previous month (a partial month without
+    # income would lower the average). Returns the year*12+month index.
+    def trailing_window_end(today, spending_type_ids)
       cy = today.year
       cm = today.month
       has_income_this_month = income_scope(spending_type_ids).where(year: cy, month: cm).exists?
@@ -210,7 +212,12 @@ module MovementStatistics
                             else
                               (cm == 1 ? [cy - 1, 12] : [cy, cm - 1])
                             end
-      end_idx = end_year * 12 + end_month
+      end_year * 12 + end_month
+    end
+
+    # Trailing 12 months average of the income-direction movements.
+    def avg_monthly_income_12m(today, spending_type_ids)
+      end_idx = trailing_window_end(today, spending_type_ids)
       income_12m = income_scope(spending_type_ids)
                    .where("year * 12 + month BETWEEN ? AND ?", end_idx - 11, end_idx)
                    .sum(SIGNED_AMOUNT_SQL)
@@ -321,8 +328,7 @@ module MovementStatistics
     def spending_top_entry(type, total, year_avg, ref_date, _year, base)
       roof_val = effective_monthly_limit(type, ref_date.year, ref_date.month)
       roof_val = nil if roof_val.present? && roof_val.negative?
-      entry_at = limit_entries(type).select { |x| x[:year] < ref_date.year || (x[:year] == ref_date.year && x[:month] <= ref_date.month) }
-                                    .max_by { |x| [x[:year], x[:month]] }
+      entry_at = limit_entry_at(type, ref_date.year, ref_date.month)
       roof_from = entry_at ? format("%04d-%02d", entry_at[:year], entry_at[:month]) : nil
       over = !base.nil? && total > base
       {
@@ -477,8 +483,7 @@ module MovementStatistics
       year = date.year
       month = date.month
       cost_scope = lambda { |rel|
-        rel.where.not(type_id: nil).joins(DIRECTION_JOINS)
-           .where(type_id: type.id).where("#{SIGNED_AMOUNT_SQL} > 0")
+        stats_scope(rel).where(type_id: type.id).where("#{SIGNED_AMOUNT_SQL} > 0")
       }
       month_ops = cost_scope.call(by_month(year, month))
       year_ops = cost_scope.call(where(year: year))
@@ -488,8 +493,7 @@ module MovementStatistics
       total_year = (year_ops.sum(SIGNED_AMOUNT_SQL) + amount).to_f
       max_month = [year_ops.maximum(:month) || month, month].max
       avg_month = (total_year / max_month).round(2)
-      entry_at = limit_entries(type).select { |x| x[:year] < year || (x[:year] == year && x[:month] <= month) }
-                                    .max_by { |x| [x[:year], x[:month]] }
+      entry_at = limit_entry_at(type, year, month)
       limit = entry_at ? { amount: entry_at[:amount].round(2), from: format("%04d-%02d", entry_at[:year], entry_at[:month]) } : nil
       roof = type.spending_roof&.to_f
       cap = nil
@@ -514,21 +518,17 @@ module MovementStatistics
 
       cy = today.year
       cm = today.month
-      has_income_this_month = income_scope(spending_ids).where(year: cy, month: cm).exists?
-      end_year, end_month = if has_income_this_month
-                              [cy, cm]
-                            else
-                              (cm == 1 ? [cy - 1, 12] : [cy, cm - 1])
-                            end
-      end_idx = end_year * 12 + end_month
+      end_idx = trailing_window_end(today, spending_ids)
       start_idx = end_idx - 11
 
       master_ids = RecurrenceRule.where(active: true).pluck(:operation_id)
       # masters with an active rule and their realized occurrences are projected
-      # via the rule, so they are excluded from the historical average
+      # via the rule, so they are excluded from the historical average.
+      # The raw NOT IN clause is skipped with no active rules: an empty array
+      # sanitizes to NOT IN (NULL), which is never true in MySQL.
       window = where("year * 12 + month BETWEEN ? AND ?", start_idx, end_idx)
                .where.not(id: master_ids)
-               .where("source_movement_id IS NULL OR source_movement_id NOT IN (?)", master_ids)
+      window = window.where("source_movement_id IS NULL OR source_movement_id NOT IN (?)", master_ids) if master_ids.any?
       avg_spending_by_type = signed_sums_grouped(
         window.where(type_id: spending_ids).where("#{SIGNED_AMOUNT_SQL} > 0"), "movements.type_id"
       ).transform_values { |v| v / 12.0 }
@@ -613,8 +613,8 @@ module MovementStatistics
     # value is read back as nil. Wrap the relation in a derived table with a
     # short alias instead. Ungrouped sums are safe (read positionally).
     def signed_sums_grouped(relation, group_column)
-      inner = relation.where.not(type_id: nil).joins(DIRECTION_JOINS)
-                      .select("movements.type_id AS type_id, #{group_column} AS grp, (#{SIGNED_AMOUNT_SQL}) AS signed")
+      inner = stats_scope(relation)
+              .select("movements.type_id AS type_id, #{group_column} AS grp, (#{SIGNED_AMOUNT_SQL}) AS signed")
       connection.select_all("SELECT grp, SUM(signed) AS total FROM (#{inner.to_sql}) sub GROUP BY grp")
                 .to_h { |row| [row["grp"], row["total"].to_f] }
     end

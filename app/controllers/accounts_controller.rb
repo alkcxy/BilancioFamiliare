@@ -45,7 +45,7 @@ class AccountsController < ApplicationController
     return if period.nil?
 
     year, month = period
-    # Query the normalized year/month columns: they are indexed, date is not on movements.
+    # Query the normalized year/month columns: they are indexed.
     scope = month ? { year: year, month: month } : { year: year }
     movements = Movement.where(scope).includes(:from_account, :to_account).to_a
     render json: {
@@ -115,18 +115,16 @@ class AccountsController < ApplicationController
   # DELETE /accounts/1.json
   def destroy
     updated_at = Time.current
-    movements = Movement.where("from_account_id = :id OR to_account_id = :id", id: @account.id)
-                        .includes(:type, :user, :from_account, :to_account).to_a
+    ids = Movement.where("from_account_id = :id OR to_account_id = :id", id: @account.id).pluck(:id)
     @account.destroy # dependent: :nullify clears the sides
-    movements.each { |m| m.reload.update_column(:updated_at, updated_at) }
-    movements.group_by(&:year).each do |year, year_movements|
-      payload = year_movements.map do |m|
-        m.as_json(include: { type: { only: %i[id name spending_roof spending_limit] }, user: { only: %i[id name] } }).merge(
-          "sign" => m.sign,
-          "account_id" => m.account_id,
-          "account" => m.account && { id: m.account.id, name: m.account.name, iban: m.account.iban, kind: m.account.kind }
-        )
-      end
+    # reload through a preloaded scope: per-row reload would drop the includes
+    # and lazy-load type/user/account for every payload row
+    movements = Movement.where(id: ids).includes(:type, :user, :from_account, :to_account).to_a
+    movements.each { |m| m.update_column(:updated_at, updated_at) }
+    # only rows that belong to the operations list after the destroy are
+    # broadcast on the operations channel; the others refetch on the stamp
+    movements.select(&:operation?).group_by(&:year).each do |year, year_movements|
+      payload = year_movements.map { |m| Movement.facade_json(m) }
       ActionCable.server.broadcast "operations", { method: "update", message: payload, max: updated_at.to_i, year: year }
     end
     respond_to do |format|
