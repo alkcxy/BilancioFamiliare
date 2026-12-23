@@ -13,6 +13,9 @@ class CreateMovements < ActiveRecord::Migration[8.1]
       t.text :note
       t.text :raw_note
       t.bigint :source_movement_id
+      # Only legacy orphan movements (no account on either side) carry a sign:
+      # for them the direction is not derivable from the accounts.
+      t.string :sign
 
       t.timestamps
     end

@@ -9,10 +9,12 @@ class Movement < ApplicationRecord
   validates :amount, presence: true, numericality: { greater_than: 0 }
   validates :date, presence: true
   validates :user_id, presence: true
+  validates :sign, inclusion: { in: %w[- +] }, allow_nil: true
   validate :at_least_one_side_or_category
   validate :accounts_must_differ
   validate :from_account_balance_stays_non_negative
   validate :accounts_open_at_movement_date, on: :create
+  validate :sign_consistency
 
   before_save do
     self.year = date.year
@@ -74,6 +76,14 @@ class Movement < ApplicationRecord
       next if account.opening_date.blank? || date >= account.opening_date
 
       errors.add(:base, "il conto #{account.name} non risulta aperto alla data del movimento")
+    end
+  end
+
+  def sign_consistency
+    if from_account_id.nil? && to_account_id.nil?
+      errors.add(:sign, "obbligatorio per i movimenti senza conti") if sign.blank?
+    elsif sign.present?
+      errors.add(:sign, "non va impostato quando e presente un conto")
     end
   end
 end

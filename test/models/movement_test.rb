@@ -34,9 +34,21 @@ class MovementTest < ActiveSupport::TestCase
     assert m.errors[:base].any?
   end
 
-  test "both sides null with a category is valid (legacy orphan operation)" do
-    m = Movement.new(amount: 10, date: Date.current, user: @user, type: @type)
+  test "both sides null with a category and a sign is valid (legacy orphan operation)" do
+    m = Movement.new(amount: 10, date: Date.current, user: @user, type: @type, sign: "-")
     assert m.valid?, m.errors.full_messages.to_sentence
+  end
+
+  test "orphan movement without sign is invalid" do
+    m = Movement.new(amount: 10, date: Date.current, user: @user, type: @type)
+    assert_not m.valid?
+    assert m.errors[:sign].any?
+  end
+
+  test "sign must not be set when an account is present" do
+    m = Movement.new(amount: 10, date: Date.current, user: @user, from_account: @account, sign: "-")
+    assert_not m.valid?
+    assert m.errors[:sign].any?
   end
 
   test "from and to accounts must differ" do
@@ -93,7 +105,7 @@ class MovementTest < ActiveSupport::TestCase
     assert adjustment.adjustment?
     assert_not adjustment.operation?
 
-    orphan = create_movement(from_account: nil, to_account: nil, type: @type)
+    orphan = create_movement(from_account: nil, to_account: nil, type: @type, sign: "-")
     assert orphan.operation?
     assert_not orphan.adjustment?
   end

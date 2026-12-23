@@ -10,11 +10,12 @@ class LegacyMovementCopy
 
   def self.copy_operations(connection = ActiveRecord::Base.connection)
     connection.execute(<<~SQL)
-      INSERT INTO movements (id, from_account_id, to_account_id, type_id, user_id, amount, date, year, month, day, note, raw_note, source_movement_id, created_at, updated_at)
+      INSERT INTO movements (id, from_account_id, to_account_id, type_id, user_id, amount, date, year, month, day, note, raw_note, source_movement_id, sign, created_at, updated_at)
       SELECT id,
              IF(sign = '-', account_id, NULL),
              IF(sign = '+', account_id, NULL),
-             type_id, user_id, amount, date, year, month, day, note, raw_note, source_operation_id, created_at, updated_at
+             type_id, user_id, amount, date, year, month, day, note, raw_note, source_operation_id,
+             IF(account_id IS NULL, sign, NULL), created_at, updated_at
       FROM operations
     SQL
   end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_081513) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_082134) do
   create_table "accounts", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.string "name", null: false
     t.datetime "created_at", null: false
@@ -53,6 +53,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_081513) do
     t.text "note"
     t.text "raw_note"
     t.bigint "source_movement_id"
+    t.string "sign"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["date"], name: "index_movements_on_date"
@@ -209,7 +210,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_081513) do
   add_foreign_key "operations", "accounts"
   add_foreign_key "operations", "types"
   add_foreign_key "operations", "users"
-  add_foreign_key "recurrence_rules", "movements", column: "operation_id"
   add_foreign_key "transfers", "accounts", column: "from_account_id"
   add_foreign_key "transfers", "accounts", column: "to_account_id"
   add_foreign_key "transfers", "users"

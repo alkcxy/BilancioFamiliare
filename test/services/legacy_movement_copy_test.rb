@@ -41,6 +41,21 @@ class LegacyMovementCopyTest < ActiveSupport::TestCase
     assert_nil m_orphan.from_account_id
     assert_nil m_orphan.to_account_id
     assert_equal @type.id, m_orphan.type_id
+    assert_equal "-", m_orphan.sign
+
+    assert_nil m_out.sign
+    assert_nil m_in.sign
+  end
+
+  test "copy operations preserves the sign of orphan operations only" do
+    orphan = Operation.new(amount: 5, date: Date.new(2026, 3, 16), sign: "+", user: @user, type: @type, account: nil)
+    orphan.save!(validate: false)
+    with_account = create_operation(sign: "-", account: @account)
+
+    LegacyMovementCopy.copy_operations
+
+    assert_equal "+", Movement.find(orphan.id).sign
+    assert_nil Movement.find(with_account.id).sign
   end
 
   test "copy operations preserves raw note, source and normalized dates" do
