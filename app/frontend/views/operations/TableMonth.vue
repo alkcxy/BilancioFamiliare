@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { limitAmount } from '../../utils/spendingLimit'
 import { currency } from '../../utils/format'
-import type { AccountKind, CalendarTransfer, Operation } from '../../types'
+import type { CalendarTransfer, Operation } from '../../types'
 
 const props = defineProps<{ operations: Operation[]; transfers?: CalendarTransfer[] }>()
 const emit = defineEmits<{
@@ -32,37 +32,8 @@ function idOf(r: Row): number {
   return r.kind === 'operation' ? r.op.id : (r.t.id ?? 0)
 }
 
-// direction of a transfer, same decisions as the server statistics:
-// to an investment account or out of an account is money leaving the
-// spendable perimeter, from an investment account is money entering,
-// between own spendable accounts is internal
-function directionOf(t: CalendarTransfer): 'out' | 'in' | 'internal' {
-  const fromKind: AccountKind | undefined = t.from_account?.kind
-  const toKind: AccountKind | undefined = t.to_account?.kind
-  if (t.from_account && !t.to_account) return 'out'
-  if (!t.from_account && t.to_account) return 'in'
-  if (fromKind === 'investment') return 'in'
-  if (toKind === 'investment') return 'out'
-  if (!fromKind && !toKind) return t.sign === '+' ? 'in' : 'out'
-  return 'internal'
-}
-
 function pairLabel(t: CalendarTransfer): string {
   return `${t.from_account?.name ?? '—'} → ${t.to_account?.name ?? '—'}`
-}
-
-function transferGroupLabel(t: CalendarTransfer, dir: 'out' | 'in'): string {
-  if (t.type?.name) return t.type.name
-  if (dir === 'out') return toKindIsInvestment(t) ? 'Verso conti investimento' : 'Aggiustamenti in uscita'
-  return fromKindIsInvestment(t) ? 'Da conti investimento' : 'Aggiustamenti in entrata'
-}
-
-function toKindIsInvestment(t: CalendarTransfer): boolean {
-  return t.to_account?.kind === 'investment'
-}
-
-function fromKindIsInvestment(t: CalendarTransfer): boolean {
-  return t.from_account?.kind === 'investment'
 }
 
 function push(map: Map<string, Row[]>, label: string, r: Row) {
@@ -86,35 +57,30 @@ const rows = computed<Row[]>(() => [
   ...(props.transfers ?? []).map((t) => ({ kind: 'transfer' as const, t })),
 ])
 
-// three sections: Uscite, Entrate, Trasferimenti interni. Groups are
-// alphabetical; only rows that genuinely share a category (or an account
-// pair, for internal transfers) share a group and its subtotal.
-const sections = computed(() => {
-  const out = new Map<string, Row[]>()
-  const inn = new Map<string, Row[]>()
-  const internal = new Map<string, Row[]>()
+// one alphabetical flow of groups, no income/expense split: the two account
+// columns already show the direction. Operations group by category; transfers
+// with a category join that category group; transfers without a category
+// group by account pair. Only rows that genuinely share a label share a
+// group and its subtotal.
+const groups = computed<Group[]>(() => {
+  const map = new Map<string, Row[]>()
   for (const r of rows.value) {
     if (r.kind === 'operation') {
-      push(r.op.sign === '-' ? out : inn, r.op.type.name, r)
-      continue
-    }
-    const dir = directionOf(r.t)
-    if (dir === 'internal') {
-      push(internal, pairLabel(r.t), r)
+      push(map, r.op.type.name, r)
     } else {
-      push(dir === 'out' ? out : inn, transferGroupLabel(r.t, dir), r)
+      push(map, r.t.type?.name ?? pairLabel(r.t), r)
     }
   }
-  return { out: toGroups(out), in: toGroups(inn), internal: toGroups(internal) }
+  return toGroups(map)
 })
 
-const outTotal = computed(() => sections.value.out.reduce((acc, g) => acc + g.total, 0))
-const inTotal = computed(() => sections.value.in.reduce((acc, g) => acc + g.total, 0))
-const internalTotal = computed(() => sections.value.internal.reduce((acc, g) => acc + g.total, 0))
+function signTotal(sign: string): number {
+  return props.operations
+    .filter((op) => op.sign === sign)
+    .reduce((acc, op) => acc + Number(op.amount), 0)
+}
 
-const monthBalance = computed(() =>
-  props.operations.reduce((acc, op) => acc + (op.sign === '+' ? Number(op.amount) : -Number(op.amount)), 0),
-)
+const monthBalance = computed(() => signTotal('+') - signTotal('-'))
 
 function firstDebitOp(group: Group): Operation | null {
   for (const r of group.rows) {
@@ -159,12 +125,12 @@ function toName(r: Row): string {
   return r.t.to_account?.name ?? ''
 }
 
-// "+" prefills a similar movement: type and sign for operation groups,
-// accounts and amount of the first row for transfer groups
 function groupHasOperation(group: Group): boolean {
   return group.rows.some((r) => r.kind === 'operation')
 }
 
+// "+" prefills a similar movement: type and sign for groups with operations,
+// accounts and amount of the first row for transfer-only groups
 function plusQuery(group: Group): string {
   const firstOp = group.rows.find((r) => r.kind === 'operation')
   if (firstOp && firstOp.kind === 'operation') {
@@ -215,10 +181,6 @@ function rowDate(r: Row): string {
 function rowId(r: Row): number | null {
   return r.kind === 'operation' ? r.op.id : r.t.id
 }
-
-function categoryBadge(r: Row): string | null {
-  return r.kind === 'transfer' ? (r.t.type?.name ?? null) : null
-}
 </script>
 
 <template>
@@ -238,109 +200,95 @@ function categoryBadge(r: Row): string | null {
       </tr>
     </thead>
 
-    <template v-for="section in [
-      { key: 'out', title: 'Uscite', groups: sections.out, total: outTotal, totalLabel: 'Totale Uscite' },
-      { key: 'in', title: 'Entrate', groups: sections.in, total: inTotal, totalLabel: 'Totale Entrate' },
-      { key: 'internal', title: 'Trasferimenti interni', groups: sections.internal, total: internalTotal, totalLabel: 'Totale Trasferimenti interni' },
-    ]" :key="section.key">
-      <template v-if="section.groups.length">
-        <tbody>
-          <tr><th colspan="11">{{ section.title }}</th></tr>
-        </tbody>
-
-        <tbody v-for="group in section.groups" :key="`${section.key}-${group.label}`">
-          <tr v-for="(r, i) in group.rows" :key="rowKey(r)" :class="rowClass(r, i, group)">
-            <td v-if="i === 0" :rowspan="group.rows.length">
-              {{ group.label }}
-              <router-link
-                :to="plusQuery(group)"
-                class="btn btn-info btn-sm float-end"
-                :title="groupHasOperation(group) ? `Aggiungi ${group.label}` : 'Aggiungi trasferimento simile'"
-              >+</router-link>
-            </td>
-            <td v-if="i === 0" :rowspan="group.rows.length">
-              {{ currency(group.total) }}
-              <template v-if="firstDebitOp(group)?.type.spending_roof">
-                <br />
-                <small v-if="!firstDebitOp(group)!.type.spending_limit || !spendingLimitEntry(firstDebitOp(group)!)">
-                  Tetto: ({{ currency(firstDebitOp(group)!.type.spending_roof) }})
-                </small>
-                <small v-else-if="spendingLimitEntry(firstDebitOp(group)!)">
-                  Tetto: ({{ currency(spendingLimitEntry(firstDebitOp(group)!)!.amount) }})
-                </small>
+    <tbody v-for="group in groups" :key="group.label">
+      <tr v-for="(r, i) in group.rows" :key="rowKey(r)" :class="rowClass(r, i, group)">
+        <td v-if="i === 0" :rowspan="group.rows.length">
+          {{ group.label }}
+          <router-link
+            :to="plusQuery(group)"
+            class="btn btn-info btn-sm float-end"
+            :title="groupHasOperation(group) ? `Aggiungi ${group.label}` : 'Aggiungi trasferimento simile'"
+          >+</router-link>
+        </td>
+        <td v-if="i === 0" :rowspan="group.rows.length">
+          {{ currency(group.total) }}
+          <template v-if="firstDebitOp(group)?.type.spending_roof">
+            <br />
+            <small v-if="!firstDebitOp(group)!.type.spending_limit || !spendingLimitEntry(firstDebitOp(group)!)">
+              Tetto: ({{ currency(firstDebitOp(group)!.type.spending_roof) }})
+            </small>
+            <small v-else-if="spendingLimitEntry(firstDebitOp(group)!)">
+              Tetto: ({{ currency(spendingLimitEntry(firstDebitOp(group)!)!.amount) }})
+            </small>
+          </template>
+        </td>
+        <td>{{ dayOf(r) }}</td>
+        <td>{{ userName(r) }}</td>
+        <td>{{ fromName(r) }}</td>
+        <td>{{ toName(r) }}</td>
+        <td :class="r.kind === 'operation' && r.op.sign === '-' ? 'negative' : ''">{{ currency(amountOf(r)) }}</td>
+        <td>
+          <div v-if="noteOf(r) && !isPlanned(r) && rowId(r)" style="position:relative">
+            <button type="button" class="btn btn-info btn-sm" @click.stop="toggleNote(noteKey(r))">Note</button>
+            <div
+              v-if="activeNote === noteKey(r)"
+              class="card shadow"
+              style="position:absolute;z-index:1050;min-width:200px;max-width:320px;left:0;top:110%"
+            >
+              <div class="card-body p-2">
+                <small style="white-space:pre-wrap">{{ noteOf(r) }}</small>
+              </div>
+            </div>
+          </div>
+        </td>
+        <td colspan="3">
+          <div class="d-flex flex-wrap gap-1 align-items-center">
+            <template v-if="!isPlanned(r) && rowId(r)">
+              <template v-if="r.kind === 'operation'">
+                <router-link :to="`/operations/${r.op.id}`" class="btn btn-primary btn-sm">ℹ</router-link>
+                <router-link :to="`/operations/${r.op.id}/edit`" class="btn btn-warning btn-sm">✏</router-link>
+                <button type="button" class="btn btn-danger btn-sm" @click="emit('destroy', r.op.id)">🗑</button>
               </template>
-            </td>
-            <td>
-              {{ dayOf(r) }}
-              <span v-if="section.key === 'internal' && categoryBadge(r)" class="badge text-bg-light">{{ categoryBadge(r) }}</span>
-            </td>
-            <td>{{ userName(r) }}</td>
-            <td>{{ fromName(r) }}</td>
-            <td>{{ toName(r) }}</td>
-            <td :class="r.kind === 'operation' && r.op.sign === '-' ? 'negative' : ''">{{ currency(amountOf(r)) }}</td>
-            <td>
-              <div v-if="noteOf(r) && !isPlanned(r) && rowId(r)" style="position:relative">
-                <button type="button" class="btn btn-info btn-sm" @click.stop="toggleNote(noteKey(r))">Note</button>
-                <div
-                  v-if="activeNote === noteKey(r)"
-                  class="card shadow"
-                  style="position:absolute;z-index:1050;min-width:200px;max-width:320px;left:0;top:110%"
-                >
-                  <div class="card-body p-2">
-                    <small style="white-space:pre-wrap">{{ noteOf(r) }}</small>
-                  </div>
-                </div>
-              </div>
-            </td>
-            <td colspan="3">
-              <div class="d-flex flex-wrap gap-1 align-items-center">
-                <template v-if="!isPlanned(r) && rowId(r)">
-                  <template v-if="r.kind === 'operation'">
-                    <router-link :to="`/operations/${r.op.id}`" class="btn btn-primary btn-sm">ℹ</router-link>
-                    <router-link :to="`/operations/${r.op.id}/edit`" class="btn btn-warning btn-sm">✏</router-link>
-                    <button type="button" class="btn btn-danger btn-sm" @click="emit('destroy', r.op.id)">🗑</button>
-                  </template>
-                  <template v-else>
-                    <router-link :to="`/transfers/${r.t.id}/edit`" class="btn btn-warning btn-sm" title="Modifica il trasferimento">✏</router-link>
-                    <button type="button" class="btn btn-danger btn-sm" title="Elimina il trasferimento" @click="emit('destroy-transfer', r.t.id!)">🗑</button>
-                  </template>
-                </template>
-                <template v-else-if="isPlanned(r) && masterId(r) != null">
-                  <span class="badge text-bg-secondary" title="Occorrenza prevista dalla ricorrenza">prevista</span>
-                  <router-link
-                    v-if="r.kind === 'operation'"
-                    class="btn btn-warning btn-sm"
-                    title="Modifica dettagli e conferma questa occorrenza"
-                    :to="`/operations/new?from_planned=${masterId(r)}&date=${rowDate(r)}`"
-                  >✏</router-link>
-                  <button
-                    type="button"
-                    class="btn btn-success btn-sm"
-                    :title="r.kind === 'operation' ? 'Conferma come operazione reale' : 'Conferma come trasferimento reale'"
-                    @click="r.kind === 'operation' ? emit('realize', { id: masterId(r)!, date: rowDate(r) }) : emit('realize-transfer', { id: masterId(r)!, date: rowDate(r) })"
-                  >✓</button>
-                  <button
-                    type="button"
-                    class="btn btn-danger btn-sm"
-                    title="Elimina questa occorrenza prevista"
-                    @click="r.kind === 'operation' ? emit('suppress', { id: masterId(r)!, date: rowDate(r) }) : emit('suppress-transfer', { id: masterId(r)!, date: rowDate(r) })"
-                  >🗑</button>
-                </template>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-
-        <tbody>
-          <tr>
-            <th colspan="2">{{ section.totalLabel }}: {{ currency(section.total) }}</th>
-            <th colspan="9"></th>
-          </tr>
-        </tbody>
-      </template>
-    </template>
+              <template v-else>
+                <router-link :to="`/transfers/${r.t.id}/edit`" class="btn btn-warning btn-sm" title="Modifica il trasferimento">✏</router-link>
+                <button type="button" class="btn btn-danger btn-sm" title="Elimina il trasferimento" @click="emit('destroy-transfer', r.t.id!)">🗑</button>
+              </template>
+            </template>
+            <template v-else-if="isPlanned(r) && masterId(r) != null">
+              <span class="badge text-bg-secondary" title="Occorrenza prevista dalla ricorrenza">prevista</span>
+              <router-link
+                v-if="r.kind === 'operation'"
+                class="btn btn-warning btn-sm"
+                title="Modifica dettagli e conferma questa occorrenza"
+                :to="`/operations/new?from_planned=${masterId(r)}&date=${rowDate(r)}`"
+              >✏</router-link>
+              <button
+                type="button"
+                class="btn btn-success btn-sm"
+                :title="r.kind === 'operation' ? 'Conferma come operazione reale' : 'Conferma come trasferimento reale'"
+                @click="r.kind === 'operation' ? emit('realize', { id: masterId(r)!, date: rowDate(r) }) : emit('realize-transfer', { id: masterId(r)!, date: rowDate(r) })"
+              >✓</button>
+              <button
+                type="button"
+                class="btn btn-danger btn-sm"
+                title="Elimina questa occorrenza prevista"
+                @click="r.kind === 'operation' ? emit('suppress', { id: masterId(r)!, date: rowDate(r) }) : emit('suppress-transfer', { id: masterId(r)!, date: rowDate(r) })"
+              >🗑</button>
+            </template>
+          </div>
+        </td>
+      </tr>
+    </tbody>
 
     <tbody>
+      <tr>
+        <th colspan="2">Totale Spese: {{ currency(signTotal('-')) }}</th>
+        <th colspan="9"></th>
+      </tr>
+      <tr>
+        <th colspan="2">Totale Entrate: {{ currency(signTotal('+')) }}</th>
+        <th colspan="9"></th>
+      </tr>
       <tr>
         <th>Saldo</th>
         <th>{{ currency(monthBalance) }}</th>

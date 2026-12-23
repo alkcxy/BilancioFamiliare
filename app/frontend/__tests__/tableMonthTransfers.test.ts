@@ -81,43 +81,52 @@ function rowWith(wrapper: ReturnType<typeof mountTable>, ...texts: string[]) {
   return row
 }
 
-describe('TableMonth a gruppi', () => {
+describe('TableMonth a gruppi alfabetici', () => {
   it('has the agreed columns', () => {
     const wrapper = mountTable()
     const headers = wrapper.findAll('thead th').map((th) => th.text())
     expect(headers).toEqual(['Tipo', 'Subtotale', 'Giorno', 'Utente', 'Conto in uscita', 'Conto in entrata', 'Importo', 'Note', ''])
   })
 
-  it('has the three sections in order: Uscite, Entrate, Trasferimenti interni', () => {
+  it('has no income/expense section split: the account columns show the direction', () => {
     const wrapper = mountTable()
     const headers = wrapper.findAll('th').map((th) => th.text())
-    const iOut = headers.findIndex((t) => t === 'Uscite')
-    const iIn = headers.findIndex((t) => t === 'Entrate')
-    const iInternal = headers.findIndex((t) => t === 'Trasferimenti interni')
-    expect(iOut).toBeGreaterThanOrEqual(0)
-    expect(iIn).toBeGreaterThan(iOut)
-    expect(iInternal).toBeGreaterThan(iIn)
+    expect(headers).not.toContain('Uscite')
+    expect(headers).not.toContain('Entrate')
+    expect(headers).not.toContain('Trasferimenti interni')
   })
 
-  it('sorts groups alphabetically and puts each movement in the right group', () => {
+  it('sorts all groups alphabetically in one flow', () => {
     const wrapper = mountTable()
     const labels = groupFirstRows(wrapper).map((r) => r.findAll('td')[0].text())
-    expect(labels).toHaveLength(5)
+    expect(labels).toHaveLength(6)
     expect(labels[0]).toContain('Alimentari')
-    expect(labels[1]).toContain('Investimenti')
-    expect(labels[2]).toContain('Verso conti investimento')
-    expect(labels[3]).toContain('Stipendio')
-    expect(labels[4]).toContain('Conto UniCredit → Contanti')
+    expect(labels[1]).toContain('Conto UniCredit → Contanti')
+    expect(labels[2]).toContain('Conto UniCredit → Moneyfarm')
+    expect(labels[3]).toContain('Investimenti')
+    expect(labels[4]).toContain('Risparmio')
+    expect(labels[5]).toContain('Stipendio')
   })
 
   it('shows the group subtotal on the first row of each group', () => {
     const wrapper = mountTable()
     const subtotals = groupFirstRows(wrapper).map((r) => r.findAll('td')[1].text())
     expect(subtotals[0]).toContain('50,00')    // Alimentari: 30 + 20
-    expect(subtotals[1]).toContain('500,00')   // Investimenti: 200 + 100 + 200
-    expect(subtotals[2]).toContain('350,00')   // Verso conti investimento
-    expect(subtotals[3]).toContain('1000,00')  // Stipendio
-    expect(subtotals[4]).toContain('190,00')   // coppia N26 -> Contanti: 100 + 50 + 40
+    expect(subtotals[1]).toContain('150,00')   // coppia N26 -> Contanti: 100 + 50
+    expect(subtotals[2]).toContain('350,00')   // coppia N26 -> Moneyfarm
+    expect(subtotals[3]).toContain('500,00')   // Investimenti: 200 + 100 + 200
+    expect(subtotals[4]).toContain('40,00')    // Risparmio
+    expect(subtotals[5]).toContain('1000,00')  // Stipendio
+  })
+
+  it('puts categorized transfers in their category group, also when internal', () => {
+    const wrapper = mountTable()
+    // the internal transfer with category Risparmio stays in the Risparmio group
+    const risparmio = rowWith(wrapper, 'Risparmio', '40,00')
+    expect(risparmio.findAll('td').length).toBe(9)
+    // the uncategorized internal transfers stay in the account-pair group
+    const prelievo = rowWith(wrapper, 'Contanti', '100,00')
+    expect(prelievo.findAll('td').length).toBe(9)
   })
 
   it('sorts rows by day inside each group', () => {
@@ -141,14 +150,6 @@ describe('TableMonth a gruppi', () => {
     expect(stipendio[5].text()).toBe('Conto UniCredit')
   })
 
-  it('shows the category badge on internal transfer rows that have one', () => {
-    const wrapper = mountTable()
-    const badged = rowWith(wrapper, 'Risparmio')
-    expect(badged.text()).toContain('40,00')
-    const plain = rowWith(wrapper, 'Contanti', '100,00')
-    expect(plain.text()).not.toContain('Risparmio')
-  })
-
   it('marks planned rows like the operations table: prevista badge near the buttons', () => {
     const wrapper = mountTable()
     const planned = rowWith(wrapper, 'prevista')
@@ -161,8 +162,9 @@ describe('TableMonth a gruppi', () => {
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
     expect(hrefs).toContain('/operations/new?type_id=1&sign=-')
     expect(hrefs).toContain('/operations/new?type_id=5&sign=-')
-    expect(hrefs).toContain('/transfers/new?from=1&to=3&amount=350')
     expect(hrefs).toContain('/transfers/new?from=1&to=2&amount=100')
+    expect(hrefs).toContain('/transfers/new?from=1&to=3&amount=350')
+    expect(hrefs).toContain('/transfers/new?from=1&to=2&amount=40')
   })
 
   it('emits operation and transfer events with the right payloads', async () => {
@@ -192,6 +194,14 @@ describe('TableMonth a gruppi', () => {
     expect(wrapper.find('.card.shadow').text()).toContain('prelievo')
   })
 
+  it('keeps the footer totals', () => {
+    const wrapper = mountTable()
+    const text = wrapper.text()
+    expect(text).toContain('Totale Spese')
+    expect(text).toContain('Totale Entrate')
+    expect(text).toContain('Saldo')
+  })
+
   it('sums group subtotals numerically even if amounts arrive as strings', () => {
     const stringAmounts = TRANSFERS.map((t) => ({ ...t, amount: String(t.amount) as unknown as number }))
     const stringOps = OPERATIONS.map((o) => ({ ...o, amount: String(o.amount) as unknown as number }))
@@ -199,11 +209,5 @@ describe('TableMonth a gruppi', () => {
     const text = wrapper.text()
     expect(text).toContain('50,00')
     expect(text).not.toContain('03020')
-  })
-
-  it('renders no internal section when there are no internal transfers', () => {
-    const onlyInvestment = TRANSFERS.filter((t) => t.to_account?.kind === 'investment')
-    const wrapper = mountTable(onlyInvestment)
-    expect(wrapper.text()).not.toContain('Trasferimenti interni')
   })
 })
