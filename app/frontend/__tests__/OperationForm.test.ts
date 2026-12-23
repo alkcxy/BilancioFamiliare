@@ -562,3 +562,74 @@ describe('inactive categories', () => {
     })
   })
 })
+
+describe('create mode: esclusione date dalla ricorrenza', () => {
+  beforeEach(() => {
+    mocks.route.params = {}
+    mocks.route.query = {}
+  })
+
+  const repeaterStub = {
+    props: ['suppressed'],
+    emits: ['suppress', 'unsuppress', 'update:repeat'],
+    template: `<div>
+      <button class="stub-rep" @click="$emit('update:repeat', 1)">rep</button>
+      <button class="stub-sup" @click="$emit('suppress', '2027-02-15')">s</button>
+      <button class="stub-unsup" @click="$emit('unsuppress', '2027-02-15')">u</button>
+      <span class="stub-suppressed">{{ (suppressed || []).join(',') }}</span>
+    </div>`,
+  }
+
+  async function mountCreateForm() {
+    const wrapper = mount(OperationForm, {
+      global: { stubs: { FormRepeater: repeaterStub, RouterLink: { template: '<a><slot /></a>' } } },
+    })
+    await flushPromises()
+    return wrapper
+  }
+
+  async function fillAndSubmit(wrapper: Awaited<ReturnType<typeof mountCreateForm>>) {
+    await wrapper.find('#op-date').setValue('2027-01-15')
+    await wrapper.find('#op-type').setValue('Alimentari')
+    await wrapper.find('#op-sign').setValue('-')
+    await wrapper.find('#op-amount').setValue('20')
+    await wrapper.find('#op-account').setValue('7')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+  }
+
+  it('tiene le date escluse in locale, senza chiamare l endpoint, e le invia come suppressed_dates', async () => {
+    const wrapper = await mountCreateForm()
+
+    await wrapper.find('.stub-rep').trigger('click')
+    await wrapper.find('.stub-sup').trigger('click')
+    await nextTick()
+
+    expect(mocks.opSuppress).not.toHaveBeenCalled()
+    expect(wrapper.find('.stub-suppressed').text()).toBe('2027-02-15')
+
+    await fillAndSubmit(wrapper)
+
+    expect(mocks.opPost).toHaveBeenCalledWith(
+      expect.objectContaining({ repeat: 1, suppressed_dates: ['2027-02-15'] }),
+    )
+  })
+
+  it('ripristinare una data esclusa in creazione la toglie dalla lista locale', async () => {
+    const wrapper = await mountCreateForm()
+
+    await wrapper.find('.stub-rep').trigger('click')
+    await wrapper.find('.stub-sup').trigger('click')
+    await wrapper.find('.stub-unsup').trigger('click')
+    await nextTick()
+
+    expect(mocks.opUnsuppress).not.toHaveBeenCalled()
+    expect(wrapper.find('.stub-suppressed').text()).toBe('')
+
+    await fillAndSubmit(wrapper)
+
+    expect(mocks.opPost).toHaveBeenCalledWith(
+      expect.objectContaining({ repeat: 1, suppressed_dates: [] }),
+    )
+  })
+})

@@ -6,7 +6,7 @@ module Repeatable
 
   included do
     attr_accessor :repeat, :interval_repeat, :type_repeat, :week_repeat, :wday_repeat, :last_date_repeat, :day_of_month_repeat
-    attr_accessor :planned, :recurrence_master_id
+    attr_accessor :planned, :recurrence_master_id, :suppressed_dates
 
     has_one :recurrence_rule, dependent: :destroy
 
@@ -134,6 +134,7 @@ module Repeatable
         # merge over the stored rule: server-managed keys (e.g. suppressed) survive a re-save
         recurrence_rule.update!(rule: recurrence_rule.rule.merge(rule), active: true)
       else
+        rule["suppressed"] = normalized_suppressed_dates if suppressed_dates.present?
         create_recurrence_rule!(rule: rule, active: true)
       end
       # occurrences whose date has already passed become real immediately
@@ -141,5 +142,13 @@ module Repeatable
     elsif recurrence_rule&.active?
       recurrence_rule.update!(active: false)
     end
+  end
+
+  def normalized_suppressed_dates
+    Array(suppressed_dates).filter_map do |d|
+      Date.parse(d.to_s).to_s
+    rescue ArgumentError, TypeError
+      nil
+    end.uniq
   end
 end

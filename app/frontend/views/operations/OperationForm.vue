@@ -36,6 +36,8 @@ const note = ref('')
 const sourceOperationId = ref<number | null>(null)
 // suppressed occurrence dates of the persisted rule (for the preview)
 const suppressedDates = ref<string[]>([])
+// dates excluded locally while creating, before any rule is persisted
+const createSuppressedDates = ref<string[]>([])
 // already-realized occurrences of the rule (shown as links in the preview)
 const realizedDates = ref<{ id: number; date: string }[]>([])
 
@@ -258,9 +260,20 @@ onMounted(async () => {
 
 })
 
+const effectiveSuppressedDates = computed(() =>
+  isEdit.value || sourceOperationId.value ? suppressedDates.value : createSuppressedDates.value,
+)
+
 async function ruleDateAction(action: 'suppress' | 'unsuppress', date: string) {
   const id = isEdit.value ? Number(route.params.id) : sourceOperationId.value
-  if (!id) return
+  if (!id) {
+    if (action === 'suppress') {
+      if (!createSuppressedDates.value.includes(date)) createSuppressedDates.value.push(date)
+    } else {
+      createSuppressedDates.value = createSuppressedDates.value.filter((d) => d !== date)
+    }
+    return
+  }
   try {
     const res = await operationService[action](id, date)
     suppressedDates.value = res.suppressed
@@ -309,6 +322,7 @@ async function submit() {
     if (dayOfMonthRepeat.value !== '') {
       payload.day_of_month_repeat = dayOfMonthRepeat.value
     }
+    if (!isEdit.value) payload.suppressed_dates = createSuppressedDates.value
   }
 
   try {
@@ -346,7 +360,7 @@ async function submit() {
         :wday-repeat="wdayRepeat"
         :last-date-repeat="lastDateRepeat"
         :day-of-month-repeat="dayOfMonthRepeat"
-        :suppressed="suppressedDates"
+        :suppressed="effectiveSuppressedDates"
         :realized="realizedDates"
         @unsuppress="unsuppress"
         @suppress="suppressDate"

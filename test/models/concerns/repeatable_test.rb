@@ -221,4 +221,23 @@ class RepeatableTest < ActiveSupport::TestCase
       assert_empty Operation.planned_occurrences(from_date: Date.new(2026, 1, 1), to_date: Date.new(2026, 12, 31))
     end
   end
+
+  test "create with suppressed_dates persists them in the rule and skips those occurrences" do
+    op = create_master(suppressed_dates: %w[2026-03-15 2026-05-15])
+    assert_equal %w[2026-03-15 2026-05-15], op.reload.recurrence_rule.rule["suppressed"]
+    dates = op.occurrence_dates(Date.new(2026, 12, 31)).map(&:to_s)
+    assert_equal %w[2026-02-15 2026-04-15 2026-06-15 2026-07-15], dates
+  end
+
+  test "create with suppressed_dates ignores unparseable dates" do
+    op = create_master(suppressed_dates: ["not-a-date", "2026-03-15"])
+    assert_equal %w[2026-03-15], op.reload.recurrence_rule.rule["suppressed"]
+  end
+
+  test "update without suppressed_dates keeps the server-managed suppressed dates" do
+    op = create_master
+    op.recurrence_rule.update!(rule: op.recurrence_rule.rule.merge("suppressed" => %w[2026-03-15]))
+    op.update!(repeat: "1", interval_repeat: "2", type_repeat: "3", day_of_month_repeat: "15", last_date_repeat: "2026-07-15")
+    assert_equal %w[2026-03-15], op.reload.recurrence_rule.rule["suppressed"]
+  end
 end
