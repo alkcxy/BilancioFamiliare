@@ -68,6 +68,14 @@ describe('FormRepeater date preview', () => {
     expect(wrapper.emitted('suppress')).toEqual([['2026-02-15']])
   })
 
+  it('shows a 12-month preview when no end date is set', () => {
+    const wrapper = mount(FormRepeater, { props: { ...baseProps, lastDateRepeat: '' } })
+    const badges = badgeDates(wrapper)
+    expect(badges).toHaveLength(12)
+    expect(badges[0]).toBe('15/02/2026')
+    expect(badges[11]).toBe('15/01/2027')
+  })
+
   it('caps long previews with a "+N altre" note', () => {
     const wrapper = mount(FormRepeater, {
       props: { ...baseProps, lastDateRepeat: '2027-06-15' },

@@ -47,17 +47,25 @@ const wdaysRepeat = [
 
 const PREVIEW_LIMIT = 12
 
+// default preview horizon when the form has no end date: 12 months ahead
+function defaultHorizon(date: string): Date {
+  const d = new Date(date)
+  d.setMonth(d.getMonth() + 12)
+  return d
+}
+
 const allDates = computed(() => {
   if (
     !props.repeat ||
     !props.intervalRepeat ||
     !props.typeRepeat ||
-    !props.lastDateRepeat ||
     !props.date
   ) return []
   try {
     const helper = new DateHelper(props.date)
-    const lastDate = new Date(props.lastDateRepeat)
+    // without an explicit end date the rule repeats until the horizon:
+    // the preview shows the next 12 months, the same forecast horizon
+    const lastDate = props.lastDateRepeat ? new Date(props.lastDateRepeat) : defaultHorizon(props.date)
     return helper.dateRepeatPreview(
       props.intervalRepeat,
       props.typeRepeat,
@@ -202,7 +210,7 @@ const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMI
             :value="lastDateRepeat"
             @change="emit('update:lastDateRepeat', ($event.target as HTMLInputElement).value)"
           />
-          <small class="text-muted">Ultima data entro cui può iniziare l'ultima ripetizione.</small>
+          <small class="text-muted">Ultima data entro cui può iniziare l'ultima ripetizione. Senza data fine la regola non scade e l'anteprima mostra i prossimi 12 mesi.</small>
         </div>
       </div>
 
