@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_063942) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_081513) do
   create_table "accounts", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.string "name", null: false
     t.datetime "created_at", null: false
@@ -209,7 +209,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_063942) do
   add_foreign_key "operations", "accounts"
   add_foreign_key "operations", "types"
   add_foreign_key "operations", "users"
-  add_foreign_key "recurrence_rules", "operations"
+  add_foreign_key "recurrence_rules", "movements", column: "operation_id"
   add_foreign_key "transfers", "accounts", column: "from_account_id"
   add_foreign_key "transfers", "accounts", column: "to_account_id"
   add_foreign_key "transfers", "users"
