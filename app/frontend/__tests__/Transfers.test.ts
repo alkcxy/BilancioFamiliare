@@ -43,6 +43,7 @@ const mocks = vi.hoisted(() => ({
   accMovements: vi.fn(),
   accBalance: vi.fn(),
   typeGetList: vi.fn(),
+  limitStatus: vi.fn(),
   push: vi.fn(),
   route: { params: {} as Record<string, string>, query: {} as Record<string, string> },
 }))
@@ -78,7 +79,7 @@ vi.mock('../services/accountService', () => ({
 const CASA = { id: 3, name: 'Casa', description: null, master_type_id: null, master_type: null, created_at: '', updated_at: '', url: '' }
 const TYPES = [
   { id: 1, name: 'Alimentari', description: null, master_type_id: 1, master_type: null, created_at: '', updated_at: '', url: '' },
-  { id: 2, name: 'Investimenti', description: null, master_type_id: 2, master_type: null, created_at: '', updated_at: '', url: '' },
+  { id: 2, name: 'Investimenti', description: null, master_type_id: 2, master_type: null, spending_roof: 500, created_at: '', updated_at: '', url: '' },
   // parent type (has children): not selectable
   CASA,
   // child of Casa: selectable with the "Casa > Mutuo" label
@@ -89,6 +90,10 @@ const TYPES = [
 
 vi.mock('../services/typeService', () => ({
   typeService: { getList: mocks.typeGetList },
+}))
+
+vi.mock('../services/operationService', () => ({
+  operationService: { spendingLimitStatus: mocks.limitStatus },
 }))
 
 const routerLinkStub = { template: '<a><slot /></a>' }
@@ -123,6 +128,7 @@ describe('TransferForm', () => {
     mocks.post.mockResolvedValue({ id: 9 })
     mocks.accBalance.mockResolvedValue({ account_id: 1, as_of: '2027-01-05', balance: 800 })
     mocks.typeGetList.mockResolvedValue(TYPES)
+    mocks.getList.mockResolvedValue(ACCOUNTS)
   })
 
   it('marks required fields with the red-asterisk class', async () => {
@@ -213,6 +219,47 @@ describe('TransferForm', () => {
     await flushPromises()
     expect((wrapper.find('select#transfer-type').element as HTMLSelectElement).value).toBe('2')
     mocks.route.params = {}
+  })
+
+  it('warns when a categorized versamento to an investment account exceeds the limit', async () => {
+    vi.useFakeTimers()
+    const broker = { id: 3, name: 'Moneyfarm', iban: null, kind: 'investment', allow_negative: false, opening_balance: 0, opening_date: '2027-01-01', user_id: null, balance: 0, description: null, created_at: '', updated_at: '', url: '' }
+    mocks.getList.mockResolvedValue([...ACCOUNTS, broker])
+    mocks.limitStatus.mockResolvedValue({ cap: 1, total_month: 450, avg_month: 300, limit: { amount: 400, from: '2027-01' }, roof: 500 })
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('select#transfer-from').setValue('1')
+    await wrapper.find('select#transfer-to').setValue('3')
+    await wrapper.find('input#transfer-amount').setValue('200')
+    await wrapper.find('select#transfer-type').setValue('2')
+    vi.advanceTimersByTime(700)
+    await flushPromises()
+    expect(mocks.limitStatus).toHaveBeenCalledWith(expect.objectContaining({ type_id: 2, sign: '-', amount: 200 }))
+    expect(wrapper.text()).toContain('Tetto di spesa per Investimenti')
+    expect(wrapper.text()).toContain('È stato superato il tetto di spesa mensile per questa categoria.')
+    expect(wrapper.text()).toContain('450,00')
+    expect(wrapper.find('.alert-danger').exists()).toBe(true)
+    vi.useRealTimers()
+  })
+
+  it('does not check the limits for internal giroconti or without a category', async () => {
+    vi.useFakeTimers()
+    const wrapper = mount(TransferForm)
+    await flushPromises()
+    await wrapper.find('select#transfer-from').setValue('1')
+    await wrapper.find('select#transfer-to').setValue('2')
+    await wrapper.find('input#transfer-amount').setValue('200')
+    vi.advanceTimersByTime(700)
+    await flushPromises()
+    // no category selected yet
+    expect(mocks.limitStatus).not.toHaveBeenCalled()
+    // internal giroconto banca-contanti with a category: not a cost
+    await wrapper.find('select#transfer-type').setValue('2')
+    vi.advanceTimersByTime(700)
+    await flushPromises()
+    expect(mocks.limitStatus).not.toHaveBeenCalled()
+    expect(wrapper.find('.alert-danger').exists()).toBe(false)
+    vi.useRealTimers()
   })
 
   it('rejects from == to', async () => {

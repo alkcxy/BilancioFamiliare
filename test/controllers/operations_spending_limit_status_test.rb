@@ -59,4 +59,34 @@ class OperationsSpendingLimitStatusTest < ActionDispatch::IntegrationTest
       assert_response :unauthorized
     end
   end
+
+  test "categorized transfers count toward the limits by cash direction" do
+    travel_to Date.new(2026, 6, 15) do
+      Movement.delete_all
+      t = Type.create!(name: "Investimenti", spending_roof: 100)
+      invest = Account.create!(name: "Broker", kind: "investment", opening_date: Date.new(2020, 1, 1), opening_balance: 1000)
+      bank = accounts(:one)
+      cash = accounts(:cash)
+      # versamento to the broker with the category: cost direction, counts
+      Movement.create!(from_account: bank, to_account: invest, type: t, user: @user, amount: 60, date: Date.new(2026, 6, 3))
+      # internal giroconto with the same category: never counts
+      Movement.create!(from_account: bank, to_account: cash, type: t, user: @user, amount: 999, date: Date.new(2026, 6, 4))
+      # prelievo from the broker: income direction, does not add to the cost total
+      Movement.create!(from_account: invest, to_account: bank, type: t, user: @user, amount: 30, date: Date.new(2026, 6, 5))
+
+      get spending_limit_status_operations_path(type_id: t.id, date: "2026-06-12", amount: 50, sign: "-"), headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal 110.0, json["total_month"].to_f # 60 versamento + 50 nuovo importo
+      assert_equal 0, json["cap"] # roof 100 < 110
+
+      # the savings card nets the category spending: 60 versamento - 30 prelievo,
+      # the internal giroconto never counts
+      get period_summary_month_operations_path(year: 2026, month: 6), headers: @headers, as: :json
+      assert_response :success
+      row = JSON.parse(response.body)["savings"]["rows"].find { |r| r["type_id"] == t.id }
+      assert_equal 100.0, row["limit"].to_f
+      assert_equal 30.0, row["spent"].to_f
+    end
+  end
 end
