@@ -107,9 +107,11 @@ describe('TransferForm', () => {
   it('marks required fields with the red-asterisk class', async () => {
     const wrapper = mount(TransferForm)
     await flushPromises()
-    for (const id of ['transfer-amount', 'transfer-date', 'transfer-note']) {
+    for (const id of ['transfer-amount', 'transfer-date']) {
       expect(wrapper.find(`label[for="${id}"]`).classes()).toContain('required-star')
     }
+    // the note is optional everywhere: no asterisk
+    expect(wrapper.find('label[for="transfer-note"]').classes()).not.toContain('required-star')
     // from/to are required only when not an adjustment
     expect(wrapper.find('label[for="transfer-from"]').classes()).toContain('required-star')
     await wrapper.find('input#transfer-adjustment').setValue(true)
@@ -160,7 +162,7 @@ describe('TransferForm', () => {
     expect(mocks.push).toHaveBeenCalledWith('/transfers')
   })
 
-  it('normal transfer without a note shows the required-note error and does not post', async () => {
+  it('posts a normal transfer without a note', async () => {
     const wrapper = mount(TransferForm)
     await flushPromises()
     await wrapper.find('select#transfer-from').setValue('1')
@@ -168,8 +170,8 @@ describe('TransferForm', () => {
     await wrapper.find('input#transfer-amount').setValue('200')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
-    expect(mocks.post).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('obbligatoria')
+    expect(mocks.post).toHaveBeenCalledTimes(1)
+    expect(mocks.post.mock.calls[0][0]).toMatchObject({ from_account_id: 1, to_account_id: 2, amount: 200, note: '' })
   })
 
   it('adjustment mode shows the target balance field instead of the amount, with the current balance', async () => {
@@ -220,7 +222,7 @@ describe('TransferForm', () => {
     expect(mocks.push).toHaveBeenCalledWith('/transfers')
   })
 
-  it('adjustment still requires a note', async () => {
+  it('posts an adjustment without a note', async () => {
     const wrapper = mount(TransferForm)
     await flushPromises()
     await wrapper.find('input#transfer-adjustment').setValue(true)
@@ -228,8 +230,8 @@ describe('TransferForm', () => {
     await wrapper.find('input#transfer-target-balance').setValue('950')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
-    expect(mocks.post).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('obbligatoria')
+    expect(mocks.post).toHaveBeenCalledTimes(1)
+    expect(mocks.post.mock.calls[0][0]).toMatchObject({ account_id: 1, target_balance: 950, note: '' })
   })
 
   it('rejects an adjustment whose target equals the current balance', async () => {

@@ -132,10 +132,6 @@ async function suppressDate(date: string) {
 async function submit() {
   submitted.value = true
   errors.value = []
-  if (!note.value.trim()) {
-    errors.value.push('La nota è obbligatoria.')
-    return
-  }
   let payload: TransferPayload
   if (adjustment.value) {
     if (adjustAccountId.value === null) {
@@ -294,9 +290,9 @@ async function submit() {
         @update:day-of-month-repeat="dayOfMonthRepeat = $event"
       />
       <div class="row mb-3">
-        <label for="transfer-note" class="col-sm-2 col-form-label required-star">Note</label>
+        <label for="transfer-note" class="col-sm-2 col-form-label">Note</label>
         <div class="col-sm-10">
-          <input id="transfer-note" v-model="note" type="text" class="form-control" maxlength="4000" required />
+          <input id="transfer-note" v-model="note" type="text" class="form-control" maxlength="4000" />
         </div>
       </div>
       <div class="row mb-3">
