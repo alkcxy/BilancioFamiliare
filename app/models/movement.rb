@@ -3,6 +3,10 @@ class Movement < ApplicationRecord
   include MovementStatistics
 
   scope :by_month, ->(year, month) { where(year: year, month: month) }
+  # User-facing facades: operations keep a category and at most one side,
+  # transfers have both sides or no category (one-side rows are adjustments).
+  scope :operations, -> { where.not(type_id: nil).where("from_account_id IS NULL OR to_account_id IS NULL") }
+  scope :transfers, -> { where("from_account_id IS NOT NULL AND to_account_id IS NOT NULL").or(where(type_id: nil)) }
   set_start_date :date
 
   belongs_to :from_account, class_name: "Account", optional: true, touch: true
@@ -61,6 +65,27 @@ class Movement < ApplicationRecord
   def account_id
     from_account_id || to_account_id
   end
+
+  # Legacy-facing aliases: the operations facade, the views and the recurrence
+  # code keep the old names until the legacy tables are dropped.
+  def source_operation_id
+    source_movement_id
+  end
+
+  def source_operation
+    source_movement
+  end
+
+  def realized_operations
+    realized_movements
+  end
+
+  # Virtual attributes for the adjustment-by-target form of the transfers
+  # facade: when target_balance is set, amount and sides are derived from the
+  # account balance on the movement date.
+  attr_accessor :target_balance, :target_account_id
+
+  before_validation :derive_from_target_balance, if: -> { target_balance.present? }
 
   # Balance of an account at a date, computed from movements only.
   # Movements before the account opening date never count, and a date before
@@ -227,6 +252,49 @@ class Movement < ApplicationRecord
   end
 
   private
+
+  MAX_TARGET = 9_999_999_999.99 # amount column is decimal(12,2)
+
+  def derive_from_target_balance
+    account = Account.find_by(id: target_account_id)
+    if account.nil?
+      errors.add(:account_id, "seleziona un conto valido")
+      return
+    end
+    target = parse_target_balance
+    return if target.nil? || date.nil?
+
+    current = Movement.balance_for(account, date, except_movement_id: persisted? ? id : nil)
+    delta = (target - current).round(2)
+    if delta.zero?
+      errors.add(:target_balance, "coincide con il saldo attuale del conto")
+      return
+    end
+    if delta.abs > MAX_TARGET
+      errors.add(:target_balance, "fuori scala per il campo importo")
+      return
+    end
+    self.amount = delta.abs
+    if delta.positive?
+      self.to_account = account
+      self.from_account = nil
+    else
+      self.from_account = account
+      self.to_account = nil
+    end
+  end
+
+  def parse_target_balance
+    target = Float(target_balance)
+    unless target.finite? && target.abs <= MAX_TARGET
+      errors.add(:target_balance, "deve essere un numero valido")
+      return nil
+    end
+    target
+  rescue ArgumentError, TypeError
+    errors.add(:target_balance, "deve essere un numero valido")
+    nil
+  end
 
   def at_least_one_side_or_category
     return if from_account_id.present? || to_account_id.present? || type_id.present?

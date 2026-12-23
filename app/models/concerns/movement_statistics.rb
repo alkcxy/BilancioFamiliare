@@ -22,6 +22,9 @@ module MovementStatistics
     LEFT JOIN accounts to_accounts ON to_accounts.id = movements.to_account_id
   SQL
 
+  MONTH_LABELS = %w[Gen Feb Mar Apr Mag Giu Lug Ago Set Ott Nov Dic].freeze
+  CHART_COLORS = ["#FF6384", "#36A2EB", "#FFCE56", "#4BC0C0", "#9966FF", "#FF9F40", "#C9CBCF", "#7BC8A4", "#E7E9ED", "#FDB45C"].freeze
+
   class_methods do
     # Base scope for statistics: only movements with a category, with the
     # account joins needed by SIGNED_AMOUNT_SQL. Callers add their filters.
@@ -170,6 +173,430 @@ module MovementStatistics
         total_limit: total,
         over: total > income_ref,
         by_type: by_type
+      }
+    end
+
+    # Movements in income direction (negative signed amount) of types that are
+    # not spending categories. Internal movements never count.
+    def income_scope(spending_type_ids)
+      where.not(type_id: nil).joins(DIRECTION_JOINS)
+           .where.not(type_id: spending_type_ids)
+           .where("#{SIGNED_AMOUNT_SQL} < 0")
+    end
+
+    # Sum of the amounts of the income-direction movements of the relation.
+    def income_sum(relation, spending_type_ids)
+      rel = relation.where.not(type_id: nil).joins(DIRECTION_JOINS)
+                    .where.not(type_id: spending_type_ids)
+                    .where("#{SIGNED_AMOUNT_SQL} < 0")
+      -rel.sum(SIGNED_AMOUNT_SQL).to_f
+    end
+
+    # Trailing 12 months: the window ends in the current month when it already
+    # has income booked, otherwise in the previous month (a partial month
+    # without income would lower the average).
+    def avg_monthly_income_12m(today, spending_type_ids)
+      cy = today.year
+      cm = today.month
+      has_income_this_month = income_scope(spending_type_ids).where(year: cy, month: cm).exists?
+      end_year, end_month = if has_income_this_month
+                              [cy, cm]
+                            else
+                              (cm == 1 ? [cy - 1, 12] : [cy, cm - 1])
+                            end
+      end_idx = end_year * 12 + end_month
+      income_12m = income_scope(spending_type_ids)
+                   .where("year * 12 + month BETWEEN ? AND ?", end_idx - 11, end_idx)
+                   .sum(SIGNED_AMOUNT_SQL)
+      (-income_12m / 12.0).round(2)
+    end
+
+    # Consolidated years use the average over the 12 months of that year;
+    # current and future years use the trailing 12 months.
+    def year_income_ref(year, today, spending_type_ids)
+      if year < today.year
+        income = income_sum(where(year: year), spending_type_ids)
+        (income / 12.0).round(2)
+      else
+        avg_monthly_income_12m(today, spending_type_ids)
+      end
+    end
+
+    def period_summary(year:, month: nil, today: Date.current)
+      year = year.to_i
+      month = month.to_i if month
+      ids = spending_type_ids
+      ref = year_income_ref(year, today, ids)
+      future = future_period?(year, month, today)
+      if month
+        relation = by_month(year, month)
+        income_ref = ref
+      else
+        relation = where(year: year)
+        income_ref = income_sum(relation, ids)
+      end
+      total = net_spending(relation, ids)
+      planned = []
+      if future
+        from = month ? Date.new(year, month, 1) : Date.new(year, 1, 1)
+        to = month ? from.end_of_month : Date.new(year, 12, 31)
+        planned = planned_occurrences(from_date: from, to_date: to)
+        total += planned_spending(planned, ids)
+      end
+      {
+        year: year,
+        month: month,
+        consolidated: year < today.year,
+        spending: {
+          income_ref: income_ref.to_f,
+          total_spending: total.to_f,
+          over: total.round(2) > income_ref.round(2),
+          by_type: spending_by_type_detail(relation, ids, planned),
+          planned_total: planned_spending(planned, ids).round(2),
+          planned_by_type: planned_by_type(planned, ids),
+          planned: planned.map { |o| planned_entry(o) }
+        },
+        limits: period_limits(year, ref),
+        savings: period_savings(year, month),
+        spending_top: period_spending_top(year, month, today),
+        income_by_user: income_by_user(year)
+      }
+    end
+
+    def spending_vs_income(today = Date.current)
+      spending_type_ids = self.spending_type_ids
+      avg_monthly_income = avg_monthly_income_12m(today, spending_type_ids)
+
+      current_month = by_month(today.year, today.month)
+      current_month_total = net_spending(current_month, spending_type_ids)
+
+      month_start = Date.new(today.year, today.month, 1)
+      month_planned = planned_occurrences(from_date: [today, month_start].max, to_date: month_start.end_of_month)
+
+      cy_ops = where(year: today.year)
+      cy_income = income_sum(cy_ops, spending_type_ids)
+      cy_total = net_spending(cy_ops, spending_type_ids)
+
+      {
+        avg_monthly_income_12m: avg_monthly_income.to_f,
+        current_month: {
+          year: today.year,
+          month: today.month,
+          income_ref: avg_monthly_income.to_f,
+          total_spending: current_month_total.to_f,
+          over: current_month_total.round(2) > avg_monthly_income,
+          by_type: spending_by_type(current_month, spending_type_ids),
+          planned_total: planned_spending(month_planned, spending_type_ids).round(2),
+          planned: month_planned.map { |o| planned_entry(o) }
+        },
+        current_year: {
+          year: today.year,
+          income: cy_income.to_f,
+          total_spending: cy_total.to_f,
+          over: cy_total.round(2) > cy_income.round(2),
+          by_type: spending_by_type(cy_ops, spending_type_ids)
+        },
+        limits: limits_vs_income(today, avg_monthly_income),
+        current_year_by_user: income_by_user(today.year)
+      }
+    end
+
+    # Income movements (income direction, income types) of a year grouped per
+    # user, sorted by amount desc. Disabled income types still count historically.
+    def income_by_user(year)
+      income_type_ids = Type.where(income: true).select(:id)
+      rel = where(year: year).where(type_id: income_type_ids).where("#{SIGNED_AMOUNT_SQL} < 0")
+      sums = signed_sums_grouped(rel, "movements.user_id").transform_values(&:-@)
+      names = User.where(id: sums.keys).index_by(&:id)
+      sums.map { |uid, amount| { user_id: uid, name: names[uid]&.name, amount: amount.to_f } }
+          .sort_by { |row| -row[:amount] }
+    end
+
+    def spending_top_entry(type, total, year_avg, ref_date, _year, base)
+      roof_val = effective_monthly_limit(type, ref_date.year, ref_date.month)
+      roof_val = nil if roof_val.present? && roof_val.negative?
+      entry_at = limit_entries(type).select { |x| x[:year] < ref_date.year || (x[:year] == ref_date.year && x[:month] <= ref_date.month) }
+                                    .max_by { |x| [x[:year], x[:month]] }
+      roof_from = entry_at ? format("%04d-%02d", entry_at[:year], entry_at[:month]) : nil
+      over = !base.nil? && total > base
+      {
+        type_id: type.id,
+        type_name: type.name,
+        total: total.round(2),
+        year_avg: year_avg.round(2),
+        roof: roof_val&.round(2),
+        base: base&.round(2),
+        over_amount: over ? (total - base).round(2) : nil,
+        over_pct: over && base.positive? ? ((total - base) / base * 100).round(2) : nil,
+        roof_from: roof_from,
+        disabled: type.disabled == true
+      }
+    end
+
+    def top_lists(entries, limit = 5)
+      top_absolute = entries.sort_by { |e| -e[:total] }.first(limit)
+      over = entries.select { |e| e[:over_amount] }
+      near = entries.select { |e| !e[:over_amount] && e[:base] && e[:base].positive? && e[:total].positive? }
+                    .sort_by { |e| e[:base] - e[:total] }
+      top_over_amount = (over.sort_by { |e| -e[:over_amount] } + near).first(limit)
+      top_over_pct = (over.sort_by { |e| -(e[:over_pct] || 0) } + near.sort_by { |e| -(e[:total] / e[:base]) }).first(limit)
+      { top_absolute: top_absolute, top_over_amount: top_over_amount, top_over_pct: top_over_pct }
+    end
+
+    # Top spending per category for the month and the year cards
+    def period_spending_top(year, month, today)
+      ref_date = month ? Date.new(year, month, -1) : Date.new(year, today.month, today.day)
+      year_ops = where(year: year).where.not(type_id: nil).includes(:type, :from_account, :to_account).to_a
+      year_groups = sum_expenses_by_type(year_ops)
+      types_by_id = Type.all.index_by(&:id)
+
+      year_entries = year_groups.map do |type_id, total|
+        type = types_by_id[type_id]
+        base = yearly_limit(type, year)
+        spending_top_entry(type, total, total, ref_date, year, base)
+      end
+
+      month_entries = nil
+      if month
+        month_ops = year_ops.select { |o| o.month == month }
+        month_groups = sum_expenses_by_type(month_ops)
+        month_entries = month_groups.map do |type_id, total|
+          type = types_by_id[type_id]
+          base = effective_monthly_limit(type, ref_date.year, ref_date.month)
+          base = nil if base.present? && base.negative?
+          spending_top_entry(type, total, (year_groups[type_id] || 0) / 12.0, ref_date, year, base)
+        end
+      end
+
+      year_top = top_lists(year_entries)
+      {
+        month: month_entries ? top_lists(month_entries) : nil,
+        year: year_top,
+        year_with_roof: year_top[:top_absolute].select { |e| e[:roof] }.first(5),
+        year_no_roof: year_entries.select { |e| e[:roof].nil? && !e[:disabled] }.sort_by { |e| -e[:total] }.first(5)
+      }
+    end
+
+    # Aggregated chart data for the given years (per year, per month, per day
+    # averages). Rows are grouped by direction: cost movements are "Uscite",
+    # income movements "Entrate", internal movements never appear. When month
+    # is given (single year), per_day holds the total per calendar day.
+    def chart_data(years, type_ids: [], month: nil, today: Date.current)
+      scope = where(year: years).where.not(type_id: nil)
+      scope = scope.where(type_id: type_ids) if type_ids.any?
+      ops = scope.includes(:type, :from_account, :to_account).order(:date).to_a
+      by_sign = ops.group_by do |o|
+        s = signed_amount(o)
+        if s.positive?
+          "-"
+        else
+          (s.negative? ? "+" : nil)
+        end
+      end
+      by_sign.delete(nil)
+
+      per_year = {
+        labels: ops.map(&:year).uniq.sort.map(&:to_s),
+        datasets: by_sign.sort.map do |sign, sign_ops|
+          label = sign == "-" ? "Uscite" : "Entrate"
+          by_year = sign_ops.group_by(&:year)
+          { label: label, data: ops.map(&:year).uniq.sort.map do |y|
+            (by_year[y] || []).sum do |o|
+              o.amount.to_f
+            end.round(2)
+          end, background_color: sign == "-" ? "#FF6384" : "#36A2EB" }
+        end
+      }
+
+      per_day_by_sign = by_sign.sort.map do |sign, sign_ops|
+        cat = sign == "-" ? "Uscite" : "Entrate"
+        by_type = sign_ops.group_by { |o| o.type.name }
+        entries = by_type.sort.map do |type_name, type_ops|
+          min_year = type_ops.map(&:year).min
+          max_date = type_ops.map(&:date).max
+          tot_days = (max_date - Date.new(min_year, 1, 1)).to_i + 1
+          total = type_ops.sum { |o| o.amount.to_f }
+          [type_name, (total / tot_days).round(2)]
+        end
+        {
+          cat: cat,
+          data: {
+            labels: entries.map(&:first),
+            datasets: [{ label: cat, data: entries.map(&:last), background_color: CHART_COLORS.first(entries.size) }]
+          }
+        }
+      end
+
+      per_month_by_sign = by_sign.sort.map do |sign, sign_ops|
+        cat = sign == "-" ? "Uscite" : "Entrate"
+        by_type = sign_ops.group_by { |o| o.type.name }
+        year_map = Hash.new { |h, k| h[k] = [] }
+        by_type.sort.each_with_index do |(type_name, type_ops), i|
+          color = CHART_COLORS[i % CHART_COLORS.size]
+          type_ops.group_by(&:year).each do |year, y_ops|
+            monthly = Array.new(12, 0.0)
+            y_ops.each { |o| monthly[o.month - 1] += o.amount.to_f }
+            year_map[year] << { label: type_name, data: monthly.map { |v| v.round(2) }, background_color: color }
+          end
+        end
+        {
+          cat: cat,
+          by_year: year_map.sort.map { |year, datasets| { year: year.to_s, data: { labels: MONTH_LABELS, datasets: datasets } } }
+        }
+      end
+
+      per_day = nil
+      if month && years.size == 1 && month.between?(1, 12)
+        days_in_month = Date.new(years.first, month, 1).end_of_month.day
+        per_day = {
+          labels: (1..days_in_month).map(&:to_s),
+          datasets: by_sign.sort.map do |sign, sign_ops|
+            cat = sign == "-" ? "Uscite" : "Entrate"
+            daily = Array.new(days_in_month, 0.0)
+            sign_ops.each { |o| daily[o.day - 1] += o.amount.to_f if o.month == month }
+            { label: cat, data: daily.map { |v| v.round(2) }, background_color: sign == "-" ? "#FF6384" : "#36A2EB" }
+          end
+        }
+      end
+
+      today_key = today.year * 10_000 + today.month * 100 + today.day
+      saldo_today = ops.select { |o| o.year * 10_000 + o.month * 100 + o.day < today_key }
+                       .sum { |o| -signed_amount(o) }.round(2)
+
+      { per_year: per_year, per_day_by_sign: per_day_by_sign, per_month_by_sign: per_month_by_sign, per_day: per_day, saldo_today: saldo_today }
+    end
+
+    # Form warnings: effective limit and month/year totals for a would-be movement
+    def spending_limit_status(type:, date:, amount:, sign:, exclude_id: nil)
+      year = date.year
+      month = date.month
+      cost_scope = lambda { |rel|
+        rel.where.not(type_id: nil).joins(DIRECTION_JOINS)
+           .where(type_id: type.id).where("#{SIGNED_AMOUNT_SQL} > 0")
+      }
+      month_ops = cost_scope.call(by_month(year, month))
+      year_ops = cost_scope.call(where(year: year))
+      month_ops = month_ops.where.not(id: exclude_id) if exclude_id
+      year_ops = year_ops.where.not(id: exclude_id) if exclude_id
+      total_month = (month_ops.sum(SIGNED_AMOUNT_SQL) + amount).to_f.round(2)
+      total_year = (year_ops.sum(SIGNED_AMOUNT_SQL) + amount).to_f
+      max_month = [year_ops.maximum(:month) || month, month].max
+      avg_month = (total_year / max_month).round(2)
+      entry_at = limit_entries(type).select { |x| x[:year] < year || (x[:year] == year && x[:month] <= month) }
+                                    .max_by { |x| [x[:year], x[:month]] }
+      limit = entry_at ? { amount: entry_at[:amount].round(2), from: format("%04d-%02d", entry_at[:year], entry_at[:month]) } : nil
+      roof = type.spending_roof&.to_f
+      cap = nil
+      if sign == "-"
+        if limit
+          cap = limit[:amount] < total_month ? 1 : nil
+        elsif roof && roof < total_month
+          cap = 0
+        end
+      end
+      { cap: cap, total_month: total_month, avg_month: avg_month, limit: limit, roof: roof&.round(2) }
+    end
+
+    # Derived (not saved) 12-month forecast on both sides: explicit recurrence
+    # occurrences plus the trailing-12m average per type — expenses (cost
+    # direction of spending types) and income (income direction of pure-credit
+    # types). Masters with an active rule are projected via the rule and
+    # excluded from the historical average, so nothing is double counted.
+    def forecast_12m(today = Date.current)
+      spending_ids = spending_type_ids
+      avg_income = avg_monthly_income_12m(today, spending_ids)
+
+      cy = today.year
+      cm = today.month
+      has_income_this_month = income_scope(spending_ids).where(year: cy, month: cm).exists?
+      end_year, end_month = if has_income_this_month
+                              [cy, cm]
+                            else
+                              (cm == 1 ? [cy - 1, 12] : [cy, cm - 1])
+                            end
+      end_idx = end_year * 12 + end_month
+      start_idx = end_idx - 11
+
+      master_ids = RecurrenceRule.where(active: true).pluck(:operation_id)
+      # masters with an active rule and their realized occurrences are projected
+      # via the rule, so they are excluded from the historical average
+      window = where("year * 12 + month BETWEEN ? AND ?", start_idx, end_idx)
+               .where.not(id: master_ids)
+               .where("source_movement_id IS NULL OR source_movement_id NOT IN (?)", master_ids)
+      avg_spending_by_type = signed_sums_grouped(
+        window.where(type_id: spending_ids).where("#{SIGNED_AMOUNT_SQL} > 0"), "movements.type_id"
+      ).transform_values { |v| v / 12.0 }
+      avg_income_by_type = signed_sums_grouped(
+        window.where.not(type_id: spending_ids).where("#{SIGNED_AMOUNT_SQL} < 0"), "movements.type_id"
+      ).transform_values { |v| -v / 12.0 }
+
+      from = Date.new(cy, cm, 1)
+      to = (from >> 11).end_of_month
+      planned = planned_occurrences(from_date: from, to_date: to, include_realized: true)
+      # the master's own date is the first occurrence (i=0): the rule only
+      # generates the following ones, so count the master itself as a recurrence
+      # when its date falls inside the forecast window (it is excluded from the
+      # historical average, so without this it would be missing entirely)
+      masters_in_window = where(id: master_ids).where(date: from..to).includes(:recurrence_rule).to_a
+                                               .reject { |m| Repeatable.parse_date_list(m.recurrence_rule&.rule&.fetch("suppressed", nil)).include?(m.date) }
+      planned_spending = planned_of_kind(planned + masters_in_window, spending_ids, :spending)
+      planned_income = planned_of_kind(planned + masters_in_window, spending_ids, :income)
+
+      all_type_ids = (avg_spending_by_type.keys | planned.map(&:type_id)).uniq
+      types = Type.where(id: all_type_ids).index_by(&:id)
+      names = types.transform_values(&:name)
+      # blend factor for the limit adjustment: 0 = full limit, 1 = keep the full
+      # historical average; 0.5 halves the gap between the two
+      blend = Rails.application.config.bilancio[:forecast_limit_blend] || 0.5
+
+      months = (0..11).map do |k|
+        first = from >> k
+        recur = in_month(planned_spending, first)
+                .group_by(&:type_id)
+                .transform_values { |list| list.sum { |o| o.amount.to_f } }
+        type_ids = (avg_spending_by_type.keys | recur.keys).uniq
+        by_type = type_ids.map do |tid|
+          avg = avg_spending_by_type[tid] || 0.0
+          rec = recur[tid] || 0.0
+          limit = effective_monthly_limit(types[tid], first.year, first.month)
+          # when the historical average exceeds the monthly limit, assume the user
+          # intends to cut spending toward the limit but not all the way: blend
+          # limit and average instead of dropping the history entirely
+          avg_adj = limit && avg > limit ? limit + blend * (avg - limit) : avg
+          { type_id: tid, name: names[tid] || "Altro", amount: (avg_adj + rec).round(2), average: avg_adj.round(2), limit: limit&.round(2), recurrence: rec.round(2) }
+        end.sort_by { |e| -e[:amount] }
+        total = by_type.sum { |e| e[:amount] }
+        rec_total = recur.values.sum
+        inc_recur = in_month(planned_income, first).sum { |o| o.amount.to_f }
+        inc_avg = avg_income_by_type.values.sum
+        income = inc_recur + inc_avg
+        {
+          year: first.year,
+          month: first.month,
+          total: total.round(2),
+          recurrences: rec_total.round(2),
+          averages: (total - rec_total).round(2),
+          by_type: by_type,
+          income: income.round(2),
+          income_recurrences: inc_recur.round(2),
+          income_averages: inc_avg.round(2),
+          balance: (income - total).round(2),
+          over: total.round(2) > income.round(2)
+        }
+      end
+
+      total_12m = months.sum { |m| m[:total] }
+      income_12m = months.sum { |m| m[:income] }
+      {
+        today: today.iso8601,
+        avg_monthly_income_12m: avg_income.to_f,
+        avg_monthly_income_forecast: (income_12m / 12.0).round(2),
+        income_forecast_12m: income_12m.round(2),
+        months: months,
+        total_forecast_12m: total_12m.round(2),
+        avg_monthly_forecast: (total_12m / 12.0).round(2),
+        balance_12m: (income_12m - total_12m).round(2),
+        over: total_12m.round(2) > income_12m.round(2)
       }
     end
 
