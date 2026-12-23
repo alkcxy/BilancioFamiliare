@@ -27,12 +27,12 @@ class BilancioAddTransfer < BilancioTool
       return error_response(error) if error
       return error_response("serve almeno un conto: indica from_account o to_account") if attrs[:from_account_id].nil? && attrs[:to_account_id].nil?
 
-      error = assign_amount(attrs, args, :amount, max: Transfer::MAX_TARGET, positive: true) ||
+      error = assign_amount(attrs, args, :amount, max: Movement::MAX_TARGET, positive: true) ||
               assign_date(attrs, args, :date)
       return error_response(error) if error
 
       attrs[:date] ||= Date.current
-      save_response(Transfer.new(attrs)) { |t| transfer_json(t) }
+      save_response(Movement.new(attrs)) { |t| transfer_json(t) }
     end
   end
 end

@@ -4,7 +4,7 @@ class TransfersController < ApplicationController
 
   # GET /transfers.json?page=1&per_page=30
   def index
-    @transfers = paginate_list(Transfer.includes(:from_account, :to_account, :user).order(date: :desc, id: :desc))
+    @transfers = paginate_list(Movement.transfers.includes(:from_account, :to_account, :user).order(date: :desc, id: :desc))
   end
 
   # GET /transfers/1.json
@@ -12,10 +12,10 @@ class TransfersController < ApplicationController
 
   # POST /transfers.json
   def create
-    @transfer = Transfer.new(transfer_params)
+    @transfer = Movement.new(transfer_params)
     @transfer.user = current_user
     if @transfer.save
-      render :show, status: :created, location: @transfer
+      render :show, status: :created, location: transfer_url(@transfer.id, format: :json)
     else
       render json: @transfer.errors, status: :unprocessable_content
     end
@@ -24,7 +24,7 @@ class TransfersController < ApplicationController
   # PATCH/PUT /transfers/1.json
   def update
     if @transfer.update(transfer_params)
-      render :show, status: :ok, location: @transfer
+      render :show, status: :ok, location: transfer_url(@transfer.id, format: :json)
     else
       render json: @transfer.errors, status: :unprocessable_content
     end
@@ -39,10 +39,20 @@ class TransfersController < ApplicationController
   private
 
   def set_transfer
-    @transfer = Transfer.find(params[:id])
+    @transfer = Movement.transfers.find(params[:id])
   end
 
+  # account_id + target_balance drive the adjustment-by-target form: they map
+  # onto the virtual attributes that derive amount and sides from the balance.
   def transfer_params
-    params.require(:transfer).permit(:from_account_id, :to_account_id, :amount, :date, :note, :account_id, :target_balance)
+    prm = params.require(:transfer).permit(:from_account_id, :to_account_id, :amount, :date, :note, :type_id, :account_id, :target_balance)
+    attrs = prm.to_h.with_indifferent_access
+    if attrs[:target_balance].present?
+      attrs[:target_account_id] = attrs.delete(:account_id)
+    else
+      attrs.delete(:account_id)
+      attrs.delete(:target_balance)
+    end
+    attrs
   end
 end

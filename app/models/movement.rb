@@ -7,6 +7,16 @@ class Movement < ApplicationRecord
   # transfers have both sides or no category (one-side rows are adjustments).
   scope :operations, -> { where.not(type_id: nil).where("from_account_id IS NULL OR to_account_id IS NULL") }
   scope :transfers, -> { where("from_account_id IS NOT NULL AND to_account_id IS NOT NULL").or(where(type_id: nil)) }
+  # Direction filter on the facade sign: debits exit from an account (or are
+  # orphans with stored "-"), credits enter one (or orphans with stored "+").
+  # Meant for the operations facade, where at most one side is present.
+  scope :with_sign, lambda { |sign|
+    if sign == "-"
+      where("from_account_id IS NOT NULL OR (to_account_id IS NULL AND sign = '-')")
+    else
+      where("to_account_id IS NOT NULL OR (from_account_id IS NULL AND sign = '+')")
+    end
+  }
   set_start_date :date
 
   belongs_to :from_account, class_name: "Account", optional: true, touch: true
@@ -19,11 +29,13 @@ class Movement < ApplicationRecord
   validates :amount, presence: true, numericality: { greater_than: 0 }
   validates :date, presence: true
   validates :user_id, presence: true
+  validates :note, length: { maximum: 4000 }, presence: false
   validate :at_least_one_side_or_category
   validate :accounts_must_differ
   validate :from_account_balance_stays_non_negative
   validate :accounts_open_at_movement_date, on: :create
   validate :sign_consistency
+  validate :type_must_be_enabled
 
   before_save do
     self.year = date.year
@@ -236,22 +248,35 @@ class Movement < ApplicationRecord
     month ? (year > today.year || (year == today.year && month > today.month)) : year > today.year
   end
 
+  # Operation-shaped JSON for the broadcast payloads and the API consumers:
+  # the facade readers replace the side columns so the frontend store keeps
+  # working on the legacy field names.
+  def self.facade_json(movement, include_type: %i[id name spending_roof spending_limit])
+    json = movement.as_json(include: { type: { only: include_type }, user: { only: %i[id name] } })
+    json["sign"] = movement.sign
+    json["account_id"] = movement.account_id
+    json["account"] = movement.account && { id: movement.account.id, name: movement.account.name,
+                                            iban: movement.account.iban, kind: movement.account.kind }
+    json["source_operation_id"] = movement.source_movement_id
+    json
+  end
+
   # ActionCable payload on the operations channel, same shape the frontend
   # store already consumes, with the facade readers for sign and account.
   def self.broadcast_change(movement, method)
-    account = movement.account
-    payload = movement.as_json(include: { type: { only: %i[id name spending_roof spending_limit] },
-                                          user: { only: %i[id name] } })
-    payload["sign"] = movement.sign
-    payload["account_id"] = movement.account_id
-    payload["account"] = account && { id: account.id, name: account.name, iban: account.iban, kind: account.kind }
-    payload["source_operation_id"] = movement.source_movement_id
+    payload = facade_json(movement)
     ActionCable.server.broadcast "operations",
                                  { message: payload.merge("has_recurrence_rule" => movement.recurrence_rule.present?),
                                    method: method, max: movement.updated_at.to_i, year: movement.year }
   end
 
   private
+
+  def type_must_be_enabled
+    return unless will_save_change_to_type_id? && type && type.disabled == true
+
+    errors.add(:type_id, "categoria disattivata")
+  end
 
   MAX_TARGET = 9_999_999_999.99 # amount column is decimal(12,2)
 

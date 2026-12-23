@@ -16,7 +16,7 @@ module CategorizationHistory
   end
 
   def self.normalize(note)
-    note.to_s.strip.downcase.gsub(/\s+/, ' ')
+    note.to_s.strip.downcase.gsub(/\s+/, " ")
   end
 
   def self.tokens(note)
@@ -24,12 +24,12 @@ module CategorizationHistory
   end
 
   def self.count_by
-    rows = Operation.joins(:type)
-      .where('operations.date >= ?', WINDOW.ago)
-      .where("COALESCE(NULLIF(raw_note, ''), note) IS NOT NULL AND COALESCE(NULLIF(raw_note, ''), note) != ''")
-      .order(date: :desc)
-      .limit(MAX_ROWS)
-      .pluck(Arel.sql("COALESCE(NULLIF(raw_note, ''), note)"), 'types.name')
+    rows = Movement.operations.joins(:type)
+                   .where("movements.date >= ?", WINDOW.ago)
+                   .where("COALESCE(NULLIF(raw_note, ''), note) IS NOT NULL AND COALESCE(NULLIF(raw_note, ''), note) != ''")
+                   .order(date: :desc)
+                   .limit(MAX_ROWS)
+                   .pluck(Arel.sql("COALESCE(NULLIF(raw_note, ''), note)"), "types.name")
 
     counts = Hash.new { |h, k| h[k] = Hash.new(0) }
     rows.each do |note, type_name|
@@ -42,9 +42,9 @@ module CategorizationHistory
   def self.top_entries(counts, limit)
     totals = counts.transform_values { |by_type| by_type.values.sum }
     counts.map { |key, by_type| [key, by_type.max_by { |_, c| c }.first] }
-      .sort_by { |key, _| -totals[key] }
-      .first(limit)
-      .to_h
+          .sort_by { |key, _| -totals[key] }
+          .first(limit)
+          .to_h
   end
   private_class_method :top_entries
 end

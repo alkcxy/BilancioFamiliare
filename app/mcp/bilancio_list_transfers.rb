@@ -14,7 +14,7 @@ class BilancioListTransfers < BilancioTool
 
   class << self
     def call(**args)
-      scope, error = filter_year_month(Transfer.includes(:from_account, :to_account, :user), args)
+      scope, error = filter_year_month(Movement.transfers.includes(:from_account, :to_account, :user), args)
       return error_response(error) if error
 
       if args[:account].present?

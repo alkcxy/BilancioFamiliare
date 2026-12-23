@@ -15,21 +15,26 @@ class Type < ApplicationRecord
   validates :name, presence: true, length: { maximum: 70 }, allow_nil: false
   validates :description, length: { maximum: 4000 }, allow_nil: true, presence: false
 
-  has_many :operations, dependent: :delete_all
-  has_many :synonyms, class_name: self.name, foreign_key: "master_type_id"
-  belongs_to :"master_type", class_name: self.name, optional: true
+  # Movements keep existing without the category when it is deleted; the
+  # operation-kind ones are deleted instead, like the legacy operations were.
+  has_many :movements, dependent: :nullify
+  has_many :synonyms, class_name: name, foreign_key: "master_type_id"
+  belongs_to :master_type, class_name: name, optional: true
 
-  scope :of_the_year, lambda { |year| joins(:operations).where(operations: { year: year }).order("name ASC").distinct(:name) }
+  before_destroy :delete_operation_movements, prepend: true
 
   scope :enabled, -> { where(disabled: false) }
   scope :disabled, -> { where(disabled: true) }
 
-  scope :of_the_year_and_month, lambda { |year, month| of_the_year(year).where(operations: { month: month }) }
-
   after_save do
-    self.update_column :master_type_id, self.id if self.master_type_id.blank?
+    update_column :master_type_id, id if master_type_id.blank?
   end
 
   serialize :spending_limit, coder: JSON
 
+  private
+
+  def delete_operation_movements
+    Movement.operations.where(type_id: id).delete_all
+  end
 end

@@ -29,7 +29,7 @@ module Api
         input = OperationInput.new(params, current_user: current_user)
         return render json: input.error, status: :unprocessable_content unless input.error.empty?
 
-        @operation = Operation.new(input.attributes)
+        @operation = Movement.new(input.attributes)
         if @operation.save
           render json: CompactJson.operation_json(@operation), status: :created
         else

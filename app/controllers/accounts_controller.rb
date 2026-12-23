@@ -38,38 +38,41 @@ class AccountsController < ApplicationController
   end
 
   # GET /accounts/flows.json?year=2026&month=12 — cash flows for a period:
-  # transfers between accounts aggregated by ordered pair, and in/out totals
-  # per account (operations plus transfers, adjustments included), plus the
-  # current balance of each account.
+  # movements between accounts aggregated by ordered pair, and in/out totals
+  # per account (adjustments included), plus the current balance of each account.
   def flows
     period = flows_period
     return if period.nil?
 
     year, month = period
-    # Query the normalized year/month columns: they are indexed, date is not on operations.
+    # Query the normalized year/month columns: they are indexed, date is not on movements.
     scope = month ? { year: year, month: month } : { year: year }
-    transfers = Transfer.where(scope).includes(:from_account, :to_account).to_a
+    movements = Movement.where(scope).includes(:from_account, :to_account).to_a
     render json: {
       year: year, month: month, years: flows_years,
-      between_accounts: flows_between(transfers),
-      per_account: flows_per_account(scope, transfers)
+      between_accounts: flows_between(movements),
+      per_account: flows_per_account(movements)
     }
   end
 
-  # GET /accounts/1/movements.json — operations and transfers on the account since opening_date
+  # GET /accounts/1/movements.json — movements on the account since opening_date
   def movements
     @account = Account.find(params[:id])
     from = @account.opening_date
-    ops = Operation.where(account_id: @account.id).where("date >= ?", from).includes(:type, :user).order(date: :desc, id: :desc).limit(50).map do |o|
-      { kind: "operation", id: o.id, date: o.date, amount: (o.sign == "+" ? o.amount : -o.amount), note: o.note, type_name: o.type&.name, sign: o.sign }
+    @movements = Movement.where("from_account_id = :id OR to_account_id = :id", id: @account.id)
+                         .where("date >= ?", from)
+                         .includes(:type, :from_account, :to_account)
+                         .order(date: :desc, id: :desc).limit(100).map do |m|
+      incoming = m.to_account_id == @account.id
+      amount = incoming ? m.amount.to_f : -m.amount.to_f
+      kind = if m.transfer?
+               "transfer"
+             else
+               (m.operation? ? "operation" : "adjustment")
+             end
+      { kind: kind, id: m.id, date: m.date, amount: amount, note: m.note,
+        type_name: m.type&.name, sign: amount >= 0 ? "+" : "-" }
     end
-    trs = Transfer.where("(from_account_id = ? OR to_account_id = ?) AND date >= ?", @account.id, @account.id, from).includes(:from_account, :to_account, :user).order(
-      date: :desc, id: :desc
-    ).limit(50).map do |t|
-      amount = t.to_account_id == @account.id ? t.amount : -t.amount
-      { kind: t.adjustment? ? "adjustment" : "transfer", id: t.id, date: t.date, amount: amount, note: t.note, sign: amount >= 0 ? "+" : "-" }
-    end
-    @movements = (ops + trs).sort_by { |m| [m[:date], m[:id]] }.reverse.first(100)
   end
 
   # GET /accounts/1/balance.json?as_of=2027-01-31&except_transfer_id=5
@@ -112,13 +115,17 @@ class AccountsController < ApplicationController
   # DELETE /accounts/1.json
   def destroy
     updated_at = Time.current
-    ops = @account.operations.includes(:type, :user).to_a
-    @account.destroy # dependent: :nullify clears account_id
-    ops.each { |o| o.update_column(:updated_at, updated_at) }
-    ops.group_by(&:year).each do |year, year_ops|
-      payload = year_ops.map do |o|
-        o.as_json(include: { type: { only: %i[id name spending_roof spending_limit] }, user: { only: %i[id name] },
-                             account: { only: %i[id name iban kind user_id description] } })
+    movements = Movement.where("from_account_id = :id OR to_account_id = :id", id: @account.id)
+                        .includes(:type, :user, :from_account, :to_account).to_a
+    @account.destroy # dependent: :nullify clears the sides
+    movements.each { |m| m.reload.update_column(:updated_at, updated_at) }
+    movements.group_by(&:year).each do |year, year_movements|
+      payload = year_movements.map do |m|
+        m.as_json(include: { type: { only: %i[id name spending_roof spending_limit] }, user: { only: %i[id name] } }).merge(
+          "sign" => m.sign,
+          "account_id" => m.account_id,
+          "account" => m.account && { id: m.account.id, name: m.account.name, iban: m.account.iban, kind: m.account.kind }
+        )
       end
       ActionCable.server.broadcast "operations", { method: "update", message: payload, max: updated_at.to_i, year: year }
     end
@@ -144,11 +151,11 @@ class AccountsController < ApplicationController
   end
 
   def flows_years
-    (Operation.distinct.pluck(:year) + Transfer.distinct.pluck(:year)).uniq.sort.reverse
+    Movement.distinct.pluck(:year).sort.reverse
   end
 
-  def flows_between(transfers)
-    transfers.reject(&:adjustment?).group_by { |t| [t.from_account_id, t.to_account_id] }.map do |(from_id, to_id), rows|
+  def flows_between(movements)
+    movements.select(&:transfer?).group_by { |m| [m.from_account_id, m.to_account_id] }.map do |(from_id, to_id), rows|
       {
         from_id: from_id, from_name: rows.first.from_account.name,
         to_id: to_id, to_name: rows.first.to_account.name,
@@ -157,22 +164,21 @@ class AccountsController < ApplicationController
     end
   end
 
-  def flows_per_account(scope, transfers)
-    ops = Operation.where(scope).where.not(account_id: nil).group(:account_id, :sign).sum(:amount)
-    incoming = transfers.select(&:to_account_id).group_by(&:to_account_id).transform_values { |rows| rows.sum(&:amount) }
-    outgoing = transfers.select(&:from_account_id).group_by(&:from_account_id).transform_values { |rows| rows.sum(&:amount) }
+  def flows_per_account(movements)
+    incoming = movements.select(&:to_account_id).group_by(&:to_account_id).transform_values { |rows| rows.sum(&:amount) }
+    outgoing = movements.select(&:from_account_id).group_by(&:from_account_id).transform_values { |rows| rows.sum(&:amount) }
     Account.order(:name).map do |account|
       {
         account_id: account.id, name: account.name, kind: account.kind,
         balance: account.balance,
-        in: ops.fetch([account.id, "+"], 0).to_f + incoming.fetch(account.id, 0).to_f,
-        out: ops.fetch([account.id, "-"], 0).to_f + outgoing.fetch(account.id, 0).to_f
+        in: incoming.fetch(account.id, 0).to_f,
+        out: outgoing.fetch(account.id, 0).to_f
       }
     end
   end
 
   def set_balance_stamp
-    @balance_stamp = [Operation.cache_stamp, Transfer.cache_stamp]
+    @balance_stamp = [Movement.cache_stamp]
     @last_activity = Account.last_activity_map
   end
 

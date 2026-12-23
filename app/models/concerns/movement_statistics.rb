@@ -176,6 +176,12 @@ module MovementStatistics
       }
     end
 
+    # like cache_stamp but scoped to a year, for year-scoped cache keys
+    def cache_stamp_for(year)
+      scope = year.blank? ? all : where(year: year)
+      [scope.count, scope.maximum(:id), scope.maximum(:updated_at)&.to_i]
+    end
+
     # Movements in income direction (negative signed amount) of types that are
     # not spending categories. Internal movements never count.
     def income_scope(spending_type_ids)

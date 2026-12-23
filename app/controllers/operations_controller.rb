@@ -1,14 +1,14 @@
 class OperationsController < ApplicationController
   before_action :authorize
   before_action :set_operation, only: %i[show edit update destroy]
-  # occurrences of active rules whose date has passed become real operations
+  # occurrences of active rules whose date has passed become real movements
   before_action :materialize_due_occurrences, only: %i[index calendar_month calendar_year period_summary spending_vs_income forecast]
 
   # GET /operations.json?page=1&per_page=30 — paginated list (default 30, max 100 per page)
   def index
     # preload only: no references/joins, so limit/offset/count apply to
-    # operations rows, not to joined rows (a has_many join would skew pages)
-    @operations = Operation.includes(:type, :user, :account, :recurrence_rule, :realized_operations).order("operations.date DESC")
+    # movements rows, not to joined rows (a has_many join would skew pages)
+    @operations = Movement.operations.includes(:type, :user, :from_account, :to_account, :recurrence_rule, :realized_movements).order("movements.date DESC")
     @operations.where!(year: params[:year]) if params[:year]
     @operations.where!(month: params[:month]) if params[:month]
     @operations.where!(type_id: params[:type_id]) if params[:type_id]
@@ -16,29 +16,29 @@ class OperationsController < ApplicationController
       key = "%#{params[:q]}%"
       type_ids = Type.where("name like ?", key).select(:id)
       user_ids = User.where("name like ?", key).select(:id)
-      @operations.where!("operations.note like :key or operations.amount like :key or operations.type_id in (:t) or operations.user_id in (:u)", key: key,
-                                                                                                                                                 t: type_ids, u: user_ids)
+      @operations.where!("movements.note like :key or movements.amount like :key or movements.type_id in (:t) or movements.user_id in (:u)", key: key,
+                                                                                                                                             t: type_ids, u: user_ids)
     end
     @operations = paginate_list(@operations)
   end
 
   def max
     respond_to do |format|
-      format.json { render json: cached_json(["operations-max", Operation.cache_stamp]) { Operation.select("id, year, FROM_UNIXTIME(max(updated_at)) max").group(:year).to_json } }
+      format.json { render json: cached_json(["operations-max", Movement.cache_stamp]) { Movement.select("id, year, FROM_UNIXTIME(max(updated_at)) max").group(:year).to_json } }
     end
   end
 
   # GET /operations/spending_vs_income.json
   def spending_vs_income
     respond_to do |format|
-      format.json { render json: cached_json(["spending-vs-income", Operation.cache_stamp, Type.cache_stamp, User.cache_stamp, RecurrenceRule.cache_stamp]) { Operation.spending_vs_income } }
+      format.json { render json: cached_json(["spending-vs-income", Movement.cache_stamp, Type.cache_stamp, User.cache_stamp, RecurrenceRule.cache_stamp]) { Movement.spending_vs_income } }
     end
   end
 
   # GET /operations/forecast.json — derived 12-month expense forecast (not saved)
   def forecast
     respond_to do |format|
-      format.json { render json: Operation.forecast_12m }
+      format.json { render json: Movement.forecast_12m }
     end
   end
 
@@ -53,7 +53,7 @@ class OperationsController < ApplicationController
     year = year_raw.to_i
     month = month_raw.present? ? month_raw.to_i : nil
     respond_to do |format|
-      format.json { render json: cached_json(["period-summary", year, month, Operation.cache_stamp_for(year), Type.cache_stamp, User.cache_stamp, RecurrenceRule.cache_stamp]) { Operation.period_summary(year: year, month: month) } }
+      format.json { render json: cached_json(["period-summary", year, month, Movement.cache_stamp_for(year), Type.cache_stamp, User.cache_stamp, RecurrenceRule.cache_stamp]) { Movement.period_summary(year: year, month: month) } }
     end
   end
 
@@ -66,7 +66,7 @@ class OperationsController < ApplicationController
     month = params[:month].to_i
     month = nil unless month.between?(1, 12)
     respond_to do |format|
-      format.json { render json: cached_json(["chart-data", years.sort, type_ids.sort, month, Operation.where(year: years).cache_stamp, Type.cache_stamp, User.cache_stamp]) { Operation.chart_data(years, type_ids: type_ids, month: month) } }
+      format.json { render json: cached_json(["chart-data", years.sort, type_ids.sort, month, Movement.where(year: years).cache_stamp, Type.cache_stamp, User.cache_stamp]) { Movement.chart_data(years, type_ids: type_ids, month: month) } }
     end
   end
 
@@ -84,7 +84,7 @@ class OperationsController < ApplicationController
 
     respond_to do |format|
       format.json do
-        render json: cached_json(["spending-limit-status", type.id, type.updated_at.to_f, date, amount, sign, params[:exclude_id].presence&.to_i, Operation.cache_stamp_for(date.year), User.cache_stamp]) { Operation.spending_limit_status(type: type, date: date, amount: amount, sign: sign, exclude_id: params[:exclude_id].presence&.to_i) }
+        render json: cached_json(["spending-limit-status", type.id, type.updated_at.to_f, date, amount, sign, params[:exclude_id].presence&.to_i, Movement.cache_stamp_for(date.year), User.cache_stamp]) { Movement.spending_limit_status(type: type, date: date, amount: amount, sign: sign, exclude_id: params[:exclude_id].presence&.to_i) }
       end
     end
   end
@@ -95,7 +95,7 @@ class OperationsController < ApplicationController
         year = params[:year].to_i
         month = params[:month].to_i
         if (1..12).cover?(month)
-          @operations = Operation.by_month(year, month).includes(:type, :user, :account, :recurrence_rule, :realized_operations).order(:day).to_a
+          @operations = Movement.operations.by_month(year, month).includes(:type, :user, :from_account, :to_account, :recurrence_rule, :realized_movements).order(:day).to_a
           @operations = with_planned(@operations, Date.new(year, month, 1), Date.new(year, month, 1).end_of_month, year: year, month: month)
           render :list
         else
@@ -109,7 +109,7 @@ class OperationsController < ApplicationController
     respond_to do |format|
       format.json do
         year = params[:year].to_i
-        @operations = Operation.where(year: year).includes(:type, :user, :account, :recurrence_rule, :realized_operations).order(:month).to_a
+        @operations = Movement.operations.where(year: year).includes(:type, :user, :from_account, :to_account, :recurrence_rule, :realized_movements).order(:month).to_a
         @operations = with_planned(@operations, Date.new(year, 1, 1), Date.new(year, 12, 31), year: year)
         render :list
       end
@@ -121,7 +121,7 @@ class OperationsController < ApplicationController
 
   # GET /operations/new
   def new
-    @operation = Operation.new
+    @operation = Movement.new
   end
 
   # GET /operations/1/edit
@@ -168,10 +168,10 @@ class OperationsController < ApplicationController
       or_parts << "(date BETWEEN ? AND ? AND amount = ?)"
       or_binds.push(possible_range.begin, possible_range.end, amount)
 
-      results = Operation
-                .includes(:type, :user)
-                .where([or_parts.join(" OR "), *or_binds])
-                .to_a
+      results = Movement.operations
+                        .includes(:type, :user)
+                        .where([or_parts.join(" OR "), *or_binds])
+                        .to_a
 
       match_list = results.map do |op|
         is_probable = row[:type_id].present? &&
@@ -215,8 +215,8 @@ class OperationsController < ApplicationController
     end
     exclude_ids = Array(params[:exclude_ids]).map(&:to_i)
 
-    query = Operation.includes(:type, :user)
-                     .where("year = ? AND month = ? AND (#{l3_parts.join(' OR ')})", date.year, date.month, *l3_binds)
+    query = Movement.operations.includes(:type, :user)
+                    .where("year = ? AND month = ? AND (#{l3_parts.join(' OR ')})", date.year, date.month, *l3_binds)
     query = query.where.not(id: exclude_ids) if exclude_ids.any?
 
     render json: query.to_a.map { |op| op_match(op, "contextual") }
@@ -244,7 +244,7 @@ class OperationsController < ApplicationController
     created = []
     ActiveRecord::Base.transaction do
       ops_params.each do |op|
-        record = Operation.new(op)
+        record = Movement.new(movement_params(op))
         unless record.save
           render json: { errors: record.errors.full_messages }, status: :unprocessable_content
           raise ActiveRecord::Rollback
@@ -256,31 +256,33 @@ class OperationsController < ApplicationController
     return if performed?
 
     created.map(&:year).uniq.each do |year|
-      ActionCable.server.broadcast "operations", { method: "bulk_create", year: year, max: Operation.where(year: year).maximum(:updated_at).to_i }
+      ActionCable.server.broadcast "operations", { method: "bulk_create", year: year, max: Movement.where(year: year).maximum(:updated_at).to_i }
     end
 
     render json: {
       created: created.size,
       operations: created.map do |op|
-        op.as_json(only: %i[id date note amount sign account_id],
-                   include: { type: { only: [:name] }, user: { only: [:name] } })
+        op.as_json(only: %i[id date note amount], include: { type: { only: [:name] }, user: { only: [:name] } })
+          .merge("sign" => op.sign, "account_id" => op.account_id)
       end
     }, status: :created
   end
 
   # POST /operations/:id/realize.json?date=2027-03-01
-  # Turns a planned occurrence of the master's recurrence rule into a real operation.
+  # Turns a planned occurrence of the master's recurrence rule into a real movement.
   def realize
     with_active_rule_and_date(occurrence_message: "date is not a planned occurrence of this operation") do |master, _rule, date|
-      @operation = Operation.new(
-        note: master.note, raw_note: master.raw_note, sign: master.sign, amount: master.amount,
-        type_id: master.type_id, user_id: master.user_id, account_id: master.account_id,
-        date: date, source_operation_id: master.id
+      @operation = Movement.new(
+        note: master.note, raw_note: master.raw_note, amount: master.amount,
+        type_id: master.type_id, user_id: master.user_id,
+        from_account_id: master.from_account_id, to_account_id: master.to_account_id,
+        sign: master.orphan? ? master[:sign] : nil,
+        date: date, source_movement_id: master.id
       )
       respond_to do |format|
         if @operation.save
-          Operation.broadcast_change(@operation, "create")
-          format.json { render :show, status: :created, location: @operation }
+          Movement.broadcast_change(@operation, "create")
+          format.json { render :show, status: :created, location: operation_url(@operation.id, format: :json) }
         else
           format.json { render json: @operation.errors, status: :unprocessable_content }
         end
@@ -308,15 +310,15 @@ class OperationsController < ApplicationController
   def create
     prm = operation_params
     if prm[:source_operation_id].present?
-      master = Operation.find_by(id: prm[:source_operation_id])
+      master = Movement.operations.find_by(id: prm[:source_operation_id])
       date = parse_date_param(prm[:date])
       return render json: { source_operation_id: ["data non valida per la ricorrenza di questa operazione"] }, status: :unprocessable_content unless master&.planned_occurrence?(date)
     end
-    @operation = Operation.new(prm)
+    @operation = Movement.new(movement_params(prm))
     respond_to do |format|
       if @operation.save
-        Operation.broadcast_change(@operation, "create")
-        format.json { render :show, status: :created, location: @operation }
+        Movement.broadcast_change(@operation, "create")
+        format.json { render :show, status: :created, location: operation_url(@operation.id, format: :json) }
       else
         format.json { render json: @operation.errors, status: :unprocessable_content }
       end
@@ -332,9 +334,9 @@ class OperationsController < ApplicationController
     prm = operation_params
     prm[:user_id] = current_user.id if @api_token
     respond_to do |format|
-      if @operation.update(prm)
-        Operation.broadcast_change(@operation, "update")
-        format.json { render :show, status: :ok, location: @operation }
+      if @operation.update(movement_params(prm, movement: @operation))
+        Movement.broadcast_change(@operation, "update")
+        format.json { render :show, status: :ok, location: operation_url(@operation.id, format: :json) }
       else
         format.json { render json: @operation.errors, status: :unprocessable_content }
       end
@@ -348,8 +350,8 @@ class OperationsController < ApplicationController
   # DELETE /operations/1.json
   def destroy
     @operation.destroy
-    operation = @operation.as_json(include: { type: { only: :name }, user: { only: :name } })
-    last_operation = Operation.where(year: @operation.year).last
+    operation = Movement.facade_json(@operation)
+    last_operation = Movement.where(year: @operation.year).last
     max = if last_operation
             last_operation.update(updated_at: Time.now)
             last_operation.updated_at.to_i
@@ -371,7 +373,7 @@ class OperationsController < ApplicationController
 
   # Use callbacks to share common setup or constraints between actions.
   def set_operation
-    @operation = Operation.includes(:type, :user, :account).find(params[:id])
+    @operation = Movement.operations.includes(:type, :user, :from_account, :to_account).find(params[:id])
   end
 
   def extract_prompt(type_names, history = {}, patterns = {})
@@ -434,13 +436,41 @@ class OperationsController < ApplicationController
   end
 
   def materialize_due_occurrences
-    Operation.materialize_due!
+    Movement.materialize_due!
   end
 
   def parse_date_param(raw)
     Date.parse(raw.to_s)
   rescue ArgumentError, TypeError
     nil
+  end
+
+  # Maps the operation form params (sign + account_id) onto the movement sides:
+  # "-" exits from the account, "+" enters it, a blank account is an orphan
+  # movement that keeps the stored sign. source_operation_id becomes
+  # source_movement_id. Repeat params pass through the Repeatable accessors.
+  def movement_params(prm, movement: nil)
+    attrs = prm.to_h.with_indifferent_access
+    attrs[:source_movement_id] = attrs.delete(:source_operation_id) if attrs.key?(:source_operation_id)
+    return attrs unless attrs.key?(:account_id) || attrs.key?(:sign)
+
+    account_id = attrs.key?(:account_id) ? attrs[:account_id].presence : movement&.account_id
+    sign = attrs.key?(:sign) ? attrs[:sign].presence : movement&.sign
+    attrs.delete(:account_id)
+    if account_id.nil?
+      attrs[:from_account_id] = nil
+      attrs[:to_account_id] = nil
+      attrs[:sign] = sign
+    elsif sign == "+"
+      attrs[:from_account_id] = nil
+      attrs[:to_account_id] = account_id
+      attrs[:sign] = nil
+    else
+      attrs[:from_account_id] = account_id
+      attrs[:to_account_id] = nil
+      attrs[:sign] = nil
+    end
+    attrs
   end
 
   # Shared guard for realize/suppress/unsuppress: yields [master, rule, date]
@@ -451,7 +481,7 @@ class OperationsController < ApplicationController
     date = parse_date_param(params[:date])
     return render json: { error: "invalid date" }, status: :unprocessable_content if date.nil?
 
-    master = Operation.find_by(id: params[:id])
+    master = Movement.operations.find_by(id: params[:id])
     return render json: { error: "not found" }, status: :not_found if master.nil?
 
     rule = master.recurrence_rule
@@ -474,9 +504,9 @@ class OperationsController < ApplicationController
 
   # Future periods also list the virtual planned occurrences (flagged planned).
   def with_planned(operations, from, to, year:, month: nil)
-    return operations unless Operation.future_period?(year, month)
+    return operations unless Movement.future_period?(year, month)
 
-    (operations + Operation.planned_occurrences(from_date: from, to_date: to)).sort_by { |o| [o.date, o.id || 0] }
+    (operations + Movement.planned_occurrences(from_date: from, to_date: to)).sort_by { |o| [o.date, o.id || 0] }
   end
 
   # Never trust parameters from the scary internet, only allow the white list through.

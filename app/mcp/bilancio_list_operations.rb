@@ -16,14 +16,14 @@ class BilancioListOperations < BilancioTool
 
   class << self
     def call(**args)
-      scope, error = filter_year_month(Operation.includes(:type, :account, :user), args)
+      scope, error = filter_year_month(Movement.operations.includes(:type, :from_account, :to_account, :user), args)
       return error_response(error) if error
 
       if args[:account].present?
         account = find_account(args[:account])
         return error_response("conto non trovato: #{args[:account]}") if account.nil?
 
-        scope = scope.where(account_id: account.id)
+        scope = scope.where("from_account_id = :id OR to_account_id = :id", id: account.id)
       end
       if args[:type].present?
         type = find_type(args[:type], enabled_only: false)
@@ -31,7 +31,7 @@ class BilancioListOperations < BilancioTool
 
         scope = scope.where(type_id: type.id)
       end
-      scope = scope.where(sign: args[:sign]) if args[:sign].present?
+      scope = scope.with_sign(args[:sign]) if args[:sign].present?
       limit, error = parse_limit(args[:limit])
       return error_response(error) if error
 

@@ -18,11 +18,11 @@ class BilancioUpdateTransfer < BilancioTool
 
   class << self
     def call(**args)
-      transfer = Transfer.find_by(id: parse_integer(args[:id]))
+      transfer = Movement.transfers.find_by(id: parse_integer(args[:id]))
       return error_response("trasferimento non trovato: #{args[:id]}") if transfer.nil?
 
       attrs = {}
-      error = assign_amount(attrs, args, :amount, max: Transfer::MAX_TARGET, positive: true) ||
+      error = assign_amount(attrs, args, :amount, max: Movement::MAX_TARGET, positive: true) ||
               assign_date(attrs, args, :date) ||
               assign_account(attrs, args, :from_account, as: :from_account_id, error_label: "conto di origine non trovato") ||
               assign_account(attrs, args, :to_account, as: :to_account_id, error_label: "conto di destinazione non trovato")

@@ -4,11 +4,15 @@
 module CompactJson
   module_function
 
-  def operation_json(op)
-    op.as_json(
-      only: %i[id date note sign amount year month day],
-      include: { type: { only: %i[id name] }, user: { only: %i[id name] }, account: { only: %i[id name iban] } }
+  def operation_json(movement)
+    json = movement.as_json(
+      only: %i[id date note amount year month day],
+      include: { type: { only: %i[id name] }, user: { only: %i[id name] } }
     )
+    json["sign"] = movement.sign
+    json["account_id"] = movement.account_id
+    json["account"] = movement.account && { id: movement.account.id, name: movement.account.name, iban: movement.account.iban }
+    json
   end
 
   def account_json(account)

@@ -37,10 +37,13 @@ class TypesController < ApplicationController
     respond_to do |format|
       if @type.update(type_params)
         updated_at = Time.now
-        @type.operations.update_all(updated_at: updated_at)
-        @type.operations.group(:year).select("max(id), year").each do |operation|
-          operations = @type.operations.where(year: operation.year).as_json(include: { type: { only: %i[id name spending_roof spending_limit disabled income] }, user: { only: %i[id name] } })
-          ActionCable.server.broadcast "operations", { message: operations, method: "update", max: updated_at.to_i, year: operation.year }
+        rows = Movement.where(type_id: @type.id).includes(:type, :user, :from_account, :to_account).to_a
+        rows.each { |m| m.update_column(:updated_at, updated_at) }
+        rows.group_by(&:year).each do |year, year_rows|
+          payload = year_rows.map do |m|
+            Movement.facade_json(m, include_type: %i[id name spending_roof spending_limit disabled income])
+          end
+          ActionCable.server.broadcast "operations", { message: payload, method: "update", max: updated_at.to_i, year: year }
         end
         format.json { render :show, status: :ok, location: @type }
       else
@@ -52,17 +55,22 @@ class TypesController < ApplicationController
   # DELETE /types/1.json
   def destroy
     updated_at = Time.now
+    operations = Movement.operations.where(type_id: @type.id).to_a
+    categorized_transfers = Movement.transfers.where(type_id: @type.id).includes(:type, :user, :from_account, :to_account).to_a
     messages = []
-    @type.operations.group(:year).select("max(id), year").each do |operation|
-      operations = @type.operations.where(year: operation.year).as_json(only: :id)
-      messages << { message: operations, method: "destroy", max: updated_at.to_i, year: operation.year }
+    operations.group_by(&:year).each do |year, rows|
+      messages << { message: rows.map { |m| { id: m.id } }, method: "destroy", max: updated_at.to_i, year: year }
     end
-    affected_years = @type.operations.distinct.pluck(:year)
+    affected_years = (operations + categorized_transfers).map(&:year).uniq
     @type.destroy
-    Operation.last.update(updated_at: updated_at)
-    # bump also remaining operations of the affected years: year-scoped cache
-    # keys (period_summary?year=...) version on maximum_update(year)
-    Operation.where(year: affected_years).update_all(updated_at: updated_at) if affected_years.any?
+    # bump also remaining movements of the affected years: year-scoped cache
+    # keys (period_summary?year=...) version on maximum updated_at
+    Movement.where(year: affected_years).update_all(updated_at: updated_at) if affected_years.any?
+    categorized_transfers.each(&:reload)
+    categorized_transfers.group_by(&:year).each do |year, rows|
+      payload = rows.map { |m| Movement.facade_json(m) }
+      ActionCable.server.broadcast "operations", { message: payload, method: "update", max: updated_at.to_i, year: year }
+    end
     messages.each do |message|
       ActionCable.server.broadcast "operations", message
     end

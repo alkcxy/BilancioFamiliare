@@ -46,7 +46,7 @@ json.cache! cache_key do
   json.amount operation.amount.to_f
   json.created_at operation.created_at.to_i
   json.updated_at operation.updated_at.to_i
-  json.url(operation.persisted? ? operation_url(operation, format: :json) : nil)
+  json.url(operation.persisted? ? operation_url(operation.id, format: :json) : nil)
   # recurrence group (master or realized child): siblings + future planned occurrences
   if !operation.planned? && params[:action] == 'show'
     rec_master = operation.recurrence_rule ? operation : operation.source_operation

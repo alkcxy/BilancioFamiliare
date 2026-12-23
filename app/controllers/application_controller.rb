@@ -83,17 +83,17 @@ class ApplicationController < ActionController::Base
   end
 
   def years
-    @years ||= Operation.distinct("year").pluck(:year)
+    @years ||= Movement.distinct("year").pluck(:year)
   end
   helper_method :years
 
   def months
-    @months ||= Operation.distinct("month").pluck(:month)
+    @months ||= Movement.distinct("month").pluck(:month)
   end
   helper_method :months
 
   def types
-    @types ||= Type.joins(:operations).distinct("id, name").pluck(:id, :name)
+    @types ||= Type.joins(:movements).distinct("id, name").pluck(:id, :name)
   end
   helper_method :types
 end

@@ -26,7 +26,7 @@ namespace :import do
 
   def create_operation(year, month, sign, user_id, type_id, amount)
     if !amount.blank? && amount.to_i != 0
-      operation = Operation.create(date: Time.new(year, month, 1), type_id: type_id, sign: sign, user_id: user_id, amount: amount.to_f)
+      Movement.create(date: Time.new(year, month, 1), type_id: type_id, sign: sign, user_id: user_id, amount: amount.to_f)
     end
   end
 end
