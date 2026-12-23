@@ -70,13 +70,13 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
 
   test "bilancio_add_operation creates the operation with the token user" do
     session = open_session
-    assert_difference("Operation.count") do
+    assert_difference("Movement.count") do
       rpc("tools/call", params: { name: "bilancio_add_operation",
                                   arguments: { amount: "12,50", type: @type.name, account: accounts(:one).name } },
                         id: 3, session: session)
     end
     assert_response :success
-    op = Operation.order(:id).last
+    op = Movement.order(:id).last
     assert_equal 12.5, op.amount.to_f
     assert_equal @user.id, op.user_id
     assert_equal @type.id, op.type_id
@@ -107,7 +107,7 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     # 60 hits on the same counter the HTTP API uses, then the MCP write tool
     # must be throttled too, with no side effect on the data.
     60.times { Api::V1::OperationsController.throttled?(@user.id) }
-    assert_no_difference("Operation.count") do
+    assert_no_difference("Movement.count") do
       rpc("tools/call", params: { name: "bilancio_add_operation", arguments: { amount: 5, type: @type.name } })
       assert_response 429
     end
@@ -137,7 +137,7 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
     assert_equal(-32_600, JSON.parse(response.body).dig("error", "code"))
 
-    assert_no_difference("Operation.count") do
+    assert_no_difference("Movement.count") do
       post "/mcp", params: [{ jsonrpc: "2.0", method: "tools/call",
                               params: { name: "bilancio_add_operation", arguments: { amount: 5, type: @type.name } }, id: 1 }].to_json,
                    headers: @headers.merge("CONTENT_TYPE" => "application/json")
@@ -201,8 +201,8 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
 
   test "bilancio_list_operations lists operations with filters" do
     session = open_session
-    op = Operation.create!(sign: "-", amount: 42, type_id: @type.id, user_id: @user.id,
-                           account_id: accounts(:one).id, date: Date.new(2026, 3, 10), note: "list test")
+    op = Movement.create!(from_account: accounts(:one), to_account: nil, amount: 42, type_id: @type.id, user_id: @user.id,
+                          date: Date.new(2026, 3, 10), note: "list test")
     rpc("tools/call", params: { name: "bilancio_list_operations",
                                 arguments: { year: 2026, month: 3, account: accounts(:one).name } }, session: session)
     assert_response :success
@@ -212,8 +212,8 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
 
   test "bilancio_update_operation updates fields and rejects unknown ids" do
     session = open_session
-    op = Operation.create!(sign: "-", amount: 10, type_id: @type.id, user_id: @user.id,
-                           account_id: accounts(:one).id, date: Date.new(2026, 3, 10), note: "prima")
+    op = Movement.create!(from_account: accounts(:one), to_account: nil, amount: 10, type_id: @type.id, user_id: @user.id,
+                          date: Date.new(2026, 3, 10), note: "prima")
     rpc("tools/call", params: { name: "bilancio_update_operation",
                                 arguments: { id: op.id, amount: "20,50", note: "dopo" } }, session: session)
     assert_response :success
@@ -229,22 +229,22 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
 
   test "bilancio_add_transfer creates transfers, adjustments and validates input" do
     session = open_session
-    assert_difference("Transfer.count") do
+    assert_difference("Movement.count") do
       rpc("tools/call", params: { name: "bilancio_add_transfer",
                                   arguments: { from_account: accounts(:one).name, to_account: accounts(:cash).name,
                                                amount: 25, note: "mcp transfer" } }, session: session)
     end
     assert_response :success
-    t = Transfer.order(:id).last
+    t = Movement.order(:id).last
     assert_equal 25.0, t.amount.to_f
     assert_equal accounts(:one).id, t.from_account_id
 
-    assert_difference("Transfer.count") do
+    assert_difference("Movement.count") do
       rpc("tools/call", params: { name: "bilancio_add_transfer",
                                   arguments: { to_account: accounts(:cash).name, amount: 5, note: "adj" } }, session: session)
     end
     assert_equal false, JSON.parse(response.body).dig("result", "isError")
-    adjustment = Transfer.order(:id).last
+    adjustment = Movement.order(:id).last
     assert_nil adjustment.from_account_id
     assert_equal accounts(:cash).id, adjustment.to_account_id
 
@@ -256,7 +256,7 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
 
   test "bilancio_list_transfers and bilancio_update_transfer" do
     session = open_session
-    t = Transfer.create!(from_account: accounts(:one), to_account: accounts(:cash), amount: 30,
+    t = Movement.create!(from_account: accounts(:one), to_account: accounts(:cash), amount: 30,
                          date: Date.new(2026, 3, 5), user: @user, note: "t list")
     rpc("tools/call", params: { name: "bilancio_list_transfers",
                                 arguments: { year: 2026, account: accounts(:cash).name } }, session: session)
@@ -343,7 +343,7 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
                                 arguments: { amount: 5, type: @type.name, account: accounts(:one).name,
                                              user: other.name } }, session: session)
     assert_equal false, JSON.parse(response.body).dig("result", "isError")
-    op = Operation.order(:id).last
+    op = Movement.order(:id).last
     assert_equal other.id, op.user_id
 
     rpc("tools/call", params: { name: "bilancio_update_operation",
@@ -368,7 +368,7 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
                                 arguments: { to_account: accounts(:cash).name, amount: 5, note: "cross",
                                              user: other.email } }, session: session)
     assert_equal false, JSON.parse(response.body).dig("result", "isError")
-    assert_equal other.id, Transfer.order(:id).last.user_id
+    assert_equal other.id, Movement.order(:id).last.user_id
 
     rpc("tools/call", params: { name: "bilancio_create_account",
                                 arguments: { name: "Conto Cross", user: other.name } }, session: session)
@@ -414,8 +414,8 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
 
   test "bilancio_update_operation rejects invalid fields without touching the record" do
     session = open_session
-    op = Operation.create!(sign: "-", amount: 10, type_id: @type.id, user_id: @user.id,
-                           account_id: accounts(:one).id, date: Date.new(2026, 3, 10), note: "prima")
+    op = Movement.create!(from_account: accounts(:one), to_account: nil, amount: 10, type_id: @type.id, user_id: @user.id,
+                          date: Date.new(2026, 3, 10), note: "prima")
     { { id: op.id, amount: "abc" } => "importo non valido",
       { id: op.id, amount: 0 } => "importo non valido",
       { id: op.id, date: "non-una-data" } => "data non valida",
@@ -433,7 +433,7 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
 
   test "bilancio_update_transfer rejects invalid fields" do
     session = open_session
-    t = Transfer.create!(from_account: accounts(:one), to_account: accounts(:cash), amount: 30,
+    t = Movement.create!(from_account: accounts(:one), to_account: accounts(:cash), amount: 30,
                          date: Date.new(2026, 3, 5), user: @user, note: "t")
     { { id: 999_999, amount: 5 } => "trasferimento non trovato",
       { id: t.id, amount: "abc" } => "importo non valido",
@@ -456,7 +456,7 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
       { to_account: "ContoInesistente", amount: 5, note: "x" } => "conto di destinazione non trovato",
       { to_account: cash, amount: "abc", note: "x" } => "importo non valido",
       { to_account: cash, amount: 0, note: "x" } => "importo non valido",
-      { to_account: cash, amount: Transfer::MAX_TARGET + 1, note: "x" } => "importo non valido",
+      { to_account: cash, amount: Movement::MAX_TARGET + 1, note: "x" } => "importo non valido",
       { to_account: cash, amount: 5, note: "x", date: "non-una-data" } => "data non valida" }.each do |arguments, message|
       rpc("tools/call", params: { name: "bilancio_add_transfer", arguments: arguments }, session: session)
       assert_equal true, JSON.parse(response.body).dig("result", "isError"), "expected an error for #{arguments}"

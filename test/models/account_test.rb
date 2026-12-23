@@ -25,19 +25,23 @@ class AccountTest < ActiveSupport::TestCase
     assert_not Account.new(name: "banca popolare").valid?
   end
 
-  test "operation account is optional" do
-    op = operations(:two)
+  test "account is optional on a movement (orphan with category and sign)" do
+    op = Movement.new(amount: 10, date: Date.new(2026, 3, 15), user: users(:one), type: types(:one), sign: "-")
     assert_nil op.account_id
-    op.account = accounts(:one)
+    assert op.valid?
+    # assigning a side turns it into a non-orphan: the stored sign must be cleared
+    op.from_account = accounts(:one)
+    op.sign = nil
     assert op.valid?
   end
 
-  test "destroying an account nullifies its operations" do
+  test "destroying an account turns its one-side movements into orphans keeping the direction" do
     a = accounts(:one)
-    op = operations(:one)
-    op.update_column(:account_id, a.id)
+    op = Movement.create!(from_account: a, type: types(:one), user: users(:one), amount: 10, date: Date.new(2026, 3, 15))
     a.destroy
     assert_nil op.reload.account_id
+    assert op.reload.orphan?
+    assert_equal "-", op.reload.sign
   end
   test "cash defaults to false" do
     assert_equal false, Account.new(name: "Conto nuovo").cash?
@@ -48,9 +52,9 @@ class AccountTest < ActiveSupport::TestCase
     b = Account.create!(name: "Banca", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
     type = types(:one)
     user = users(:one)
-    Operation.create!(sign: "+", amount: 100, type: type, user: user, account: a, date: Date.new(2026, 3, 10))
-    Operation.create!(sign: "-", amount: 10, type: type, user: user, account: a, date: Date.new(2026, 5, 20))
-    Transfer.create!(from_account: b, to_account: a, amount: 500, date: Date.new(2026, 6, 2), user: user, note: "giroconto")
+    Movement.create!(to_account: a, amount: 100, type: type, user: user, date: Date.new(2026, 3, 10))
+    Movement.create!(from_account: a, amount: 10, type: type, user: user, date: Date.new(2026, 5, 20))
+    Movement.create!(from_account: b, to_account: a, amount: 500, date: Date.new(2026, 6, 2), user: user, note: "giroconto")
     assert_equal Date.new(2026, 6, 2), a.last_activity_date
     map = Account.last_activity_map
     assert_equal Date.new(2026, 6, 2), map[a.id]
@@ -69,9 +73,9 @@ class AccountTest < ActiveSupport::TestCase
       a = Account.create!(name: "Conto saldo", opening_balance: 1000, opening_date: Date.new(2026, 1, 1), allow_negative: true)
       type = types(:one)
       user = users(:one)
-      Operation.create!(sign: "-", amount: 100, type: type, user: user, account: a, date: Date.new(2026, 6, 15))
-      Operation.create!(sign: "-", amount: 50, type: type, user: user, account: a, date: Date.new(2026, 6, 14))
-      Operation.create!(sign: "-", amount: 999, type: type, user: user, account: a, date: Date.new(2026, 6, 16))
+      Movement.create!(from_account: a, amount: 100, type: type, user: user, date: Date.new(2026, 6, 15))
+      Movement.create!(from_account: a, amount: 50, type: type, user: user, date: Date.new(2026, 6, 14))
+      Movement.create!(from_account: a, amount: 999, type: type, user: user, date: Date.new(2026, 6, 16))
       # default as_of = today: domani resta fuori
       assert_equal 850.0, a.balance.to_f
       assert_equal 850.0, a.balance(Date.new(2026, 6, 15)).to_f
@@ -84,7 +88,7 @@ class AccountTest < ActiveSupport::TestCase
     a = Account.create!(name: "Conto Touch Zq9", opening_balance: 0, opening_date: Date.today)
     before = a.updated_at
     sleep 0.01
-    Operation.create!(amount: 50, date: Date.today, sign: "+", user: users(:one), account: a, type: types(:one))
+    Movement.create!(amount: 50, date: Date.today, to_account: a, user: users(:one), type: types(:one))
     assert a.reload.updated_at > before
   end
 
@@ -94,7 +98,7 @@ class AccountTest < ActiveSupport::TestCase
     b_from = from.updated_at
     b_to = to.updated_at
     sleep 0.01
-    Transfer.create!(from_account: from, to_account: to, amount: 100, date: Date.today, user: users(:one), note: "test")
+    Movement.create!(from_account: from, to_account: to, amount: 100, date: Date.today, user: users(:one), note: "test")
     assert from.reload.updated_at > b_from
     assert to.reload.updated_at > b_to
   end

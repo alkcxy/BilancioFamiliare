@@ -7,7 +7,11 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
   end
 
   def create_op(sign:, amount:, type:, date:, user: @user)
-    Operation.create!(sign: sign, amount: amount, type_id: type.id, user_id: user.id, account_id: accounts(:one).id, date: date)
+    if sign == "-"
+      Movement.create!(from_account: accounts(:one), to_account: nil, type: type, user: user, amount: amount, date: date)
+    else
+      Movement.create!(from_account: nil, to_account: accounts(:one), type: type, user: user, amount: amount, date: date)
+    end
   end
 
   test "GET /operations/forecast.json requires auth and returns 12 months with balance vs avg income" do
@@ -16,7 +20,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
     assert_equal "application/json", response.media_type
 
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_in = Type.create!(name: "Stipendio", income: true)
       type_rent = Type.create!(name: "Affitto")
@@ -59,7 +63,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
 
   test "future year calendar includes planned occurrences flagged, current year does not" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_a = Type.create!(name: "Affitto")
       master = create_op(sign: "-", amount: 800, type: type_a, date: Date.new(2026, 1, 1))
@@ -89,7 +93,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
 
   test "future month calendar includes planned occurrences flagged, past month does not" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_a = Type.create!(name: "Affitto")
       master = create_op(sign: "-", amount: 800, type: type_a, date: Date.new(2026, 1, 1))
@@ -115,7 +119,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
 
   test "future month period_summary includes planned in totals, past month stays real-only" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_in = Type.create!(name: "Stipendio", income: true)
       type_a = Type.create!(name: "Affitto")
@@ -146,7 +150,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
 
   test "spending_vs_income current_month exposes planned occurrences of the current month without changing totals" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_in = Type.create!(name: "Stipendio", income: true)
       type_a = Type.create!(name: "Affitto")
@@ -170,7 +174,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
 
   test "forecast blends the historical average toward the monthly limit instead of dropping it" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_in = Type.create!(name: "Stipendio", income: true)
       type_food = Type.create!(name: "Alimentari", spending_roof: 100)
@@ -192,7 +196,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
 
   test "forecast keeps the full average when it is below the limit" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_in = Type.create!(name: "Stipendio", income: true)
       type_food = Type.create!(name: "Alimentari", spending_roof: 500)
@@ -210,7 +214,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
 
   test "cached month list invalidates when a recurrence rule changes" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_a = Type.create!(name: "Affitto")
 

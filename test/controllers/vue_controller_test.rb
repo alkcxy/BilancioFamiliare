@@ -33,7 +33,8 @@ class VueControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
     assert_equal "application/json", response.media_type
 
-    get "/operations/#{operations(:one).id}.json"
+    movement = Movement.create!(from_account: accounts(:one), type: types(:one), user: users(:one), amount: 10, date: Date.new(2026, 3, 15))
+    get "/operations/#{movement.id}.json"
     assert_response :unauthorized
     assert_equal "application/json", response.media_type
 

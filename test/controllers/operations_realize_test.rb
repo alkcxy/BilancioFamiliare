@@ -4,10 +4,10 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
   setup do
     @user = users(:one)
     @headers = auth_headers(@user)
-    Operation.delete_all
+    Movement.delete_all
     RecurrenceRule.delete_all
     @type = Type.create!(name: "Affitto")
-    @master = Operation.create!(sign: "-", amount: 800, type_id: @type.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 1, 1))
+    @master = Movement.create!(from_account: accounts(:one), to_account: nil, type: @type, user: @user, amount: 800, date: Date.new(2026, 1, 1))
     # create the rule directly so no occurrence auto-materializes in setup
     @master.create_recurrence_rule!(rule: {
                                       "interval" => 1, "type" => 3, "week" => nil, "wday" => nil, "day_of_month" => 1, "last_date" => nil
@@ -115,7 +115,7 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
       assert_equal "no active recurrence rule", JSON.parse(response.body)["error"]
       @master.recurrence_rule.update!(active: true)
 
-      orphan = Operation.create!(sign: "-", amount: 10, type_id: @type.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 2, 1))
+      orphan = Movement.create!(from_account: accounts(:one), to_account: nil, type: @type, user: @user, amount: 10, date: Date.new(2026, 2, 1))
       post "/operations/#{orphan.id}/suppress.json", params: { date: "2026-08-01" }, headers: @headers, as: :json
       assert_response :unprocessable_content
       assert_equal "no active recurrence rule", JSON.parse(response.body)["error"]
@@ -135,9 +135,9 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "realize returns 422 with the account_id error when the balance is insufficient" do
+  test "realize returns 422 with the from_account_id error when the balance is insufficient" do
     empty = Account.create!(name: "Conto vuoto", opening_balance: 0, opening_date: Date.new(2026, 6, 1), allow_negative: true)
-    master = Operation.create!(sign: "-", amount: 800, type_id: @type.id, user_id: @user.id, account_id: empty.id, date: Date.new(2026, 6, 1))
+    master = Movement.create!(from_account: empty, to_account: nil, type: @type, user: @user, amount: 800, date: Date.new(2026, 6, 1))
     master.create_recurrence_rule!(rule: { "interval" => 1, "type" => 3, "week" => nil, "wday" => nil, "day_of_month" => 1, "last_date" => nil }, active: true)
     empty.update!(allow_negative: false)
 
@@ -145,8 +145,8 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
       post "/operations/#{master.id}/realize.json", params: { date: "2026-08-01" }, headers: @headers, as: :json
       assert_response :unprocessable_content
       assert_equal "application/json", response.media_type
-      assert_equal ["saldo del conto insufficiente"], JSON.parse(response.body)["account_id"]
-      assert_empty Operation.where(source_operation_id: master.id)
+      assert_equal ["saldo del conto di uscita insufficiente"], JSON.parse(response.body)["from_account_id"]
+      assert_empty Movement.where(source_movement_id: master.id)
     end
   end
 

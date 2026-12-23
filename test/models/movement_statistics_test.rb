@@ -1,7 +1,8 @@
 require "test_helper"
 
-# MovementStatistics must reproduce the legacy Operation statistics on the
-# copied data (parity) and apply the decided direction rules.
+# Direction rules and limit machinery of MovementStatistics. The parity with
+# the legacy Operation implementations was verified during the cutover (see
+# docs/piano-229.md); these tests pin the decided behavior.
 class MovementStatisticsTest < ActiveSupport::TestCase
   setup do
     @user = users(:one)
@@ -16,84 +17,12 @@ class MovementStatisticsTest < ActiveSupport::TestCase
     @income = Type.create!(name: "Entrate Stat")
   end
 
-  def op(date, amount, sign, type: @food, account: @bank)
-    o = Operation.new(user_id: @user.id, date: date, amount: amount, sign: sign,
-                      type_id: type.id, account_id: account&.id)
-    # orphan operations predate the account-required validation
-    account.nil? ? o.save!(validate: false) : o.save!
-    o
-  end
-
   def mov(date, amount, from:, to:, type: nil)
     Movement.create!(user_id: @user.id, date: date, amount: amount,
                      from_account_id: from&.id, to_account_id: to&.id, type_id: type&.id)
   end
 
-  def copy!
-    Movement.delete_all
-    LegacyMovementCopy.copy_all
-  end
-
-  # --- parity with legacy statistics on the same logical data ---
-
-  test "spending_type_ids matches legacy" do
-    op(Date.new(2026, 3, 5), 100, "-")
-    op(Date.new(2026, 3, 6), 30, "+", type: @food) # refund: food stays spending
-    op(Date.new(2026, 3, 7), 50, "+", type: @income) # pure income type
-    op(Date.new(2026, 3, 8), 70, "-", type: @fun, account: nil) # orphan debit
-
-    copy!
-
-    assert_equal Operation.spending_type_ids.sort, Movement.spending_type_ids.sort
-  end
-
-  test "net_spending matches legacy Operation.net_spending" do
-    op(Date.new(2026, 3, 5), 100, "-")
-    op(Date.new(2026, 3, 6), 30, "+", type: @food) # refund reduces spending
-    op(Date.new(2026, 3, 7), 50, "-", type: @fun)
-    op(Date.new(2026, 3, 8), 900, "+", type: @income) # income: not spending
-
-    copy!
-
-    ids = Operation.spending_type_ids
-    assert_equal Operation.net_spending(Operation.by_month(2026, 3), ids),
-                 Movement.net_spending(Movement.by_month(2026, 3), ids)
-  end
-
-  test "spending_by_type matches legacy" do
-    op(Date.new(2026, 3, 5), 100, "-")
-    op(Date.new(2026, 3, 6), 40, "-", type: @fun)
-    op(Date.new(2026, 3, 7), 25, "+", type: @food) # refund
-
-    copy!
-
-    ids = Operation.spending_type_ids
-    assert_equal Operation.spending_by_type(Operation.by_month(2026, 3), ids),
-                 Movement.spending_by_type(Movement.by_month(2026, 3), ids)
-  end
-
-  test "period_savings matches legacy on copied data" do
-    @food.update!(spending_limit: [{ "year" => 2026, "month" => 1, "amount" => 400 }])
-    op(Date.new(2026, 3, 5), 100, "-")
-    op(Date.new(2026, 3, 6), 300, "+", type: @income)
-
-    copy!
-
-    assert_equal Operation.period_savings(2026, 3), Movement.period_savings(2026, 3)
-  end
-
-  test "sum_expenses_by_type matches legacy on copied data" do
-    op(Date.new(2026, 3, 5), 100, "-")
-    op(Date.new(2026, 3, 6), 30, "+", type: @food)
-    op(Date.new(2026, 3, 7), 50, "-", type: @fun)
-
-    copy!
-
-    assert_equal Operation.sum_expenses_by_type(Operation.by_month(2026, 3).to_a),
-                 Movement.sum_expenses_by_type(Movement.by_month(2026, 3).to_a)
-  end
-
-  # --- direction rules (no legacy equivalent) ---
+  # --- direction rules ---
 
   test "internal bank to cash movement has zero signed amount" do
     m = mov(Date.new(2026, 3, 5), 100, from: @bank, to: @cash, type: @food)
@@ -148,6 +77,13 @@ class MovementStatisticsTest < ActiveSupport::TestCase
     assert_not_includes Movement.spending_type_ids, @income.id
   end
 
+  test "refunds on a spending category reduce its net spending" do
+    mov(Date.new(2026, 3, 5), 100, from: @bank, to: nil, type: @food)
+    mov(Date.new(2026, 3, 6), 30, from: nil, to: @bank, type: @food)
+    ids = Movement.spending_type_ids
+    assert_equal 70.0, Movement.net_spending(Movement.by_month(2026, 3), ids)
+  end
+
   # --- limits ---
 
   test "effective_monthly_limit picks latest entry up to the month" do
@@ -170,17 +106,5 @@ class MovementStatisticsTest < ActiveSupport::TestCase
                           { "year" => 2026, "month" => 1, "amount" => 100 }
                         ])
     assert_equal 1200.0, Movement.yearly_limit(type, 2026)
-  end
-
-  test "limit methods match legacy Operation implementations" do
-    type = Type.create!(name: "Parita Stat", spending_roof: 100, spending_limit: [
-                          { "year" => 2026, "month" => 3, "amount" => 450 }
-                        ])
-    assert_equal Operation.limit_entries(type), Movement.limit_entries(type)
-    assert_equal Operation.effective_monthly_limit(type, 2026, 5),
-                 Movement.effective_monthly_limit(type, 2026, 5)
-    assert_equal Operation.monthly_limit_avg_for_year(type, 2026),
-                 Movement.monthly_limit_avg_for_year(type, 2026)
-    assert_equal Operation.yearly_limit(type, 2026), Movement.yearly_limit(type, 2026)
   end
 end

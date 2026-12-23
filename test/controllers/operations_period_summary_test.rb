@@ -6,13 +6,19 @@ class OperationsPeriodSummaryTest < ActionDispatch::IntegrationTest
     @headers = auth_headers(@user)
   end
 
+  # Maps the legacy operation form (sign + account) onto the movement sides:
+  # "-" exits from_account, "+" enters to_account.
   def create_op(sign:, amount:, type:, date:, user: @user, account: accounts(:one))
-    Operation.create!(sign: sign, amount: amount, type_id: type.id, user_id: user.id, account_id: account.id, date: date)
+    if sign == "-"
+      Movement.create!(from_account: account, to_account: nil, amount: amount, type_id: type.id, user_id: user.id, date: date)
+    else
+      Movement.create!(from_account: nil, to_account: account, amount: amount, type_id: type.id, user_id: user.id, date: date)
+    end
   end
 
   test "month summary: net spending vs trailing 12m income, by_type per leaf type" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       type_in = Type.create!(name: "Entrate")
       type_a = Type.create!(name: "Spesa A")
       type_b = Type.create!(name: "Spesa B")
@@ -48,7 +54,7 @@ class OperationsPeriodSummaryTest < ActionDispatch::IntegrationTest
 
   test "month summary: income_ref ends last month when the current month has no income yet" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       type_in = Type.create!(name: "Entrate")
       type_a = Type.create!(name: "Spesa A")
       # incomes jun 2025 .. may 2026, nothing in jun 2026
@@ -66,7 +72,7 @@ class OperationsPeriodSummaryTest < ActionDispatch::IntegrationTest
 
   test "consolidated year summary: spending vs total year income, limits vs average monthly income" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       type_in = Type.create!(name: "Entrate")
       type_a = Type.create!(name: "Spesa A", spending_roof: 300)
       (1..12).each do |m|
@@ -98,7 +104,7 @@ class OperationsPeriodSummaryTest < ActionDispatch::IntegrationTest
 
   test "future year: zero spending, limits still count active types, consolidated false" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       type_in = Type.create!(name: "Entrate")
       t_on = Type.create!(name: "On", spending_roof: 500)
       t_off = Type.create!(name: "Off", spending_roof: 100)
@@ -128,7 +134,7 @@ class OperationsPeriodSummaryTest < ActionDispatch::IntegrationTest
 
   test "limits honor mid-year spending_limit entries (same rule as monthly_limit_avg_for_year)" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       type_in = Type.create!(name: "Entrate")
       t = Type.create!(name: "Limit", spending_roof: 100)
       t.update_column(:spending_limit, { "1" => { "year" => 2026, "month" => 7, "amount" => 400 } })
@@ -164,13 +170,19 @@ class OperationsPeriodSummaryCardsTest < ActionDispatch::IntegrationTest
     @headers = auth_headers(@user)
   end
 
+  # Maps the legacy operation form (sign + account) onto the movement sides:
+  # "-" exits from_account, "+" enters to_account.
   def create_op(sign:, amount:, type:, date:, user: @user, account: accounts(:one))
-    Operation.create!(sign: sign, amount: amount, type_id: type.id, user_id: user.id, account_id: account.id, date: date)
+    if sign == "-"
+      Movement.create!(from_account: account, to_account: nil, amount: amount, type_id: type.id, user_id: user.id, date: date)
+    else
+      Movement.create!(from_account: nil, to_account: account, amount: amount, type_id: type.id, user_id: user.id, date: date)
+    end
   end
 
   test "savings for the year: spending grouped by master type against the yearly limit" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       master = Type.create!(name: "Casa", spending_roof: 300)
       child = Type.create!(name: "Affitto", master_type_id: master.id)
       Type.create!(name: "Stipendio")
@@ -193,7 +205,7 @@ class OperationsPeriodSummaryCardsTest < ActionDispatch::IntegrationTest
 
   test "savings for the month uses the effective monthly limit" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       t = Type.create!(name: "Auto", spending_roof: 100)
       t.update_column(:spending_limit, { "1" => { "year" => 2026, "month" => 7, "amount" => 400 } })
       create_op(sign: "-", amount: 250, type: t, date: Date.new(2026, 6, 10))
@@ -209,7 +221,7 @@ class OperationsPeriodSummaryCardsTest < ActionDispatch::IntegrationTest
 
   test "spending_top: month entries vs monthly roof, year entries vs yearly roof, no-roof list" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       t_a = Type.create!(name: "Spesa A", spending_roof: 100)
       t_b = Type.create!(name: "Spesa B") # no roof
       create_op(sign: "-", amount: 300, type: t_a, date: Date.new(2026, 6, 10))
@@ -256,13 +268,19 @@ class OperationsPeriodSummaryIncomeByUserTest < ActionDispatch::IntegrationTest
     @headers = auth_headers(@user)
   end
 
+  # Maps the legacy operation form (sign + account) onto the movement sides:
+  # "-" exits from_account, "+" enters to_account.
   def create_op(sign:, amount:, type:, date:, user: @user, account: accounts(:one))
-    Operation.create!(sign: sign, amount: amount, type_id: type.id, user_id: user.id, account_id: account.id, date: date)
+    if sign == "-"
+      Movement.create!(from_account: account, to_account: nil, amount: amount, type_id: type.id, user_id: user.id, date: date)
+    else
+      Movement.create!(from_account: nil, to_account: account, amount: amount, type_id: type.id, user_id: user.id, date: date)
+    end
   end
 
   test "year summary income_by_user: aggregates income ops per user, amount desc, ignores non-income types, debit sign and other years" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       u1 = users(:one)
       u2 = users(:two)
       t_in = Type.create!(name: "Stipendio", income: true)
@@ -289,7 +307,7 @@ class OperationsPeriodSummaryIncomeByUserTest < ActionDispatch::IntegrationTest
 
   test "year summary income_by_user: past year populated, year without income returns []" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       t_in = Type.create!(name: "Stipendio", income: true)
       create_op(sign: "+", amount: 2400, type: t_in, date: Date.new(2025, 3, 10))
 
@@ -307,7 +325,7 @@ class OperationsPeriodSummaryIncomeByUserTest < ActionDispatch::IntegrationTest
 
   test "year summary income_by_user: year with no operations at all returns []" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       get period_summary_year_operations_path(year: 2026), headers: @headers, as: :json
       assert_response :success
       assert_equal [], JSON.parse(response.body)["income_by_user"]
@@ -316,7 +334,7 @@ class OperationsPeriodSummaryIncomeByUserTest < ActionDispatch::IntegrationTest
 
   test "year summary income_by_user: user without a name is serialized with name null" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       t_in = Type.create!(name: "Stipendio", income: true)
       create_op(sign: "+", amount: 1200, type: t_in, date: Date.new(2026, 6, 1))
       nameless = Struct.new(:id, :name).new(@user.id, nil)
@@ -342,7 +360,7 @@ class OperationsPeriodSummaryIncomeByUserTest < ActionDispatch::IntegrationTest
 
   test "year summary income_by_user: disabled income types still count historically" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       t_in = Type.create!(name: "Stipendio", income: true)
       create_op(sign: "+", amount: 5000, type: t_in, date: Date.new(2026, 6, 12))
       t_in.update_column(:disabled, true)
@@ -357,7 +375,7 @@ class OperationsPeriodSummaryIncomeByUserTest < ActionDispatch::IntegrationTest
 
   test "month summary carries income_by_user for the whole year, not just the month" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       t_in = Type.create!(name: "Stipendio", income: true)
       create_op(sign: "+", amount: 1200, type: t_in, date: Date.new(2026, 6, 1))
       create_op(sign: "+", amount: 800, type: t_in, date: Date.new(2026, 3, 1))
@@ -371,7 +389,7 @@ class OperationsPeriodSummaryIncomeByUserTest < ActionDispatch::IntegrationTest
   end
 
   test "cached period_summary invalidates when an operation changes in that year" do
-    Operation.delete_all
+    Movement.delete_all
     year = Date.current.year
     month = Date.current.month
     type_a = Type.create!(name: "Spesa Cache Zq")

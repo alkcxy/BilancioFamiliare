@@ -38,7 +38,7 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   end
 
   test "an API token cannot mutate users, operations or types" do
-    op = Operation.create!(amount: 10, date: Date.current, sign: "-", type: types(:one), user: @user, account: accounts(:one))
+    op = Movement.create!(from_account: accounts(:one), to_account: nil, amount: 10, date: Date.current, type: types(:one), user: @user)
     t = Type.create!(name: "ToDelete")
 
     patch user_path(@user), params: { user: { name: "Hacked" } }, headers: @r_headers, as: :json
@@ -63,7 +63,7 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
   test "operations:update allows PATCH but never DELETE; types:update likewise" do
     _r, upd_token = ApiToken.create_with_token!(@user, name: "upd", scopes: ["operations:update", "types:update"])
     h = { authorization: "Bearer #{upd_token}" }
-    op = Operation.create!(amount: 10, date: Date.current, sign: "-", type: types(:one), user: @user, account: accounts(:one))
+    op = Movement.create!(from_account: accounts(:one), to_account: nil, amount: 10, date: Date.current, type: types(:one), user: @user)
     t = Type.create!(name: "UpdCat")
 
     patch operation_path(op), params: { operation: { amount: 12 } }, headers: h, as: :json
@@ -78,7 +78,7 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
     delete type_path(t), headers: h, as: :json
     assert_response :forbidden
-    assert Operation.exists?(op.id)
+    assert Movement.exists?(op.id)
 
     # without the update scope: 403
     patch operation_path(op), params: { operation: { amount: 13 } }, headers: @r_headers, as: :json
@@ -106,7 +106,7 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
     _r, t = ApiToken.create_with_token!(@user, name: "w2", scopes: ["operations:update"])
     h = { authorization: "Bearer #{t}" }
 
-    op = Operation.create!(amount: 10, date: Date.current, sign: "-", type: types(:one), user: @user, account: accounts(:one))
+    op = Movement.create!(from_account: accounts(:one), to_account: nil, amount: 10, date: Date.current, type: types(:one), user: @user)
     patch operation_path(op), params: { operation: { amount: 12, user_id: users(:two).id } }, headers: h, as: :json
     assert_response :success
     assert_equal @user.id, op.reload.user_id

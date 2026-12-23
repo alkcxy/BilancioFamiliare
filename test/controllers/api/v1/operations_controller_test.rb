@@ -9,11 +9,11 @@ class ApiV1OperationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "creates an expense with a minimal payload: type by name, defaults for date/sign/user" do
-    assert_difference("Operation.count") do
+    assert_difference("Movement.count") do
       post "/api/v1/operations", params: { account: accounts(:one).name, amount: 12.5, type: @type.name }, headers: @headers, as: :json
     end
     assert_response :created
-    op = Operation.order(:id).last
+    op = Movement.order(:id).last
     assert_equal 12.5, op.amount.to_f
     assert_equal "-", op.sign
     assert_equal Date.current, op.date
@@ -27,7 +27,7 @@ class ApiV1OperationsControllerTest < ActionDispatch::IntegrationTest
   test "parses amount strings like '12,50' and '€ 12.50' and type by id" do
     post "/api/v1/operations", params: { account: accounts(:one).name, amount: "€ 12,50", type: @type.id, note: "Bar" }, headers: @headers, as: :json
     assert_response :created
-    op = Operation.order(:id).last
+    op = Movement.order(:id).last
     assert_equal 12.5, op.amount.to_f
     assert_equal "Bar", op.note
   end
@@ -35,7 +35,7 @@ class ApiV1OperationsControllerTest < ActionDispatch::IntegrationTest
   test "resolves user by name, defaults to the token user" do
     post "/api/v1/operations", params: { account: accounts(:one).name, amount: 5, type: @type.name, user: users(:two).name }, headers: @headers, as: :json
     assert_response :created
-    assert_equal users(:two).id, Operation.order(:id).last.user_id
+    assert_equal users(:two).id, Movement.order(:id).last.user_id
   end
 
   test "accepts a session JWT too" do
@@ -154,7 +154,7 @@ class ApiV1OperationsControllerTest < ActionDispatch::IntegrationTest
     cash = accounts(:cash)
     post "/api/v1/operations", params: { amount: 30, type: @type.name, account: cash.name }, headers: @headers, as: :json
     assert_response :created
-    op = Operation.order(:id).last
+    op = Movement.order(:id).last
     assert_equal cash.id, op.account_id
   end
 
@@ -162,6 +162,6 @@ class ApiV1OperationsControllerTest < ActionDispatch::IntegrationTest
     cash = accounts(:cash)
     post "/api/v1/operations", params: { amount: 50, type: @type.name, sign: "+", account: cash.id }, headers: @headers, as: :json
     assert_response :created
-    assert_equal cash.id, Operation.order(:id).last.account_id
+    assert_equal cash.id, Movement.order(:id).last.account_id
   end
 end
