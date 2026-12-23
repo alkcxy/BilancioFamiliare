@@ -212,6 +212,79 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "forecast extras count uncategorized adjustments and investment transfers" do
+    travel_to Date.new(2026, 6, 15) do
+      Movement.delete_all
+      RecurrenceRule.delete_all
+      bank = accounts(:one)
+      cash = accounts(:cash)
+      invest = Account.create!(name: "Moneyfarm", kind: "investment",
+                               opening_date: Date.new(2020, 1, 1), opening_balance: 1000)
+      type_in = Type.create!(name: "Stipendio", income: true)
+      type_food = Type.create!(name: "Alimentari")
+      (0..11).each do |i|
+        Movement.create!(from_account: nil, to_account: bank, type: type_in, user: @user,
+                         amount: 1200, date: Date.new(2026, 6, 10) - i.months)
+      end
+      # uncategorized history inside the trailing window
+      Movement.create!(from_account: bank, to_account: nil, user: @user, amount: 120, date: Date.new(2026, 6, 3))
+      Movement.create!(from_account: nil, to_account: bank, user: @user, amount: 60, date: Date.new(2026, 6, 4))
+      Movement.create!(from_account: bank, to_account: invest, user: @user, amount: 300, date: Date.new(2026, 5, 10))
+      Movement.create!(from_account: invest, to_account: bank, user: @user, amount: 90, date: Date.new(2026, 4, 10))
+      # internal transfer between spendable accounts: never counts
+      Movement.create!(from_account: bank, to_account: cash, user: @user, amount: 999, date: Date.new(2026, 3, 10))
+      # categorized investment transfer: counts in its type bucket, not in the extras
+      Movement.create!(from_account: bank, to_account: invest, type: type_food, user: @user, amount: 500, date: Date.new(2026, 2, 10))
+      # orphan adjustment with stored sign
+      Movement.create!(from_account: nil, to_account: nil, sign: "-", user: @user, amount: 30, date: Date.new(2026, 1, 15))
+      # recurring masters: excluded from the historical average, projected via the rule
+      versamento = Movement.create!(from_account: bank, to_account: invest, user: @user, amount: 200, date: Date.new(2026, 6, 1))
+      versamento.create_recurrence_rule!(rule: { "interval" => 1, "type" => 3, "day_of_month" => 1, "last_date" => nil }, active: true)
+      aggiustamento = Movement.create!(from_account: bank, to_account: nil, user: @user, amount: 30, date: Date.new(2026, 6, 5))
+      aggiustamento.create_recurrence_rule!(rule: { "interval" => 1, "type" => 3, "day_of_month" => 5, "last_date" => nil }, active: true)
+
+      get "/operations/forecast.json", headers: @headers, as: :json
+      assert_response :success
+      months = JSON.parse(response.body)["months"]
+      june = months.first
+      spending = june["extra"]["spending"].index_by { |e| e["key"] }
+      income = june["extra"]["income"].index_by { |e| e["key"] }
+
+      # (120 adjustment + 30 orphan) / 12; june recurrence is the master itself
+      assert_equal 12.5, spending["adjustments_out"]["average"].to_f
+      assert_equal 30.0, spending["adjustments_out"]["recurrence"].to_f
+      assert_equal 42.5, spending["adjustments_out"]["amount"].to_f
+      assert_equal 25.0, spending["investment_out"]["average"].to_f
+      assert_equal 200.0, spending["investment_out"]["recurrence"].to_f
+      assert_equal 225.0, spending["investment_out"]["amount"].to_f
+      assert_equal 5.0, income["adjustments_in"]["average"].to_f
+      assert_equal 0.0, income["adjustments_in"]["recurrence"].to_f
+      assert_equal 7.5, income["investment_in"]["average"].to_f
+      assert_equal 7.5, income["investment_in"]["amount"].to_f
+
+      # only the four extra buckets exist: no internal, no categorized rows
+      keys = (june["extra"]["spending"] + june["extra"]["income"]).map { |e| e["key"] }.sort
+      assert_equal %w[adjustments_in adjustments_out investment_in investment_out], keys
+
+      # totals absorb the extras
+      by_type_total = june["by_type"].sum { |e| e["amount"].to_f }
+      extra_spend = june["extra"]["spending"].sum { |e| e["amount"].to_f }
+      assert_equal (by_type_total + extra_spend).round(2), june["total"].to_f
+      assert_equal 1212.5, june["income"].to_f
+      assert_equal 1212.5, june["income_averages"].to_f
+      assert_equal 0.0, june["income_recurrences"].to_f
+      assert_equal (june["income"].to_f - june["total"].to_f).round(2), june["balance"].to_f
+
+      # july recurrences come from the planned occurrences of the rules
+      july = months[1]
+      july_spending = july["extra"]["spending"].index_by { |e| e["key"] }
+      assert_equal 30.0, july_spending["adjustments_out"]["recurrence"].to_f
+      assert_equal 200.0, july_spending["investment_out"]["recurrence"].to_f
+      assert_equal 42.5, july_spending["adjustments_out"]["amount"].to_f
+      assert_equal 225.0, july_spending["investment_out"]["amount"].to_f
+    end
+  end
+
   test "cached month list invalidates when a recurrence rule changes" do
     travel_to Date.new(2026, 6, 15) do
       Movement.delete_all

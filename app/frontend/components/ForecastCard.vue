@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { MONTHS } from '../utils/months'
 import { currency } from '../utils/format'
-import type { Forecast } from '../types'
+import type { Forecast, ForecastMonth } from '../types'
 
 const props = defineProps<{ forecast: Forecast }>()
 
@@ -22,6 +22,10 @@ const balanceClass = (balance: number) => (balance < 0 ? 'text-danger' : 'text-s
 const summaryClass = computed(() => (props.forecast.over ? 'text-danger' : 'text-success'))
 
 const globalIndex = (half: number, i: number) => half * 6 + i
+
+// uncategorized adjustments and investment transfers count as extra entries
+const extraSpending = (m: ForecastMonth) => m.extra?.spending ?? []
+const extraIncome = (m: ForecastMonth) => m.extra?.income ?? []
 </script>
 
 <template>
@@ -41,7 +45,9 @@ const globalIndex = (half: number, i: number) => half * 6 + i
       <p class="mb-3 small text-muted">
         Come si calcola: per ogni mese, uscite = ricorrenze attive + media per categoria degli
         ultimi 12 mesi; entrate = ricorrenze attive + media storica degli ultimi 12 mesi.
-        Saldo = entrate − uscite del mese. Clicca su un mese per il dettaglio per categoria.
+        Gli aggiustamenti di cassa e i trasferimenti verso o da conti di investimento senza
+        categoria contano come voci a parte. Saldo = entrate − uscite del mese.
+        Clicca su un mese per il dettaglio per categoria.
       </p>
       <div class="row">
         <div v-for="(half, hi) in monthHalves" :key="hi" class="col-lg-6">
@@ -79,7 +85,7 @@ const globalIndex = (half: number, i: number) => half * 6 + i
                   </tr>
                   <tr v-if="expandedMonth === globalIndex(hi, i)" class="detail-row">
                     <td colspan="6">
-                      <p v-if="!m.by_type.length" class="text-muted small mb-1">Nessuna uscita prevista per questo mese.</p>
+                      <p v-if="!m.by_type.length && !extraSpending(m).length" class="text-muted small mb-1">Nessuna uscita prevista per questo mese.</p>
                       <table v-else class="table table-sm mb-1">
                         <thead>
                           <tr>
@@ -96,8 +102,18 @@ const globalIndex = (half: number, i: number) => half * 6 + i
                             <td>{{ currency(t.average) }}</td>
                             <td>{{ currency(t.amount) }}</td>
                           </tr>
+                          <tr v-for="t in extraSpending(m)" :key="t.key">
+                            <td>{{ t.name }}</td>
+                            <td>{{ currency(t.recurrence) }}</td>
+                            <td>{{ currency(t.average) }}</td>
+                            <td>{{ currency(t.amount) }}</td>
+                          </tr>
                         </tbody>
                       </table>
+                      <p v-if="extraIncome(m).length" class="small mb-0">
+                        Altre entrate:
+                        <span v-for="t in extraIncome(m)" :key="t.key" class="me-2">{{ t.name }} {{ currency(t.amount) }}</span>
+                      </p>
                     </td>
                   </tr>
                 </template>

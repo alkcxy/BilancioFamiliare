@@ -543,10 +543,28 @@ module MovementStatistics
       # generates the following ones, so count the master itself as a recurrence
       # when its date falls inside the forecast window (it is excluded from the
       # historical average, so without this it would be missing entirely)
-      masters_in_window = where(id: master_ids).where(date: from..to).includes(:recurrence_rule).to_a
+      masters_in_window = where(id: master_ids).where(date: from..to)
+                                               .includes(:recurrence_rule, :from_account, :to_account).to_a
                                                .reject { |m| Repeatable.parse_date_list(m.recurrence_rule&.rule&.fetch("suppressed", nil)).include?(m.date) }
-      planned_spending = planned_of_kind(planned + masters_in_window, spending_ids, :spending)
-      planned_income = planned_of_kind(planned + masters_in_window, spending_ids, :income)
+      projected = planned + masters_in_window
+      planned_spending = planned_of_kind(projected, spending_ids, :spending)
+      planned_income = planned_of_kind(projected, spending_ids, :income)
+
+      # Uncategorized buckets: cash adjustments and transfers to/from investment
+      # accounts without a category. Categorized rows already count in their
+      # type bucket, so these only look at type_id NULL rows (no double count).
+      # Directions mirror SIGNED_AMOUNT_SQL precedence.
+      unc = window.where(type_id: nil).joins(DIRECTION_JOINS)
+      orphan_out = unc.where(from_account_id: nil, to_account_id: nil, sign: "-").sum(:amount)
+      orphan_in = unc.where(from_account_id: nil, to_account_id: nil).where.not(sign: "-").sum(:amount)
+      extra_avg = {
+        adjustments_out: (unc.where(to_account_id: nil).where.not(from_account_id: nil)
+                            .where("from_accounts.kind <> 'investment'").sum(:amount) + orphan_out) / 12.0,
+        adjustments_in: (unc.where(from_account_id: nil).where.not(to_account_id: nil).sum(:amount) + orphan_in) / 12.0,
+        investment_out: unc.where.not(from_account_id: nil).where("to_accounts.kind = 'investment'")
+                           .where("from_accounts.kind <> 'investment'").sum(:amount) / 12.0,
+        investment_in: unc.where("from_accounts.kind = 'investment'").sum(:amount) / 12.0
+      }
 
       all_type_ids = (avg_spending_by_type.keys | planned.map(&:type_id)).uniq
       types = Type.where(id: all_type_ids).index_by(&:id)
@@ -571,10 +589,18 @@ module MovementStatistics
           avg_adj = limit && avg > limit ? limit + blend * (avg - limit) : avg
           { type_id: tid, name: names[tid] || "Altro", amount: (avg_adj + rec).round(2), average: avg_adj.round(2), limit: limit&.round(2), recurrence: rec.round(2) }
         end.sort_by { |e| -e[:amount] }
-        total = by_type.sum { |e| e[:amount] }
-        rec_total = recur.values.sum
-        inc_recur = in_month(planned_income, first).sum { |o| o.amount.to_f }
-        inc_avg = avg_income_by_type.values.sum
+        extra_spending = [
+          forecast_extra(projected, :adjustments_out, "Aggiustamenti in uscita", extra_avg[:adjustments_out], first),
+          forecast_extra(projected, :investment_out, "Versamenti investimenti", extra_avg[:investment_out], first)
+        ].compact
+        extra_income = [
+          forecast_extra(projected, :adjustments_in, "Aggiustamenti in entrata", extra_avg[:adjustments_in], first),
+          forecast_extra(projected, :investment_in, "Prelievi da investimenti", extra_avg[:investment_in], first)
+        ].compact
+        total = by_type.sum { |e| e[:amount] } + extra_spending.sum { |e| e[:amount] }
+        rec_total = recur.values.sum + extra_spending.sum { |e| e[:recurrence] }
+        inc_recur = in_month(planned_income, first).sum { |o| o.amount.to_f } + extra_income.sum { |e| e[:recurrence] }
+        inc_avg = avg_income_by_type.values.sum + extra_income.sum { |e| e[:average] }
         income = inc_recur + inc_avg
         {
           year: first.year,
@@ -583,6 +609,7 @@ module MovementStatistics
           recurrences: rec_total.round(2),
           averages: (total - rec_total).round(2),
           by_type: by_type,
+          extra: { spending: extra_spending, income: extra_income },
           income: income.round(2),
           income_recurrences: inc_recur.round(2),
           income_averages: inc_avg.round(2),
@@ -607,6 +634,30 @@ module MovementStatistics
     end
 
     private
+
+    # Extra bucket of an uncategorized movement, mirroring the signed_amount
+    # precedence. Nil for categorized rows and for internal transfers between
+    # spendable accounts.
+    def forecast_bucket(m)
+      return nil if m.type_id.present?
+      return m[:sign] == "-" ? :adjustments_out : :adjustments_in if m.orphan?
+      return :adjustments_in if m.from_account_id.nil?
+      return :investment_in if m.from_account&.kind == "investment"
+      return :adjustments_out if m.to_account_id.nil?
+      return :investment_out if m.to_account&.kind == "investment"
+
+      nil
+    end
+
+    # One extra forecast row: trailing average plus the projected recurrences
+    # of the bucket in the given month. Nil when the total is not positive.
+    def forecast_extra(projected, bucket, name, avg, month_start)
+      rec = in_month(projected, month_start).select { |m| forecast_bucket(m) == bucket }.sum { |m| m.amount.to_f }
+      amount = avg + rec
+      return nil if amount <= 0
+
+      { key: bucket.to_s, name: name, average: avg.round(2), recurrence: rec.round(2), amount: amount.round(2) }
+    end
 
     # Grouped sums cannot pass the long CASE expression to ActiveRecord sum:
     # the generated column alias exceeds the MySQL alias length limit and the

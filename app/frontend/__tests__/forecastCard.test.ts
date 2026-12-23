@@ -48,4 +48,40 @@ describe('ForecastCard', () => {
     expect(cols[1].findAll('tr.month-row')).toHaveLength(6)
     expect(wrapper.findAll('tr.month-row')).toHaveLength(12)
   })
+
+  it('shows the extra uncategorized entries in the month detail', async () => {
+    const withExtra = forecast(false)
+    withExtra.months[0].extra = {
+      spending: [
+        { key: 'adjustments_out', name: 'Aggiustamenti in uscita', amount: 42.5, average: 12.5, recurrence: 30 },
+        { key: 'investment_out', name: 'Versamenti investimenti', amount: 225, average: 25, recurrence: 200 },
+      ],
+      income: [
+        { key: 'adjustments_in', name: 'Aggiustamenti in entrata', amount: 5, average: 5, recurrence: 0 },
+        { key: 'investment_in', name: 'Prelievi da investimenti', amount: 7.5, average: 7.5, recurrence: 0 },
+      ],
+    }
+    const wrapper = mount(ForecastCard, { props: { forecast: withExtra } })
+    await wrapper.find('tr.month-row').trigger('click')
+    const detail = wrapper.find('tr.detail-row')
+    expect(detail.text()).toContain('Aggiustamenti in uscita')
+    expect(detail.text()).toContain('Versamenti investimenti')
+    expect(detail.text()).toContain('225,00')
+    expect(detail.text()).toContain('Altre entrate')
+    expect(detail.text()).toContain('Prelievi da investimenti')
+  })
+
+  it('shows the empty message only when there are no exits at all', async () => {
+    const noExits = forecast(false)
+    noExits.months[0].by_type = []
+    noExits.months[0].extra = {
+      spending: [{ key: 'investment_out', name: 'Versamenti investimenti', amount: 225, average: 25, recurrence: 200 }],
+      income: [],
+    }
+    const wrapper = mount(ForecastCard, { props: { forecast: noExits } })
+    await wrapper.find('tr.month-row').trigger('click')
+    const detail = wrapper.find('tr.detail-row')
+    expect(detail.text()).not.toContain('Nessuna uscita prevista')
+    expect(detail.text()).toContain('Versamenti investimenti')
+  })
 })

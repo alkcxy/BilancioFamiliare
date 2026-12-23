@@ -373,6 +373,14 @@ export interface ForecastTypeEntry {
   recurrence: number
 }
 
+export interface ForecastExtraEntry {
+  key: string
+  name: string
+  amount: number
+  average: number
+  recurrence: number
+}
+
 export interface ForecastMonth {
   year: number
   month: number
@@ -380,6 +388,7 @@ export interface ForecastMonth {
   recurrences: number
   averages: number
   by_type: ForecastTypeEntry[]
+  extra?: { spending: ForecastExtraEntry[]; income: ForecastExtraEntry[] }
   income: number
   income_recurrences: number
   income_averages: number
