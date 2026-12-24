@@ -176,6 +176,7 @@ export interface CalendarTransfer {
   note: string | null
   adjustment: boolean
   sign?: string | null
+  direction: 'cost' | 'income' | 'internal'
   from_account: { id: number; name: string; kind: AccountKind } | null
   to_account: { id: number; name: string; kind: AccountKind } | null
   user?: { id: number; name: string } | null
@@ -317,6 +318,7 @@ export interface SpendingLimitStatus {
   avg_month: number
   limit: { amount: number; from: string } | null
   roof: number | null
+  direction: 'cost' | 'income' | 'internal'
 }
 
 export interface CablePayload {

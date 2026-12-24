@@ -50,28 +50,19 @@ const effectiveSuppressedDates = computed(() => (isEdit.value ? suppressedDates.
 const categoryOptions = computed(() => selectableTypes(types.value))
 
 // spending limit feedback, same endpoint and alerts as the operation form.
-// The cash direction comes from the selected accounts, mirroring the backend
-// SIGNED_AMOUNT_SQL: only money leaving the spendable perimeter (to an
-// investment account) is a cost; internal giroconti and withdrawals are not.
 const selectedType = computed<Type | null>(() => types.value.find((t) => t.id === typeId.value) ?? null)
 
-const costDirection = computed(() => {
-  if (adjustment.value) return false
-  const from = accounts.value.find((a) => a.id === fromId.value)
-  const to = accounts.value.find((a) => a.id === toId.value)
-  if (!from || !to) return false
-  if (from.kind === 'investment') return false
-  return to.kind === 'investment'
-})
-
+// The cash direction is decided by the backend (spending_limit_status answers
+// with direction): only cost-direction movements show the limit feedback.
 const limitStatus = ref<SpendingLimitStatus | null>(null)
-const totalAmount = computed(() => limitStatus.value?.total_month ?? null)
-const avgAmount = computed(() => limitStatus.value?.avg_month ?? null)
-const spendingAlert = computed(() => (costDirection.value ? limitStatus.value?.cap ?? null : null))
-const applicableLimit = computed(() => limitStatus.value?.limit ?? null)
+const costStatus = computed(() => (limitStatus.value?.direction === 'cost' ? limitStatus.value : null))
+const totalAmount = computed(() => costStatus.value?.total_month ?? null)
+const avgAmount = computed(() => costStatus.value?.avg_month ?? null)
+const spendingAlert = computed(() => costStatus.value?.cap ?? null)
+const applicableLimit = computed(() => costStatus.value?.limit ?? null)
 
 async function checkTotalAmount() {
-  if (!typeId.value || !date.value || amount.value === '') return
+  if (!typeId.value || !date.value || amount.value === '' || adjustment.value || !fromId.value || !toId.value) return
   try {
     limitStatus.value = await operationService.spendingLimitStatus({
       type_id: typeId.value,
@@ -79,6 +70,8 @@ async function checkTotalAmount() {
       amount: Number(amount.value),
       sign: '-',
       exclude_id: isEdit.value ? Number(route.params.id) : null,
+      from_account_id: fromId.value,
+      to_account_id: toId.value,
     })
   } catch {
     limitStatus.value = null
@@ -89,7 +82,7 @@ let limitTimer: ReturnType<typeof setTimeout> | null = null
 
 watch([typeId, date, amount, fromId, toId, adjustment], () => {
   if (limitTimer !== null) clearTimeout(limitTimer)
-  if (costDirection.value && typeId.value) limitTimer = setTimeout(checkTotalAmount, 300)
+  if (!adjustment.value && typeId.value && fromId.value && toId.value) limitTimer = setTimeout(checkTotalAmount, 300)
   else limitStatus.value = null
 })
 
@@ -313,7 +306,7 @@ async function submit() {
           <input id="transfer-amount" v-model="amount" type="number" step="0.01" min="0.01" class="form-control" required />
 
           <!-- Spending limit feedback, same alerts as the operation form -->
-          <template v-if="costDirection && selectedType?.spending_roof != null">
+          <template v-if="costStatus && selectedType?.spending_roof != null">
             <div v-if="!selectedType.spending_limit" class="alert alert-light">
               Tetto di spesa per {{ selectedType.name }}: {{ currency(selectedType.spending_roof) }}
             </div>

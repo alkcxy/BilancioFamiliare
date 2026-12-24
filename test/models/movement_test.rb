@@ -174,4 +174,31 @@ class MovementTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::InvalidForeignKey) { insert.call(**valid.merge(from: 999_999)) }
     assert_raises(ActiveRecord::InvalidForeignKey) { insert.call(**valid.merge(to: 999_999)) }
   end
+
+  test "direction follows the statistics precedence" do
+    broker = Account.create!(name: "Broker", kind: "investment", opening_date: Date.new(2020, 1, 1), opening_balance: 0)
+
+    # internal: both sides spendable
+    assert_equal "internal", create_movement.direction
+    # cost: money leaves toward an investment account
+    assert_equal "cost", create_movement(to_account: broker).direction
+    # cost: money leaves toward the external world (no to side)
+    assert_equal "cost", create_movement(to_account: nil).direction
+    # income: money comes from an investment account
+    assert_equal "income", create_movement(from_account: broker).direction
+    # income: money comes from the external world (no from side)
+    assert_equal "income", create_movement(from_account: nil).direction
+    # orphan: the stored sign decides
+    assert_equal "cost", create_movement(from_account: nil, to_account: nil, sign: "-").direction
+    assert_equal "income", create_movement(from_account: nil, to_account: nil, sign: "+").direction
+  end
+
+  test "signed_amount derives from the direction" do
+    broker = Account.create!(name: "Broker", kind: "investment", opening_date: Date.new(2020, 1, 1), opening_balance: 0)
+
+    assert_equal 50.0, Movement.signed_amount(create_movement(amount: 50, to_account: broker))
+    assert_equal(-50.0, Movement.signed_amount(create_movement(amount: 50, from_account: broker)))
+    assert_equal 0.0, Movement.signed_amount(create_movement(amount: 50))
+    assert_equal 50.0, Movement.signed_amount(create_movement(amount: 50, from_account: nil, to_account: nil, sign: "-"))
+  end
 end

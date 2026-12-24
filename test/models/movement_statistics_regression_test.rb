@@ -74,7 +74,7 @@ class MovementStatisticsRegressionTest < ActiveSupport::TestCase
   end
 
   test "spending_limit_status totals the cost movements of the category" do
-    status = Movement.spending_limit_status(type: @food, date: Date.new(2026, 6, 14), amount: 50, sign: "-")
+    status = Movement.spending_limit_status(type: @food, date: Date.new(2026, 6, 14), amount: 50, cost: true)
     assert_equal 350.0, status[:total_month]
     assert_equal 100.0, status[:avg_month]
     assert_equal({ amount: 400.0, from: "2026-01" }, status[:limit])

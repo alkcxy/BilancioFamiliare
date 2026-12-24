@@ -16,22 +16,11 @@ const props = defineProps<{
 const grouped = computed(() => filterOperationsYear(props.operations))
 const groupedPrev = computed(() => filterOperationsYear(props.operationsPrev))
 
-// Cash direction of a transfer, mirroring the backend SIGNED_AMOUNT_SQL
-// precedence: orphans fall back to the stored sign, a null side is external
-// money, investment accounts mark the spendable perimeter, internal movements
-// between spendable accounts never count.
+// Cash direction of a transfer comes from the backend (Movement#direction,
+// same precedence as SIGNED_AMOUNT_SQL): orphans fall back to the stored sign,
+// a null side is external money, investment accounts mark the spendable
+// perimeter, internal movements between spendable accounts never count.
 type Direction = 'cost' | 'income' | 'internal'
-
-function transferDirection(t: CalendarTransfer): Direction {
-  const from = t.from_account
-  const to = t.to_account
-  if (!from && !to) return t.sign === '-' ? 'cost' : 'income'
-  if (!from) return 'income'
-  if (from.kind === 'investment') return 'income'
-  if (!to) return 'cost'
-  if (to.kind === 'investment') return 'cost'
-  return 'internal'
-}
 
 function pairLabel(t: CalendarTransfer): string {
   return `${t.from_account?.name ?? '—'} → ${t.to_account?.name ?? '—'}`
@@ -83,7 +72,7 @@ const sections = computed<YearSection[]>(() => {
       }
     }
     for (const t of props.transfers) {
-      if (transferDirection(t) !== def.direction) continue
+      if (t.direction !== def.direction) continue
       const label = t.type?.name ?? pairLabel(t)
       const list = transfersByLabel.get(label) ?? []
       list.push(t)

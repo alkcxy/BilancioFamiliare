@@ -178,4 +178,24 @@ class TransfersRecurrenceTest < ActionDispatch::IntegrationTest
     post "/transfers/#{@master.id}/realize.json", params: { date: "2026-08-15" }, headers: { authorization: "Bearer #{create_token}" }, as: :json
     assert_response :created
   end
+
+  test "suppress and unsuppress require auth and the transfers:update scope for API tokens" do
+    post "/transfers/#{@master.id}/suppress.json", params: { date: "2026-08-15" }, as: :json
+    assert_response :unauthorized
+
+    _r, update_token = ApiToken.create_with_token!(@user, name: "u", scopes: ["transfers:update"])
+    _r, read_token = ApiToken.create_with_token!(@user, name: "r", scopes: ["transfers:read"])
+
+    post "/transfers/#{@master.id}/suppress.json", params: { date: "2026-08-15" }, headers: { authorization: "Bearer #{read_token}" }, as: :json
+    assert_response :forbidden
+
+    post "/transfers/#{@master.id}/suppress.json", params: { date: "2026-08-15" }, headers: { authorization: "Bearer #{update_token}" }, as: :json
+    assert_response :success
+
+    post "/transfers/#{@master.id}/unsuppress.json", params: { date: "2026-08-15" }, headers: { authorization: "Bearer #{read_token}" }, as: :json
+    assert_response :forbidden
+
+    post "/transfers/#{@master.id}/unsuppress.json", params: { date: "2026-08-15" }, headers: { authorization: "Bearer #{update_token}" }, as: :json
+    assert_response :success
+  end
 end

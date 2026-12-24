@@ -84,9 +84,25 @@ class OperationsController < ApplicationController
     sign = params[:sign].to_s
     return render json: { error: "invalid params" }, status: :unprocessable_content if type.nil? || date.nil? || amount.nil? || !%w[+ -].include?(sign)
 
+    # Transfer forms pass the sides: the cash direction, and so the limit
+    # check, is decided here with the statistics precedence instead of being
+    # mirrored in the frontend. Without sides the sign decides, as before.
+    sides_given = params[:from_account_id].present? || params[:to_account_id].present?
+    direction = if sides_given
+                  Movement.new(
+                    from_account: Account.find_by(id: params[:from_account_id]),
+                    to_account: Account.find_by(id: params[:to_account_id]),
+                    sign: sign
+                  ).direction
+                else
+                  sign == "-" ? "cost" : "income"
+                end
+
     respond_to do |format|
       format.json do
-        render json: cached_json(["spending-limit-status", type.id, type.updated_at.to_f, date, amount, sign, params[:exclude_id].presence&.to_i, Movement.cache_stamp_for(date.year), User.cache_stamp]) { Movement.spending_limit_status(type: type, date: date, amount: amount, sign: sign, exclude_id: params[:exclude_id].presence&.to_i) }
+        render json: cached_json(["spending-limit-status", type.id, type.updated_at.to_f, date, amount, sign, params[:exclude_id].presence&.to_i, direction, Movement.cache_stamp_for(date.year), User.cache_stamp]) {
+          Movement.spending_limit_status(type: type, date: date, amount: amount, exclude_id: params[:exclude_id].presence&.to_i, cost: direction == "cost").merge(direction: direction)
+        }
       end
     end
   end

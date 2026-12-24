@@ -225,7 +225,7 @@ describe('TransferForm', () => {
     vi.useFakeTimers()
     const broker = { id: 3, name: 'Moneyfarm', iban: null, kind: 'investment', allow_negative: false, opening_balance: 0, opening_date: '2027-01-01', user_id: null, balance: 0, description: null, created_at: '', updated_at: '', url: '' }
     mocks.getList.mockResolvedValue([...ACCOUNTS, broker])
-    mocks.limitStatus.mockResolvedValue({ cap: 1, total_month: 450, avg_month: 300, limit: { amount: 400, from: '2027-01' }, roof: 500 })
+    mocks.limitStatus.mockResolvedValue({ cap: 1, total_month: 450, avg_month: 300, limit: { amount: 400, from: '2027-01' }, roof: 500, direction: 'cost' })
     const wrapper = mount(TransferForm)
     await flushPromises()
     await wrapper.find('select#transfer-from').setValue('1')
@@ -242,7 +242,7 @@ describe('TransferForm', () => {
     vi.useRealTimers()
   })
 
-  it('does not check the limits for internal giroconti or without a category', async () => {
+  it('does not show limit alerts for internal giroconti or without a category', async () => {
     vi.useFakeTimers()
     const wrapper = mount(TransferForm)
     await flushPromises()
@@ -253,12 +253,15 @@ describe('TransferForm', () => {
     await flushPromises()
     // no category selected yet
     expect(mocks.limitStatus).not.toHaveBeenCalled()
-    // internal giroconto banca-contanti with a category: not a cost
+    // internal giroconto banca-contanti with a category: the backend answers
+    // direction internal, so no limit alert is shown
+    mocks.limitStatus.mockResolvedValue({ cap: null, total_month: 0, avg_month: 0, limit: null, roof: null, direction: 'internal' })
     await wrapper.find('select#transfer-type').setValue('2')
     vi.advanceTimersByTime(700)
     await flushPromises()
-    expect(mocks.limitStatus).not.toHaveBeenCalled()
+    expect(mocks.limitStatus).toHaveBeenCalledWith(expect.objectContaining({ from_account_id: 1, to_account_id: 2 }))
     expect(wrapper.find('.alert-danger').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Tetto di spesa')
     vi.useRealTimers()
   })
 

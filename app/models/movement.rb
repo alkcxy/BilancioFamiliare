@@ -115,13 +115,18 @@ class Movement < ApplicationRecord
   # Builds the realized occurrence of a recurring master at a date, copying
   # every propagated attribute. Used by materialize_due! and by realize.
   def self.build_occurrence(master, date)
-    new(
+    occurrence = new(
       note: master.note, raw_note: master.raw_note, amount: master.amount,
       type_id: master.type_id, user_id: master.user_id,
       from_account_id: master.from_account_id, to_account_id: master.to_account_id,
       sign: master.orphan? ? master[:sign] : nil,
       date: date, source_movement_id: master.id
     )
+    # Reuse the master's loaded accounts so planned occurrences do not
+    # lazy-load them one by one when serialized.
+    occurrence.from_account = master.from_account if master.association(:from_account).loaded?
+    occurrence.to_account = master.to_account if master.association(:to_account).loaded?
+    occurrence
   end
 
   # Balance of an account at a date, computed from movements only.
@@ -142,17 +147,31 @@ class Movement < ApplicationRecord
     where.not(source_movement_id: nil).pluck(:source_movement_id, :date).map { |mid, d| [mid, d] }.to_set
   end
 
+  # Cash direction: cost, income or internal. Ruby source of the
+  # SIGNED_AMOUNT_SQL precedence (orphan sign, null side external,
+  # investment perimeter, spendable-to-spendable internal).
+  def self.direction_of(m)
+    return m[:sign] == "-" ? "cost" : "income" if m.orphan?
+    return "income" if m.from_account_id.nil?
+    return "income" if m.from_account&.kind == "investment"
+    return "cost" if m.to_account_id.nil?
+    return "cost" if m.to_account&.kind == "investment"
+
+    "internal"
+  end
+
+  def direction
+    self.class.direction_of(self)
+  end
+
   # Signed amount for statistics: costs positive, refunds and income negative.
-  # Direction is derived from the sides; orphans fall back to the stored sign.
   # Internal movements between spendable accounts never count.
   def self.signed_amount(m)
-    return m[:sign] == "-" ? m.amount.to_f : -m.amount.to_f if m.orphan?
-    return -m.amount.to_f if m.from_account_id.nil?
-    return -m.amount.to_f if m.from_account&.kind == "investment"
-    return m.amount.to_f if m.to_account_id.nil?
-    return m.amount.to_f if m.to_account&.kind == "investment"
-
-    0.0
+    case direction_of(m)
+    when "cost" then m.amount.to_f
+    when "income" then -m.amount.to_f
+    else 0.0
+    end
   end
 
   # A type with at least one cost-direction movement is a spending category:

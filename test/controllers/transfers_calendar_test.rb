@@ -140,4 +140,31 @@ class TransfersCalendarTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal 1, JSON.parse(response.body).size
   end
+
+  test "calendar year requires auth and the transfers:read scope for API tokens" do
+    create_transfer(Date.new(2026, 3, 5))
+    get "/transfers/calendar/year/2026.json", as: :json
+    assert_response :unauthorized
+
+    _r, read_token = ApiToken.create_with_token!(@user, name: "r", scopes: ["transfers:read"])
+    _r, create_token = ApiToken.create_with_token!(@user, name: "c", scopes: ["transfers:create"])
+
+    get "/transfers/calendar/year/2026.json", headers: { authorization: "Bearer #{create_token}" }, as: :json
+    assert_response :forbidden
+
+    get "/transfers/calendar/year/2026.json", headers: { authorization: "Bearer #{read_token}" }, as: :json
+    assert_response :success
+    assert_equal 1, JSON.parse(response.body).size
+  end
+
+  test "calendar entries carry the cash direction computed by the backend" do
+    broker = Account.create!(name: "Broker", kind: "investment", opening_date: Date.new(2020, 1, 1), opening_balance: 0)
+    create_transfer(Date.new(2026, 3, 5))
+    Movement.create!(from_account: @from, to_account: broker, user: @user, amount: 50, date: Date.new(2026, 3, 6), note: "investimento")
+
+    get "/transfers/calendar/2026/3.json", headers: @headers, as: :json
+    json = JSON.parse(response.body)
+    assert_equal "internal", json.find { |t| t["note"] == "giroconto" }["direction"]
+    assert_equal "cost", json.find { |t| t["note"] == "investimento" }["direction"]
+  end
 end

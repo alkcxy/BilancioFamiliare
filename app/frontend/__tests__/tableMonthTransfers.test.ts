@@ -17,39 +17,39 @@ const OPERATIONS = [
 
 const TRANSFERS: CalendarTransfer[] = [
   {
-    id: 9, date: '2026-03-03', year: 2026, month: 3, day: 3, amount: 100, note: 'prelievo', adjustment: false,
+    id: 9, date: '2026-03-03', year: 2026, month: 3, day: 3, amount: 100, note: 'prelievo', adjustment: false, direction: 'internal',
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 2, name: 'Contanti', kind: 'cash' },
     user: { id: 1, name: 'Tester' },
   },
   {
-    id: 10, date: '2026-03-08', year: 2026, month: 3, day: 8, amount: 50, note: '', adjustment: false,
+    id: 10, date: '2026-03-08', year: 2026, month: 3, day: 8, amount: 50, note: '', adjustment: false, direction: 'internal',
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 2, name: 'Contanti', kind: 'cash' },
     user: { id: 1, name: 'Tester' },
   },
   {
-    id: 12, date: '2026-03-09', year: 2026, month: 3, day: 9, amount: 40, note: '', adjustment: false,
+    id: 12, date: '2026-03-09', year: 2026, month: 3, day: 9, amount: 40, note: '', adjustment: false, direction: 'internal',
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 2, name: 'Contanti', kind: 'cash' },
     user: { id: 1, name: 'Tester' },
     type: { id: 6, name: 'Risparmio' },
   },
   {
-    id: 7, date: '2026-03-15', year: 2026, month: 3, day: 15, amount: 350, note: '', adjustment: false,
+    id: 7, date: '2026-03-15', year: 2026, month: 3, day: 15, amount: 350, note: '', adjustment: false, direction: 'cost',
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 3, name: 'Moneyfarm', kind: 'investment' },
     user: { id: 1, name: 'Tester' },
   },
   {
-    id: 8, date: '2026-03-18', year: 2026, month: 3, day: 18, amount: 200, note: '', adjustment: false,
+    id: 8, date: '2026-03-18', year: 2026, month: 3, day: 18, amount: 200, note: '', adjustment: false, direction: 'cost',
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 3, name: 'Moneyfarm', kind: 'investment' },
     user: { id: 1, name: 'Tester' },
     type: { id: 5, name: 'Investimenti' },
   },
   {
-    id: null, date: '2026-03-25', year: 2026, month: 3, day: 25, amount: 200, note: 'versamento', adjustment: false,
+    id: null, date: '2026-03-25', year: 2026, month: 3, day: 25, amount: 200, note: 'versamento', adjustment: false, direction: 'cost',
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 3, name: 'Moneyfarm', kind: 'investment' },
     user: { id: 1, name: 'Tester' },

@@ -89,4 +89,35 @@ class OperationsSpendingLimitStatusTest < ActionDispatch::IntegrationTest
       assert_equal 30.0, row["spent"].to_f
     end
   end
+
+  test "transfer sides decide the direction: investment bound is a cost, internal is not" do
+    travel_to Date.new(2026, 6, 15) do
+      Movement.delete_all
+      t = Type.create!(name: "Investimenti", spending_roof: 100)
+      broker = Account.create!(name: "Broker", kind: "investment", opening_date: Date.new(2020, 1, 1), opening_balance: 0)
+      bank = accounts(:one)
+      cash = accounts(:cash)
+
+      # toward the broker: cost direction, the amount counts and the roof cap scats
+      get spending_limit_status_operations_path(type_id: t.id, date: "2026-06-12", amount: 150, sign: "-",
+                                                from_account_id: bank.id, to_account_id: broker.id), headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal "cost", json["direction"]
+      assert_equal 150.0, json["total_month"].to_f
+      assert_equal 0, json["cap"]
+
+      # internal giroconto: no cap and the amount does not inflate the totals
+      get spending_limit_status_operations_path(type_id: t.id, date: "2026-06-12", amount: 150, sign: "-",
+                                                from_account_id: bank.id, to_account_id: cash.id), headers: @headers, as: :json
+      json = JSON.parse(response.body)
+      assert_equal "internal", json["direction"]
+      assert_nil json["cap"]
+      assert_equal 0.0, json["total_month"].to_f
+
+      # sign-only calls keep the old behavior and carry the direction too
+      get spending_limit_status_operations_path(type_id: t.id, date: "2026-06-12", amount: 50, sign: "+"), headers: @headers, as: :json
+      assert_equal "income", JSON.parse(response.body)["direction"]
+    end
+  end
 end

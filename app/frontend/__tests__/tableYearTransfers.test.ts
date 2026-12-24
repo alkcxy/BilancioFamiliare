@@ -24,7 +24,7 @@ function op(over: Record<string, unknown>): Operation {
 function tr(over: Record<string, unknown>): CalendarTransfer {
   return {
     id: 10, date: '2026-02-15', year: 2026, month: 2, day: 15, amount: 300, note: null,
-    adjustment: false, sign: null, from_account: bank, to_account: broker,
+    adjustment: false, sign: null, from_account: bank, to_account: broker, direction: 'cost',
     type: { id: 5, name: 'Investimenti' }, ...over,
   } as unknown as CalendarTransfer
 }
@@ -40,11 +40,11 @@ const TRANSFERS = [
   // uncategorized cost: own account-pair row in Spese
   tr({ id: 11, type: null, amount: 150, month: 3, date: '2026-03-15' }),
   // uncategorized income (withdrawal from the broker): pair row in Entrate
-  tr({ id: 12, type: null, amount: 80, month: 4, date: '2026-04-15', from_account: broker, to_account: bank }),
+  tr({ id: 12, type: null, amount: 80, month: 4, date: '2026-04-15', from_account: broker, to_account: bank, direction: 'income' }),
   // internal transfer between spendable accounts: Giroconti interni section
-  tr({ id: 13, type: null, amount: 200, month: 5, date: '2026-05-15', to_account: cash }),
+  tr({ id: 13, type: null, amount: 200, month: 5, date: '2026-05-15', to_account: cash, direction: 'internal' }),
   // categorized income: merges into the Investimenti row of the Entrate section
-  tr({ id: 14, amount: 50, month: 6, date: '2026-06-15', from_account: broker, to_account: bank }),
+  tr({ id: 14, amount: 50, month: 6, date: '2026-06-15', from_account: broker, to_account: bank, direction: 'income' }),
   // adjustment out: pair row with the external side in Spese
   tr({ id: 15, type: null, amount: 20, month: 7, date: '2026-07-15', to_account: null, adjustment: true, sign: '-' }),
   // planned occurrence: sums into the cells like planned operations do

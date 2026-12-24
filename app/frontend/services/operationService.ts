@@ -56,9 +56,9 @@ export const operationService = {
       `/operations/chart_data.json?years=${years.join(',')}${typeIds?.length ? `&type_ids=${typeIds.join(',')}` : ''}${month ? `&month=${month}` : ''}`,
     ),
 
-  spendingLimitStatus: (params: { type_id: number; date: string; amount: number; sign: '+' | '-'; exclude_id?: number | null }) =>
+  spendingLimitStatus: (params: { type_id: number; date: string; amount: number; sign: '+' | '-'; exclude_id?: number | null; from_account_id?: number | null; to_account_id?: number | null }) =>
     api.get<SpendingLimitStatus>(
-      `/operations/spending_limit_status.json?type_id=${params.type_id}&date=${params.date}&amount=${params.amount}&sign=${params.sign}${params.exclude_id != null ? `&exclude_id=${params.exclude_id}` : ''}`,
+      `/operations/spending_limit_status.json?type_id=${params.type_id}&date=${params.date}&amount=${params.amount}&sign=${params.sign}${params.exclude_id != null ? `&exclude_id=${params.exclude_id}` : ''}${params.from_account_id != null ? `&from_account_id=${params.from_account_id}` : ''}${params.to_account_id != null ? `&to_account_id=${params.to_account_id}` : ''}`,
     ),
 
   async getList(key?: string, page = 1): Promise<ListPage<Operation>> {
