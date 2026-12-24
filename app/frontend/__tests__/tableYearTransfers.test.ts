@@ -53,7 +53,7 @@ const TRANSFERS = [
 
 function mountTable(transfers: CalendarTransfer[] = TRANSFERS) {
   return mount(TableYear, {
-    props: { operations: OPERATIONS, operationsPrev: [], transfers, year: 2026 },
+    props: { operations: OPERATIONS, operationsPrev: [], transfers, transfersPrev: [], year: 2026 },
     global: GLOBAL_STUBS,
   })
 }
@@ -114,17 +114,27 @@ describe('TableYear with transfers', () => {
     expect(cellTexts(interno!)[5]).toContain('200,00') // maggio
   })
 
-  it('counts only operations in the section totals and in the balances', () => {
+  it('counts the transfers by cash direction in the section totals and in the balances', () => {
     const wrapper = mountTable()
     const totaleSpese = rowByLabel(wrapper, 'Totale Spese')
     expect(totaleSpese).toBeDefined()
     const cells = cellTexts(totaleSpese!)
-    expect(cells[1]).toContain('100,00') // gennaio: solo la operazione
-    expect(cells[13]).toContain('100,00') // totale anno: i trasferimenti non entrano
+    expect(cells[1]).toContain('100,00') // gennaio: solo la operation
+    expect(cells[2]).toContain('300,00') // febbraio: il versamento conta
+    expect(cells[5]).toContain('0,00') // maggio: il girconto interno non conta
+    expect(cells[13]).toContain('670,00') // anno: 100 + 300 + 150 + 20 + 100 planned
+
+    const totaleEntrate = rowByLabel(wrapper, 'Totale Entrate')
+    expect(totaleEntrate).toBeDefined()
+    const entrateCells = cellTexts(totaleEntrate!)
+    expect(entrateCells[5]).toContain('0,00') // maggio: il girconto interno non conta
+    expect(entrateCells[13]).toContain('1330,00') // anno: 1200 + 80 + 50
 
     const saldo = rowByLabel(wrapper, 'Saldo')
     expect(saldo).toBeDefined()
-    expect(cellTexts(saldo!)[1]).toContain('1100,00') // 1200 entrate - 100 spese
+    const saldoCells = cellTexts(saldo!)
+    expect(saldoCells[1]).toContain('1100,00') // gennaio: 1200 entrate - 100 spese
+    expect(saldoCells[13]).toContain('660,00') // anno: 1330 - 670
   })
 
   it('shows no transfer sections when there are no transfers', () => {

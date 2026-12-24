@@ -98,13 +98,12 @@ const groups = computed<Group[]>(() => {
   return toGroups(map)
 })
 
-function signTotal(sign: string): number {
-  return props.operations
-    .filter((op) => op.sign === sign)
-    .reduce((acc, op) => acc + Number(op.amount), 0)
-}
-
-const monthBalance = computed(() => signTotal('+') - signTotal('-'))
+// Footer totals follow the cash direction of every visible row (backend
+// signed_amount): costs count as spese, income as entrate, internal
+// giroconti never count.
+const totaleSpese = computed(() => rows.value.reduce((acc, r) => acc + Math.max(signedAmountOf(r), 0), 0))
+const totaleEntrate = computed(() => rows.value.reduce((acc, r) => acc + Math.max(-signedAmountOf(r), 0), 0))
+const monthBalance = computed(() => totaleEntrate.value - totaleSpese.value)
 
 function firstDebitOp(group: Group): Operation | null {
   for (const r of group.rows) {
@@ -307,11 +306,11 @@ function rowId(r: Row): number | null {
 
     <tbody>
       <tr>
-        <th colspan="2">Totale Spese: {{ currency(signTotal('-')) }}</th>
+        <th colspan="2">Totale Spese: {{ currency(totaleSpese) }}</th>
         <th colspan="9"></th>
       </tr>
       <tr>
-        <th colspan="2">Totale Entrate: {{ currency(signTotal('+')) }}</th>
+        <th colspan="2">Totale Entrate: {{ currency(totaleEntrate) }}</th>
         <th colspan="9"></th>
       </tr>
       <tr>

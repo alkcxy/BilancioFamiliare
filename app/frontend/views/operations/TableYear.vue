@@ -10,6 +10,7 @@ const props = defineProps<{
   operations: Operation[]
   operationsPrev: Operation[]
   transfers: CalendarTransfer[]
+  transfersPrev: CalendarTransfer[]
   year: number
 }>()
 
@@ -120,8 +121,10 @@ function plusQuery(row: YearRow): string {
   return `/transfers/new?${params.toString()}`
 }
 
-function balance(monthId: number, grp = grouped.value): number {
-  return sumAmounts(grp['+']?.months[monthId] ?? []) - sumAmounts(grp['-']?.months[monthId] ?? [])
+function balance(monthId: number, grp = grouped.value, transfers = props.transfers): number {
+  const opsIn = sumAmounts(grp['+']?.months[monthId] ?? [])
+  const opsOut = sumAmounts(grp['-']?.months[monthId] ?? [])
+  return (opsIn + directionSum(transfers, monthId, 'income')) - (opsOut + directionSum(transfers, monthId, 'cost'))
 }
 
 function cumulativeBalance(upToMonth: number): number {
@@ -130,24 +133,35 @@ function cumulativeBalance(upToMonth: number): number {
   return total
 }
 
-function quarterlyBalance(qStart: number, grp = grouped.value): number {
-  return balance(qStart, grp) + balance(qStart + 1, grp) + balance(qStart + 2, grp)
+function quarterlyBalance(qStart: number, grp = grouped.value, transfers = props.transfers): number {
+  return balance(qStart, grp, transfers) + balance(qStart + 1, grp, transfers) + balance(qStart + 2, grp, transfers)
 }
 
-function yearBalance(ops: Operation[]): number {
-  return ops.reduce((acc, op) => acc + (op.sign === '+' ? op.amount : -op.amount), 0)
+function yearBalance(ops: Operation[], transfers: CalendarTransfer[]): number {
+  const opsBalance = ops.reduce((acc, op) => acc + (op.sign === '+' ? op.amount : -op.amount), 0)
+  return opsBalance + directionSum(transfers, null, 'income') - directionSum(transfers, null, 'cost')
 }
 
-// section totals count operations only, like the footer of the month table:
-// the transfer rows are informative and never enter the totals or the balances
+// Balances and section totals follow the cash direction: income rows add,
+// cost rows subtract, internal giroconti never count. The previous-year
+// comparisons use the previous-year transfers, loaded by the view like the
+// previous-year operations.
+function directionSum(transfers: CalendarTransfer[], monthId: number | null, direction: Direction): number {
+  return transfers
+    .filter((t) => t.direction === direction && (monthId === null || t.month === monthId))
+    .reduce((acc, t) => acc + Number(t.amount), 0)
+}
+
+// section totals sum the row cells, so the transfers of the section count
+// too, like the footer of the month table (internal sections have no total row)
 function sectionMonthSum(section: YearSection, monthId: number): number {
   if (!section.sign) return 0
-  return sumAmounts(grouped.value[section.sign].months[monthId])
+  return section.rows.reduce((acc, row) => acc + (row.monthTotals[monthId] ?? 0), 0)
 }
 
 function sectionYearSum(section: YearSection): number {
   if (!section.sign) return 0
-  return sumAmounts(props.operations.filter((op) => op.sign === section.sign))
+  return section.rows.reduce((acc, row) => acc + row.total, 0)
 }
 
 const QUARTERS = [1, 4, 7, 10]
@@ -211,14 +225,14 @@ const QUARTERS = [1, 4, 7, 10]
       <tr>
         <th>Saldo</th>
         <th v-for="m in MONTHS" :key="m._id">{{ currency(balance(m._id)) }}</th>
-        <th>{{ currency(yearBalance(operations)) }}</th>
+        <th>{{ currency(yearBalance(operations, transfers)) }}</th>
         <td>-</td>
       </tr>
       <tr>
         <th>Saldo Cumulativo</th>
         <th v-for="m in MONTHS" :key="m._id">{{ currency(cumulativeBalance(m._id)) }}</th>
         <th :rowspan="2" title="Differenza tra saldo anno corrente e anno precedente">
-          {{ currency(yearBalance(operations) - yearBalance(operationsPrev)) }}
+          {{ currency(yearBalance(operations, transfers) - yearBalance(operationsPrev, transfersPrev)) }}
         </th>
         <td>-</td>
       </tr>
@@ -233,7 +247,7 @@ const QUARTERS = [1, 4, 7, 10]
           {{ currency(quarterlyBalance(q)) }}
           <br />
           <small title="Variazione rispetto allo stesso trimestre dell'anno precedente">
-            Var. trim. anno prec.: ({{ currency(quarterlyBalance(q) - quarterlyBalance(q, groupedPrev)) }})
+            Var. trim. anno prec.: ({{ currency(quarterlyBalance(q) - quarterlyBalance(q, groupedPrev, transfersPrev)) }})
           </small>
         </th>
         <td>-</td>

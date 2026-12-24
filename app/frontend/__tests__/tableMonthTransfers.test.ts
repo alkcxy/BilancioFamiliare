@@ -218,12 +218,20 @@ describe('TableMonth a gruppi alfabetici', () => {
     expect(wrapper.find('.card.shadow').text()).toContain('prelievo')
   })
 
-  it('keeps the footer totals', () => {
+  it('keeps the footer totals counting every visible row by cash direction', () => {
     const wrapper = mountTable()
     const text = wrapper.text()
     expect(text).toContain('Totale Spese')
     expect(text).toContain('Totale Entrate')
     expect(text).toContain('Saldo')
+    // spese: operations 30 + 20 + 100 + cost transfers 350 + 200 + 200 planned;
+    // the internal giroconti (100 + 50 + 40) never count
+    expect(text).toContain('Totale Spese: 900,00')
+    // entrate: solo lo stipendio, nessun trasferimento in entrata
+    expect(text).toContain('Totale Entrate: 1000,00')
+    const rows = wrapper.findAll('tbody tr')
+    const saldoCells = rows[rows.length - 1].findAll('th')
+    expect(saldoCells[1].text()).toContain('100,00') // saldo 1000 - 900
   })
 
   it('sums group subtotals numerically even if amounts arrive as strings', () => {

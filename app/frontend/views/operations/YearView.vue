@@ -26,6 +26,7 @@ const typeFilter = useTypeFilterStore()
 const failed = ref(false)
 const summary = ref<PeriodSummary | null>(null)
 const transfers = ref<CalendarTransfer[]>([])
+const transfersPrev = ref<CalendarTransfer[]>([])
 
 const allOps = computed(() => store.byYear.get(year.value) ?? [])
 const allOpsPrev = computed(() => store.byYear.get(year.value - 1) ?? [])
@@ -65,6 +66,9 @@ const filteredOpsPrev = computed(() =>
 // uncategorized ones
 const filteredTransfers = computed(() =>
   filterTransfersByTypes(transfers.value, effectiveFilterIds.value),
+)
+const filteredTransfersPrev = computed(() =>
+  filterTransfersByTypes(transfersPrev.value, effectiveFilterIds.value),
 )
 
 const limitsBarTitle = computed(() =>
@@ -107,9 +111,15 @@ watch(year, loadAll, { immediate: true })
 // whole view as failed, so it loads outside the Promise.all above
 function loadTransfers() {
   transfers.value = []
+  transfersPrev.value = []
   transferService.calendarYear(year.value).then(
     (rows) => { transfers.value = rows },
     () => { /* the matrix shows operations only when the endpoint is unreachable */ },
+  )
+  // the previous-year balances compare against the previous-year transfers too
+  transferService.calendarYear(year.value - 1).then(
+    (rows) => { transfersPrev.value = rows },
+    () => { /* previous-year balances fall back to operations only */ },
   )
 }
 // live updates via ActionCable mutate the store: reload summary and charts
@@ -190,6 +200,6 @@ watch(() => selectedTypes.value.map((t) => t.id).join(','), () => {
     <div v-if="failed" class="alert alert-danger">
       Impossibile caricare le operazioni. Ricarica la pagina.
     </div>
-    <TableYear :operations="filteredOps" :operations-prev="filteredOpsPrev" :transfers="filteredTransfers" :year="year" />
+    <TableYear :operations="filteredOps" :operations-prev="filteredOpsPrev" :transfers="filteredTransfers" :transfers-prev="filteredTransfersPrev" :year="year" />
   </div>
 </template>
