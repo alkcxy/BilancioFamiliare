@@ -102,14 +102,14 @@ class ApiWriteScopesTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "API tokens cannot reassign user_id on operations" do
+  test "API tokens can select user_id on operations" do
     _r, t = ApiToken.create_with_token!(@user, name: "w2", scopes: ["operations:update"])
     h = { authorization: "Bearer #{t}" }
 
     op = Movement.create!(from_account: accounts(:one), to_account: nil, amount: 10, date: Date.current, type: types(:one), user: @user)
     patch operation_path(op), params: { operation: { amount: 12, user_id: users(:two).id } }, headers: h, as: :json
     assert_response :success
-    assert_equal @user.id, op.reload.user_id
+    assert_equal users(:two).id, op.reload.user_id
   end
 
   test "without accounts:read, GET /accounts/:id/balance.json is 403" do

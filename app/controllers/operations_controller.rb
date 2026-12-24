@@ -320,7 +320,6 @@ class OperationsController < ApplicationController
   # PATCH/PUT /operations/1.json
   def update
     prm = operation_params
-    prm[:user_id] = current_user.id if @api_token
     respond_to do |format|
       if @operation.update(movement_params(prm, movement: @operation))
         Movement.broadcast_change(@operation, "update")
