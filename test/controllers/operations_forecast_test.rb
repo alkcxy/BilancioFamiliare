@@ -306,4 +306,36 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
       assert_equal "2026-07-01", planned.first["date"]
     end
   end
+
+  test "forecast buckets follow the null-side precedence on investment accounts" do
+    travel_to Date.new(2026, 6, 15) do
+      Movement.delete_all
+      RecurrenceRule.delete_all
+      invest = Account.create!(name: "Moneyfarm", kind: "investment",
+                               opening_date: Date.new(2020, 1, 1), opening_balance: 1000)
+      # a categorized income anchors the trailing window on the current month
+      type_in = Type.create!(name: "Stipendio", income: true)
+      Movement.create!(from_account: nil, to_account: accounts(:one), type: type_in, user: @user,
+                       amount: 1200, date: Date.new(2026, 6, 10))
+      # uncategorized: money leaving the investment toward null is an exit
+      Movement.create!(from_account: invest, to_account: nil, user: @user, amount: 120, date: Date.new(2026, 6, 3))
+      # uncategorized: money entering the investment from null is an entrance
+      Movement.create!(from_account: nil, to_account: invest, user: @user, amount: 60, date: Date.new(2026, 6, 4))
+
+      get "/operations/forecast.json", headers: @headers, as: :json
+      assert_response :success
+      june = JSON.parse(response.body)["months"].first
+      spending = june["extra"]["spending"].index_by { |e| e["key"] }
+      income = june["extra"]["income"].index_by { |e| e["key"] }
+
+      # 120 / 12 in the exit bucket, not among the investment withdrawals
+      assert_not_nil spending["adjustments_out"]
+      assert_equal 10.0, spending["adjustments_out"]["average"].to_f
+      assert_nil spending["investment_out"]
+      assert_nil income["investment_in"]
+      # 60 / 12 in the entrance bucket
+      assert_not_nil income["adjustments_in"]
+      assert_equal 5.0, income["adjustments_in"]["average"].to_f
+    end
+  end
 end

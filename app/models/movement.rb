@@ -148,13 +148,14 @@ class Movement < ApplicationRecord
   end
 
   # Cash direction: cost, income or internal. Ruby source of the
-  # SIGNED_AMOUNT_SQL precedence (orphan sign, null side external,
-  # investment perimeter, spendable-to-spendable internal).
+  # SIGNED_AMOUNT_SQL precedence: the null side decides first (from null is
+  # income, to null is cost), then the investment perimeter between own
+  # accounts (from investment is income, to investment is cost).
   def self.direction_of(m)
     return m[:sign] == "-" ? "cost" : "income" if m.orphan?
     return "income" if m.from_account_id.nil?
-    return "income" if m.from_account&.kind == "investment"
     return "cost" if m.to_account_id.nil?
+    return "income" if m.from_account&.kind == "investment"
     return "cost" if m.to_account&.kind == "investment"
 
     "internal"

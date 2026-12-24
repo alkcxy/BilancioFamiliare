@@ -10,8 +10,8 @@ module MovementStatistics
       WHEN movements.from_account_id IS NULL AND movements.to_account_id IS NULL
         THEN IF(movements.sign = '-', movements.amount, -movements.amount)
       WHEN movements.from_account_id IS NULL THEN -movements.amount
-      WHEN from_accounts.kind = 'investment' THEN -movements.amount
       WHEN movements.to_account_id IS NULL THEN movements.amount
+      WHEN from_accounts.kind = 'investment' THEN -movements.amount
       WHEN to_accounts.kind = 'investment' THEN movements.amount
       ELSE 0
     END
@@ -557,20 +557,15 @@ module MovementStatistics
       planned_spending = planned_of_kind(projected, spending_ids, :spending)
       planned_income = planned_of_kind(projected, spending_ids, :income)
 
-      # Uncategorized buckets: cash adjustments and transfers to/from investment
-      # accounts without a category. Categorized rows already count in their
-      # type bucket, so these only look at type_id NULL rows (no double count).
-      # Directions mirror SIGNED_AMOUNT_SQL precedence.
+      # Uncategorized buckets (type_id NULL rows only: categorized rows count in
+      # their type bucket). Buckets derive from SIGNED_AMOUNT_SQL, the single
+      # SQL precedence source: the sign gives cost/income, the side the bucket.
       unc = window.where(type_id: nil).joins(DIRECTION_JOINS)
-      orphan_out = unc.where(from_account_id: nil, to_account_id: nil, sign: "-").sum(:amount)
-      orphan_in = unc.where(from_account_id: nil, to_account_id: nil).where.not(sign: "-").sum(:amount)
       extra_avg = {
-        adjustments_out: (unc.where(to_account_id: nil).where.not(from_account_id: nil)
-                            .where("from_accounts.kind <> 'investment'").sum(:amount) + orphan_out) / 12.0,
-        adjustments_in: (unc.where(from_account_id: nil).where.not(to_account_id: nil).sum(:amount) + orphan_in) / 12.0,
-        investment_out: unc.where.not(from_account_id: nil).where("to_accounts.kind = 'investment'")
-                           .where("from_accounts.kind <> 'investment'").sum(:amount) / 12.0,
-        investment_in: unc.where("from_accounts.kind = 'investment'").sum(:amount) / 12.0
+        adjustments_out: unc.where(to_account_id: nil).where("#{SIGNED_AMOUNT_SQL} > 0").sum(:amount) / 12.0,
+        adjustments_in: unc.where(from_account_id: nil).where("#{SIGNED_AMOUNT_SQL} < 0").sum(:amount) / 12.0,
+        investment_out: unc.where("to_accounts.kind = 'investment'").where("#{SIGNED_AMOUNT_SQL} > 0").sum(:amount) / 12.0,
+        investment_in: unc.where("from_accounts.kind = 'investment'").where("#{SIGNED_AMOUNT_SQL} < 0").sum(:amount) / 12.0
       }
 
       all_type_ids = (avg_spending_by_type.keys | planned.map(&:type_id)).uniq
@@ -642,18 +637,16 @@ module MovementStatistics
 
     private
 
-    # Extra bucket of an uncategorized movement, mirroring the signed_amount
-    # precedence. Nil for categorized rows and for internal transfers between
-    # spendable accounts.
+    # Extra bucket of an uncategorized movement, derived from its cash direction
+    # (Movement#direction is the single Ruby precedence source). Nil for
+    # categorized rows and internal transfers between own accounts.
     def forecast_bucket(m)
       return nil if m.type_id.present?
-      return m[:sign] == "-" ? :adjustments_out : :adjustments_in if m.orphan?
-      return :adjustments_in if m.from_account_id.nil?
-      return :investment_in if m.from_account&.kind == "investment"
-      return :adjustments_out if m.to_account_id.nil?
-      return :investment_out if m.to_account&.kind == "investment"
 
-      nil
+      case m.direction
+      when "cost" then m.to_account_id.nil? ? :adjustments_out : :investment_out
+      when "income" then m.from_account_id.nil? ? :adjustments_in : :investment_in
+      end
     end
 
     # One extra forecast row: trailing average plus the projected recurrences

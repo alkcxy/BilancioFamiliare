@@ -97,6 +97,12 @@ class MovementRecurrenceTest < ActiveSupport::TestCase
     from_inv = Movement.new(amount: 10, from_account: @investment, to_account: @account, type: @type, date: Date.current, user: @user)
     assert_equal(-10.0, Movement.signed_amount(from_inv))
 
+    inv_to_null = Movement.new(amount: 10, from_account: @investment, to_account: nil, type: @type, date: Date.current, user: @user)
+    assert_equal 10.0, Movement.signed_amount(inv_to_null)
+
+    null_to_inv = Movement.new(amount: 10, from_account: nil, to_account: @investment, type: @type, date: Date.current, user: @user)
+    assert_equal(-10.0, Movement.signed_amount(null_to_inv))
+
     internal = Movement.new(amount: 10, from_account: @account, to_account: @other, type: @type, date: Date.current, user: @user)
     assert_equal 0.0, Movement.signed_amount(internal)
 

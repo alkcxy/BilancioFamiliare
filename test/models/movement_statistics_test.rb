@@ -118,7 +118,9 @@ class MovementStatisticsTest < ActiveSupport::TestCase
       mov(Date.new(2026, 3, 5), 10, from: nil, to: @bank, type: @food), # from null: -
       Movement.create!(user_id: @user.id, date: Date.new(2026, 3, 6), amount: 10, type_id: @food.id, sign: "-"), # orphan debit: +
       Movement.create!(user_id: @user.id, date: Date.new(2026, 3, 7), amount: 10, type_id: @food.id, sign: "+"), # orphan credit: -
-      mov(Date.new(2026, 3, 8), 10, from: @bank, to: nil) # adjustment: + (no category)
+      mov(Date.new(2026, 3, 8), 10, from: @bank, to: nil), # adjustment: + (no category)
+      mov(Date.new(2026, 3, 9), 10, from: invest, to: nil, type: @food),     # investment to null: + (cost)
+      mov(Date.new(2026, 3, 10), 10, from: nil, to: invest, type: @food)     # null to investment: - (income)
     ]
     sql_rows = Movement.where(id: rows.map(&:id)).joins(Movement::DIRECTION_JOINS)
                        .pluck(:id, Arel.sql(Movement::SIGNED_AMOUNT_SQL))
