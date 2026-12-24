@@ -478,20 +478,24 @@ module MovementStatistics
       { per_year: per_year, per_day_by_sign: per_day_by_sign, per_month_by_sign: per_month_by_sign, per_day: per_day, saldo_today: saldo_today }
     end
 
-    # Form warnings: effective limit and month/year totals for a would-be movement
-    def spending_limit_status(type:, date:, amount:, exclude_id: nil, cost: true)
+    # Form warnings: effective limit and month/year totals for a would-be movement.
+    # Totals are net signed like the savings card: costs add, refunds subtract,
+    # internal giroconti never count. The cap only applies to cost movements.
+    def spending_limit_status(type:, date:, amount:, exclude_id: nil, direction: "cost")
       year = date.year
       month = date.month
-      cost_scope = lambda { |rel|
-        stats_scope(rel).where(type_id: type.id).where("#{SIGNED_AMOUNT_SQL} > 0")
+      net_scope = lambda { |rel|
+        stats_scope(rel).where(type_id: type.id)
       }
-      month_ops = cost_scope.call(by_month(year, month))
-      year_ops = cost_scope.call(where(year: year))
+      month_ops = net_scope.call(by_month(year, month))
+      year_ops = net_scope.call(where(year: year))
       month_ops = month_ops.where.not(id: exclude_id) if exclude_id
       year_ops = year_ops.where.not(id: exclude_id) if exclude_id
-      # A non-cost movement (internal giroconto, income) never inflates the
-      # cost totals of the category nor triggers the limit check.
-      counted = cost ? amount : 0
+      counted = case direction
+                when "cost" then amount
+                when "income" then -amount
+                else 0.0
+                end
       total_month = (month_ops.sum(SIGNED_AMOUNT_SQL) + counted).to_f.round(2)
       total_year = (year_ops.sum(SIGNED_AMOUNT_SQL) + counted).to_f
       max_month = [year_ops.maximum(:month) || month, month].max
@@ -500,7 +504,7 @@ module MovementStatistics
       limit = entry_at ? { amount: entry_at[:amount].round(2), from: format("%04d-%02d", entry_at[:year], entry_at[:month]) } : nil
       roof = type.spending_roof&.to_f
       cap = nil
-      if cost
+      if direction == "cost"
         if limit
           cap = limit[:amount] < total_month ? 1 : nil
         elsif roof && roof < total_month

@@ -94,6 +94,20 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "calendar rows carry the net signed amount" do
+    bank = accounts(:one)
+    income = Movement.create!(from_account: nil, to_account: bank, type: types(:one), user: @user,
+                              amount: 40, date: Date.new(2016, 6, 21), note: "rimborso")
+
+    get calendar_month_operations_path(year: 2016, month: 6), headers: @headers, as: :json
+    assert_response :success
+    rows = JSON.parse(response.body).index_by { |r| r["id"] }
+    # the setup operation exits the bank: cost direction, positive signed amount
+    assert_equal 300.0, rows[@operation.id]["signed_amount"].to_f
+    # money entering the bank: income direction, negative signed amount
+    assert_equal(-40.0, rows[income.id]["signed_amount"].to_f)
+  end
+
   test "index filters by year" do
     get operations_path(year: @operation.year), headers: @headers, as: :json
     assert_response :success

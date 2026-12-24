@@ -77,8 +77,10 @@ class OperationsSpendingLimitStatusTest < ActionDispatch::IntegrationTest
       get spending_limit_status_operations_path(type_id: t.id, date: "2026-06-12", amount: 50, sign: "-"), headers: @headers, as: :json
       assert_response :success
       json = JSON.parse(response.body)
-      assert_equal 110.0, json["total_month"].to_f # 60 versamento + 50 nuovo importo
-      assert_equal 0, json["cap"] # roof 100 < 110
+      # net signed total: 60 cost - 30 refund + 50 new amount;
+      # the internal giroconto never counts
+      assert_equal 80.0, json["total_month"].to_f
+      assert_nil json["cap"] # roof 100 > 80 net (the gross total 110 would cap)
 
       # the savings card nets the category spending: 60 versamento - 30 prelievo,
       # the internal giroconto never counts
@@ -118,6 +120,32 @@ class OperationsSpendingLimitStatusTest < ActionDispatch::IntegrationTest
       # sign-only calls keep the old behavior and carry the direction too
       get spending_limit_status_operations_path(type_id: t.id, date: "2026-06-12", amount: 50, sign: "+"), headers: @headers, as: :json
       assert_equal "income", JSON.parse(response.body)["direction"]
+    end
+  end
+
+  test "refunds subtract from the net totals and never trigger the cap" do
+    travel_to Date.new(2026, 6, 15) do
+      Movement.delete_all
+      t = Type.create!(name: "Spesa A", spending_roof: 100)
+      bank = accounts(:one)
+      Movement.create!(from_account: bank, to_account: nil, type: t, user: @user, amount: 100, date: Date.new(2026, 6, 3))
+      Movement.create!(from_account: nil, to_account: bank, type: t, user: @user, amount: 30, date: Date.new(2026, 6, 4))
+
+      # 100 cost - 30 refund + 20 new cost = 90 net: under the roof, while the
+      # gross total (120) would cap
+      get spending_limit_status_operations_path(type_id: t.id, date: "2026-06-12", amount: 20, sign: "-"), headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal 90.0, json["total_month"].to_f
+      assert_nil json["cap"]
+
+      # a would-be refund subtracts too and never caps
+      get spending_limit_status_operations_path(type_id: t.id, date: "2026-06-12", amount: 50, sign: "+"), headers: @headers, as: :json
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal "income", json["direction"]
+      assert_equal 20.0, json["total_month"].to_f # 100 - 30 - 50
+      assert_nil json["cap"]
     end
   end
 end

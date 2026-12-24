@@ -167,4 +167,18 @@ class TransfersCalendarTest < ActionDispatch::IntegrationTest
     assert_equal "internal", json.find { |t| t["note"] == "giroconto" }["direction"]
     assert_equal "cost", json.find { |t| t["note"] == "investimento" }["direction"]
   end
+
+  test "calendar entries carry the net signed amount by cash direction" do
+    broker = Account.create!(name: "Broker", kind: "investment", opening_date: Date.new(2020, 1, 1), opening_balance: 0)
+    cost = Movement.create!(from_account: @from, to_account: broker, user: @user, amount: 100, date: Date.new(2026, 3, 5))
+    income = Movement.create!(from_account: broker, to_account: @from, user: @user, amount: 40, date: Date.new(2026, 3, 6))
+    internal = create_transfer(Date.new(2026, 3, 7), amount: 70)
+
+    get "/transfers/calendar/2026/3.json", headers: @headers, as: :json
+    assert_response :success
+    rows = JSON.parse(response.body).index_by { |r| r["id"] }
+    assert_equal 100.0, rows[cost.id]["signed_amount"].to_f
+    assert_equal(-40.0, rows[income.id]["signed_amount"].to_f)
+    assert_equal 0.0, rows[internal.id]["signed_amount"].to_f
+  end
 end

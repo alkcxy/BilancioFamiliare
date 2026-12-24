@@ -17,39 +17,39 @@ const OPERATIONS = [
 
 const TRANSFERS: CalendarTransfer[] = [
   {
-    id: 9, date: '2026-03-03', year: 2026, month: 3, day: 3, amount: 100, note: 'prelievo', adjustment: false, direction: 'internal',
+    id: 9, date: '2026-03-03', year: 2026, month: 3, day: 3, amount: 100, note: 'prelievo', adjustment: false, direction: 'internal', signed_amount: 0,
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 2, name: 'Contanti', kind: 'cash' },
     user: { id: 1, name: 'Tester' },
   },
   {
-    id: 10, date: '2026-03-08', year: 2026, month: 3, day: 8, amount: 50, note: '', adjustment: false, direction: 'internal',
+    id: 10, date: '2026-03-08', year: 2026, month: 3, day: 8, amount: 50, note: '', adjustment: false, direction: 'internal', signed_amount: 0,
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 2, name: 'Contanti', kind: 'cash' },
     user: { id: 1, name: 'Tester' },
   },
   {
-    id: 12, date: '2026-03-09', year: 2026, month: 3, day: 9, amount: 40, note: '', adjustment: false, direction: 'internal',
+    id: 12, date: '2026-03-09', year: 2026, month: 3, day: 9, amount: 40, note: '', adjustment: false, direction: 'internal', signed_amount: 0,
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 2, name: 'Contanti', kind: 'cash' },
     user: { id: 1, name: 'Tester' },
     type: { id: 6, name: 'Risparmio' },
   },
   {
-    id: 7, date: '2026-03-15', year: 2026, month: 3, day: 15, amount: 350, note: '', adjustment: false, direction: 'cost',
+    id: 7, date: '2026-03-15', year: 2026, month: 3, day: 15, amount: 350, note: '', adjustment: false, direction: 'cost', signed_amount: 350,
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 3, name: 'Moneyfarm', kind: 'investment' },
     user: { id: 1, name: 'Tester' },
   },
   {
-    id: 8, date: '2026-03-18', year: 2026, month: 3, day: 18, amount: 200, note: '', adjustment: false, direction: 'cost',
+    id: 8, date: '2026-03-18', year: 2026, month: 3, day: 18, amount: 200, note: '', adjustment: false, direction: 'cost', signed_amount: 200,
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 3, name: 'Moneyfarm', kind: 'investment' },
     user: { id: 1, name: 'Tester' },
     type: { id: 5, name: 'Investimenti' },
   },
   {
-    id: null, date: '2026-03-25', year: 2026, month: 3, day: 25, amount: 200, note: 'versamento', adjustment: false, direction: 'cost',
+    id: null, date: '2026-03-25', year: 2026, month: 3, day: 25, amount: 200, note: 'versamento', adjustment: false, direction: 'cost', signed_amount: 200,
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 3, name: 'Moneyfarm', kind: 'investment' },
     user: { id: 1, name: 'Tester' },
@@ -117,6 +117,29 @@ describe('TableMonth a gruppi alfabetici', () => {
     expect(subtotals[3]).toContain('500,00')   // Investimenti: 200 + 100 + 200
     expect(subtotals[4]).toContain('40,00')    // Risparmio
     expect(subtotals[5]).toContain('1000,00')  // Stipendio
+  })
+
+  it('nets refunds inside a spending group and keeps gross totals for the others', () => {
+    const operations = [
+      op({ id: 1, sign: '-', amount: 100, day: 2, type_id: 1, type: { id: 1, name: 'Alimentari' } }),
+      op({ id: 2, sign: '+', amount: 30, day: 3, type_id: 1, type: { id: 1, name: 'Alimentari' } }),
+      op({ id: 3, sign: '+', amount: 1000, day: 1, type_id: 2, type: { id: 2, name: 'Stipendio' } }),
+    ]
+    const transfers: CalendarTransfer[] = [
+      {
+        id: 9, date: '2026-03-03', year: 2026, month: 3, day: 3, amount: 50, note: '', adjustment: false,
+        direction: 'internal', signed_amount: 0,
+        from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
+        to_account: { id: 2, name: 'Contanti', kind: 'cash' },
+        user: { id: 1, name: 'Tester' },
+      },
+    ]
+    const wrapper = mountTable(transfers, operations)
+    const subtotals = groupFirstRows(wrapper).map((r) => r.findAll('td')[1].text())
+    // alphabetical groups: Alimentari, Conto UniCredit -> Contanti, Stipendio
+    expect(subtotals[0]).toContain('70,00')    // Alimentari: 100 cost - 30 refund
+    expect(subtotals[1]).toContain('50,00')    // internal pair: gross moved amount
+    expect(subtotals[2]).toContain('1000,00')  // pure income group: gross, positive
   })
 
   it('puts categorized transfers in their category group, also when internal', () => {

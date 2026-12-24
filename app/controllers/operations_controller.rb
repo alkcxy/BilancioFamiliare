@@ -101,7 +101,7 @@ class OperationsController < ApplicationController
     respond_to do |format|
       format.json do
         render json: cached_json(["spending-limit-status", type.id, type.updated_at.to_f, date, amount, sign, params[:exclude_id].presence&.to_i, direction, Movement.cache_stamp_for(date.year), User.cache_stamp]) {
-          Movement.spending_limit_status(type: type, date: date, amount: amount, exclude_id: params[:exclude_id].presence&.to_i, cost: direction == "cost").merge(direction: direction)
+          Movement.spending_limit_status(type: type, date: date, amount: amount, exclude_id: params[:exclude_id].presence&.to_i, direction: direction).merge(direction: direction)
         }
       end
     end

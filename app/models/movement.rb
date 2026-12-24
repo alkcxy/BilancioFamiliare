@@ -295,6 +295,7 @@ class Movement < ApplicationRecord
     json["account"] = movement.account && { id: movement.account.id, name: movement.account.name,
                                             iban: movement.account.iban, kind: movement.account.kind }
     json["source_operation_id"] = movement.source_movement_id
+    json["signed_amount"] = signed_amount(movement)
     json
   end
 

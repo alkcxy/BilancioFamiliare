@@ -26,6 +26,9 @@ export interface Operation {
   note: string
   sign: '+' | '-'
   amount: number
+  // net signed amount computed by the backend (Movement.signed_amount):
+  // costs positive, refunds negative, internal giroconti zero
+  signed_amount: number
   type_id: number
   user_id: number
   account_id: number | null
@@ -177,6 +180,9 @@ export interface CalendarTransfer {
   adjustment: boolean
   sign?: string | null
   direction: 'cost' | 'income' | 'internal'
+  // net signed amount computed by the backend (Movement.signed_amount):
+  // costs positive, refunds negative, internal giroconti zero
+  signed_amount: number
   from_account: { id: number; name: string; kind: AccountKind } | null
   to_account: { id: number; name: string; kind: AccountKind } | null
   user?: { id: number; name: string } | null

@@ -28,6 +28,30 @@ function amountOf(r: Row): number {
   return r.kind === 'operation' ? Number(r.op.amount) : Number(r.t.amount)
 }
 
+// Net signed amount computed by the backend (costs positive, refunds negative,
+// internal giroconti zero). The fallback covers rows serialized before the
+// field existed (stale cache fragments) and derives it from sign/direction.
+function signedAmountOf(r: Row): number {
+  if (r.kind === 'operation') {
+    const s = r.op.signed_amount
+    return typeof s === 'number' ? s : (r.op.sign === '-' ? Number(r.op.amount) : -Number(r.op.amount))
+  }
+  const s = r.t.signed_amount
+  if (typeof s === 'number') return s
+  if (r.t.direction === 'cost') return Number(r.t.amount)
+  return r.t.direction === 'income' ? -Number(r.t.amount) : 0
+}
+
+// Subtotals are net signed for groups with cost rows, so they match the
+// savings card and the limit check. Groups without cost rows (pure income,
+// pure internal, account pairs) keep the gross moved amount, always positive.
+function groupTotal(rows: Row[]): number {
+  if (rows.some((r) => signedAmountOf(r) > 0)) {
+    return rows.reduce((acc, r) => acc + signedAmountOf(r), 0)
+  }
+  return rows.reduce((acc, r) => acc + amountOf(r), 0)
+}
+
 function idOf(r: Row): number {
   return r.kind === 'operation' ? r.op.id : (r.t.id ?? 0)
 }
@@ -48,7 +72,7 @@ function toGroups(map: Map<string, Row[]>): Group[] {
     .map(([label, rs]) => ({
       label,
       rows: [...rs].sort((a, b) => dayOf(a) - dayOf(b) || idOf(a) - idOf(b)),
-      total: rs.reduce((acc, r) => acc + amountOf(r), 0),
+      total: groupTotal(rs),
     }))
 }
 

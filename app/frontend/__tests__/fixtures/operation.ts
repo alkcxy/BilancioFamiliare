@@ -1,11 +1,12 @@
 import type { Operation } from '../../types'
 
 export function op(overrides: Partial<Operation>): Operation {
-  return {
+  const o: Operation = {
     id: 1,
     note: '',
     sign: '-',
     amount: 10,
+    signed_amount: 10,
     type_id: 1,
     user_id: 1,
     account_id: null,
@@ -20,4 +21,10 @@ export function op(overrides: Partial<Operation>): Operation {
     url: '',
     ...overrides,
   }
+  // fixture rows are orphans: the backend signed amount follows the sign,
+  // unless the override pins it explicitly
+  if (overrides.signed_amount === undefined) {
+    o.signed_amount = o.sign === '-' ? Number(o.amount) : -Number(o.amount)
+  }
+  return o
 }
