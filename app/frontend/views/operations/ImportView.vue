@@ -202,10 +202,10 @@ async function extractWithAI(file: File) {
       return
     }
     const extracted: {
-      date: string
+      date: string | null
       note: string
-      sign: '+' | '-'
-      amount: string
+      sign: '+' | '-' | null
+      amount: string | number | null
       kind?: 'operation' | 'skip'
       type_name?: string | null
     }[] = await resp.json()
@@ -213,12 +213,12 @@ async function extractWithAI(file: File) {
     skippedRows.value = extracted
       .filter(r => r.kind === 'skip')
       .map(r => ({
-        date: r.date,
+        date: r.date ?? '',
         note: r.note,
         rawNote: r.note,
         kind: 'operation' as RowKind,
-        sign: r.sign,
-        amount: r.amount,
+        sign: r.sign === '+' ? '+' : '-',
+        amount: r.amount == null ? '' : String(r.amount),
         accountId: sourceAccountId.value,
         fromAccountId: null,
         toAccountId: null,
@@ -235,12 +235,12 @@ async function extractWithAI(file: File) {
       .filter(r => r.kind !== 'skip')
       .map(r => {
         const row: Row = {
-          date: r.date,
+          date: r.date ?? '',
           note: r.note,
           rawNote: r.note,
           kind: 'operation',
-          sign: r.sign,
-          amount: r.amount,
+          sign: r.sign === '+' ? '+' : '-',
+          amount: r.amount == null ? '' : String(r.amount),
           accountId: sourceAccountId.value,
           fromAccountId: null,
           toAccountId: null,
@@ -475,6 +475,14 @@ async function submit() {
   }
   if (selected.some(r => !r.userId)) {
     errors.value.push('Alcune righe selezionate non hanno un utente.')
+    return
+  }
+  if (selected.some(r => !r.date)) {
+    errors.value.push('Alcune righe selezionate non hanno la data.')
+    return
+  }
+  if (selected.some(r => !r.amount || !Number.isFinite(Number.parseFloat(r.amount)) || Number.parseFloat(r.amount) <= 0)) {
+    errors.value.push('Alcune righe selezionate non hanno un importo valido.')
     return
   }
   if (movements.some(r => r.kind === 'transfer' && (!r.fromAccountId || !r.toAccountId || r.fromAccountId === r.toAccountId))) {
@@ -792,6 +800,7 @@ defineExpose({
                 <td>
                   <input v-model="row.date" type="date" class="form-control form-control-sm"
                     @change="() => scheduleDuplicatesCheck(row)" />
+                  <span v-if="!row.date" class="badge bg-warning text-dark mt-1">data mancante</span>
                 </td>
                 <td>
                   <input v-model="row.note" type="text" class="form-control form-control-sm" />
@@ -824,6 +833,7 @@ defineExpose({
                 <td>
                   <input v-model="row.amount" type="number" step="0.01" min="0"
                     class="form-control form-control-sm" @change="() => scheduleDuplicatesCheck(row)" />
+                  <span v-if="!row.amount" class="badge bg-warning text-dark mt-1">importo mancante</span>
                 </td>
                 <td>
                   <select v-if="row.kind !== 'adjustment'" v-model.number="row.typeId" class="form-control form-control-sm"

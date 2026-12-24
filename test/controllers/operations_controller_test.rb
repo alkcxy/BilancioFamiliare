@@ -388,6 +388,31 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "-", json[0]["sign"]
   end
 
+  test "extract normalizes rows with missing or malformed fields" do
+    mock_json = '[{"note":"Senza data ne importo"},{"date":"15/01/2024","note":"Data italiana","amount":"42,50"},{"date":"2024-01-15","note":"Ok","amount":"10.00","sign":"-","kind":"operation","type_name":"Spesa"}]'
+    fake = Object.new
+    fake.define_singleton_method(:extract_transactions) { |*| mock_json }
+    AiProvider.stub :current, fake do
+      file = fixture_file_upload("statement.png", "image/png")
+      post extract_operations_path, params: { file: file }, headers: @headers
+    end
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal 3, json.length
+    # missing fields become null, sign defaults to "-", kind to "operation"
+    assert_nil json[0]["date"]
+    assert_nil json[0]["amount"]
+    assert_equal "-", json[0]["sign"]
+    assert_equal "operation", json[0]["kind"]
+    assert_nil json[0]["type_name"]
+    # italian date reformatted to ISO, comma decimal normalized
+    assert_equal "2024-01-15", json[1]["date"]
+    assert_equal "42.50", json[1]["amount"]
+    # complete rows pass through unchanged
+    assert_equal "10.00", json[2]["amount"]
+    assert_equal "Spesa", json[2]["type_name"]
+  end
+
   test "extract returns 422 when the AI provider raises" do
     fake = Object.new
     fake.define_singleton_method(:extract_transactions) { |*| raise "API error" }

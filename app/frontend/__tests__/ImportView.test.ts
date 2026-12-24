@@ -646,5 +646,34 @@ describe('ImportView', () => {
       await flushPromises()
       expect(mocks.bulkCreate).not.toHaveBeenCalled()
     })
+
+    it('rejects selected rows without a date', async () => {
+      const wrapper = await mountView()
+      const vm = wrapper.vm as any
+      vm.rows.push(makeRow('Senza data', { date: '' }))
+      await vm.submit()
+      await flushPromises()
+      expect(mocks.bulkCreate).not.toHaveBeenCalled()
+      expect(mocks.transferPost).not.toHaveBeenCalled()
+    })
+
+    it('rejects selected rows without a valid amount', async () => {
+      const wrapper = await mountView()
+      const vm = wrapper.vm as any
+      vm.rows.push(makeRow('Senza importo', { amount: '' }))
+      await vm.submit()
+      await flushPromises()
+      expect(mocks.bulkCreate).not.toHaveBeenCalled()
+      expect(mocks.transferPost).not.toHaveBeenCalled()
+    })
+
+    it('shows a badge on rows missing date or amount', async () => {
+      const wrapper = await mountView()
+      const vm = wrapper.vm as any
+      vm.rows.push(makeRow('Incompleta', { date: '', amount: '' }))
+      await nextTick()
+      expect(wrapper.text()).toContain('data mancante')
+      expect(wrapper.text()).toContain('importo mancante')
+    })
   })
 })

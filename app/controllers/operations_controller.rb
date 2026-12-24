@@ -232,7 +232,7 @@ class OperationsController < ApplicationController
     prompt = extract_prompt(type_names, CategorizationHistory.mapping, CategorizationHistory.patterns)
     raw = AiProvider.current.extract_transactions(base64_data, file.content_type, prompt)
     transactions = JSON.parse(raw)
-    render json: transactions
+    render json: Array(transactions).map { |t| normalize_extracted_row(t) }
   rescue StandardError => e
     render json: { error: e.message }, status: :unprocessable_content
   end
@@ -363,6 +363,33 @@ class OperationsController < ApplicationController
     @operation = Movement.operations.includes(:type, :user, :from_account, :to_account).find(params[:id])
   end
 
+  # The model can omit fields when a value is unreadable: normalize every row
+  # so the frontend always receives the full shape, with null for the values
+  # that could not be extracted. Dates are reformatted to ISO, amounts keep
+  # their string form with dot decimals; unparseable values become null.
+  def normalize_extracted_row(t)
+    row = t.is_a?(Hash) ? t : {}
+    date = begin
+      Date.parse(row["date"].to_s).iso8601
+    rescue ArgumentError, TypeError
+      nil
+    end
+    amount = nil
+    raw_amount = row["amount"].presence
+    if raw_amount
+      candidate = raw_amount.to_s.tr(",", ".")
+      amount = candidate if Float(candidate, exception: false)
+    end
+    {
+      date: date,
+      note: row["note"].to_s,
+      amount: amount,
+      sign: row["sign"] == "+" ? "+" : "-",
+      kind: row["kind"] == "skip" ? "skip" : "operation",
+      type_name: row["type_name"].presence
+    }
+  end
+
   def extract_prompt(type_names, history = {}, patterns = {})
     types_list = type_names.map { |n| "  - #{n}" }.join("\n")
     history_section = if history.any?
@@ -409,6 +436,11 @@ class OperationsController < ApplicationController
       #{patterns_section}
 
       Rules:
+      - Every element must include ALL the fields listed above. When a value is unreadable or absent
+        in the document, use null for that field: never omit a field, never invent a value.
+      - Dates: statements often show only day and month; infer the year from the statement period.
+        If a date cannot be determined at all, use null.
+      - Amounts: use null when the amount is unreadable; never guess an amount.
       - For kind="skip": include the row in the output with kind="skip", type_name null.
       - For kind="operation": infer sign from context (debits are "-", credits are "+").
       - If no known categorization matches, infer type_name from the description alone, or null if nothing fits.
