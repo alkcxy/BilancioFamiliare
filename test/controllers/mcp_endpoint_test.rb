@@ -551,4 +551,24 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
       assert_includes tool_text, message
     end
   end
+
+  test "bilancio_list_operations filters orphan movements by their stored sign" do
+    session = open_session
+    orphan_debit = Movement.create!(from_account: nil, to_account: nil, sign: "-", amount: 15, type_id: @type.id, user_id: @user.id,
+                                    date: Date.new(2026, 3, 12), note: "orfana uscita")
+    orphan_credit = Movement.create!(from_account: nil, to_account: nil, sign: "+", amount: 25, type_id: @type.id, user_id: @user.id,
+                                     date: Date.new(2026, 3, 13), note: "orfana entrata")
+
+    rpc("tools/call", params: { name: "bilancio_list_operations",
+                                arguments: { year: 2026, month: 3, sign: "-" } }, session: session)
+    rows = JSON.parse(tool_text)
+    assert(rows.any? { |r| r["id"] == orphan_debit.id })
+    assert_not(rows.any? { |r| r["id"] == orphan_credit.id })
+
+    rpc("tools/call", params: { name: "bilancio_list_operations",
+                                arguments: { year: 2026, month: 3, sign: "+" } }, session: session)
+    rows = JSON.parse(tool_text)
+    assert(rows.any? { |r| r["id"] == orphan_credit.id })
+    assert_not(rows.any? { |r| r["id"] == orphan_debit.id })
+  end
 end

@@ -1272,4 +1272,46 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :created
     assert_equal [excluded], Movement.order(:id).last.recurrence_rule.rule["suppressed"]
   end
+
+  test "bulk create rejects a row with account but blank sign and rolls back everything" do
+    assert_no_difference("Movement.count") do
+      post bulk_operations_path, params: {
+        operations: [
+          { date: "2024-01-15", sign: "-", amount: 42.50, type_id: types(:one).id, user_id: @user.id, account_id: accounts(:one).id },
+          { date: "2024-01-16", sign: "", amount: 10, type_id: types(:one).id, user_id: @user.id, account_id: accounts(:one).id }
+        ]
+      }, headers: @headers, as: :json
+    end
+    assert_response :unprocessable_content
+    assert_match(/Sign/, JSON.parse(response.body)["errors"].join(" "))
+  end
+
+  test "update with an unknown account answers 422 and keeps the previous account" do
+    patch operation_path(@operation), params: { operation: { account_id: 999_999, sign: "-" } }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+    assert_equal accounts(:one).id, @operation.reload.from_account_id
+  end
+
+  test "index filters return only the matching rows" do
+    other = Movement.create!(from_account: accounts(:two), to_account: nil, type: types(:two), user: @user,
+                             amount: 50, date: Date.new(2024, 3, 3), note: "Altro")
+
+    get operations_path(year: @operation.year), headers: @headers, as: :json
+    ids = JSON.parse(response.body)["operations"].map { |o| o["id"] }
+    assert_includes ids, @operation.id
+    assert_not_includes ids, other.id
+
+    get operations_path(type_id: other.type_id), headers: @headers, as: :json
+    ids = JSON.parse(response.body)["operations"].map { |o| o["id"] }
+    assert_includes ids, other.id
+    assert_not_includes ids, @operation.id
+  end
+
+  test "check_duplicates skips rows with an unparseable date" do
+    post check_duplicates_operations_path, params: {
+      rows: [{ date: "non-una-data", amount: 300, type_id: @operation.type_id }]
+    }, headers: @headers, as: :json
+    assert_response :success
+    assert_equal [], JSON.parse(response.body)
+  end
 end

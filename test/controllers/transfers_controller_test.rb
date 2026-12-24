@@ -267,4 +267,11 @@ class AccountsBalanceTest < ActionDispatch::IntegrationTest
     assert_response :created
     assert_equal @user.id, Movement.order(:id).last.user_id
   end
+
+  test "update with the same from and to account answers 422 and changes nothing" do
+    transfer = Movement.create!(from_account: @bank, to_account: @cash, amount: 100, date: Date.new(2027, 1, 5), user: @user, note: "prelievo")
+    patch transfer_path(transfer), params: { transfer: { to_account_id: @bank.id } }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+    assert_equal @cash.id, transfer.reload.to_account_id
+  end
 end
