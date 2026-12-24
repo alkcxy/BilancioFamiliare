@@ -15,7 +15,7 @@ class CopyOperationsAndTransfersToMovementsTest < ActiveSupport::TestCase
     @account = accounts(:one)
     @other = accounts(:two)
     @connection = ActiveRecord::Base.connection
-    @connection.execute("DELETE FROM operation_withdrawals")
+    @connection.execute("DELETE FROM operation_withdrawals") if @connection.table_exists?(:operation_withdrawals)
     @connection.execute("DELETE FROM operations")
     @connection.execute("DELETE FROM transfers")
   end
