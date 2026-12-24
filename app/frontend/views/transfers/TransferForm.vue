@@ -8,6 +8,7 @@ import { operationService } from '../../services/operationService'
 import { currency, round2 } from '../../utils/format'
 import { selectableTypes, typeOptionLabel } from '../../utils/typeOptions'
 import FormRepeater from '../../components/FormRepeater.vue'
+import { useSuppressedDates } from '../../composables/useSuppressedDates'
 import type { Account, SpendingLimitStatus, Type } from '../../types'
 
 const route = useRoute()
@@ -37,13 +38,12 @@ const weekRepeat = ref('')
 const wdayRepeat = ref('')
 const lastDateRepeat = ref('')
 const dayOfMonthRepeat = ref('1')
-// suppressed occurrence dates of the persisted rule (edit) or chosen locally
-// while creating, before any rule is persisted
-const suppressedDates = ref<string[]>([])
-const createSuppressedDates = ref<string[]>([])
 const realizedDates = ref<{ id: number; date: string }[]>([])
 
-const effectiveSuppressedDates = computed(() => (isEdit.value ? suppressedDates.value : createSuppressedDates.value))
+// recurrence date suppression, shared with the operation form
+const { createSuppressedDates, suppressedDates, effectiveSuppressedDates, unsuppress, suppressDate } = useSuppressedDates({
+  isEdit, route, service: transferService, errors,
+})
 
 // a one-side row with a category would be an operation, not a transfer: the
 // category select stays on the two-sides form only
@@ -157,31 +157,6 @@ onMounted(async () => {
     realizedDates.value = t.realized ?? []
   }
 })
-
-async function ruleDateAction(action: 'suppress' | 'unsuppress', date: string) {
-  if (!isEdit.value) {
-    if (action === 'suppress') {
-      if (!createSuppressedDates.value.includes(date)) createSuppressedDates.value.push(date)
-    } else {
-      createSuppressedDates.value = createSuppressedDates.value.filter((d) => d !== date)
-    }
-    return
-  }
-  try {
-    const res = await transferService[action](Number(route.params.id), date)
-    suppressedDates.value = res.suppressed
-  } catch (e) {
-    errors.value.push(e instanceof Error ? e.message : 'Errore.')
-  }
-}
-
-async function unsuppress(date: string) {
-  await ruleDateAction('unsuppress', date)
-}
-
-async function suppressDate(date: string) {
-  await ruleDateAction('suppress', date)
-}
 
 async function submit() {
   submitted.value = true

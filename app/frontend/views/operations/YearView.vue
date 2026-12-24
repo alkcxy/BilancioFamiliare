@@ -5,7 +5,7 @@ import { useOperationsStore } from '../../stores/operations'
 import { useTypeFilterStore } from '../../stores/typeFilter'
 import { operationService } from '../../services/operationService'
 import { transferService } from '../../services/transferService'
-import { filterByOr } from '../../utils/operationsGrouping'
+import { filterByOr, filterTransfersByTypes } from '../../utils/operationsGrouping'
 import { currency } from '../../utils/format'
 import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
@@ -30,11 +30,13 @@ const transfers = ref<CalendarTransfer[]>([])
 const allOps = computed(() => store.byYear.get(year.value) ?? [])
 const allOpsPrev = computed(() => store.byYear.get(year.value - 1) ?? [])
 
-// only the categories actually used in the viewed year; a selected category
-// that is not among them is discarded from the effective filter
+// only the categories actually used in the viewed year (operations and
+// transfers); a selected category that is not among them is discarded from
+// the effective filter
 const availableTypes = computed(() => {
   const map = new Map<number, Type>()
   for (const o of allOps.value) if (o.type) map.set(o.type.id, o.type as Type)
+  for (const t of transfers.value) if (t.type) map.set(t.type.id, t.type as Type)
   return [...map.values()]
 })
 const selectedTypes = computed(() => availableTypes.value.filter((t) => typeFilter.selectedTypeIds.includes(t.id)))
@@ -48,6 +50,12 @@ const filteredOps = computed(() =>
 )
 const filteredOpsPrev = computed(() =>
   selectedTypes.value.length ? filterByOr(allOpsPrev.value, 'type.id', selectedTypes.value) : allOpsPrev.value,
+)
+
+// the category filter applies to transfers too: with an active filter only
+// the transfers of the selected categories stay, uncategorized ones hide
+const filteredTransfers = computed(() =>
+  filterTransfersByTypes(transfers.value, selectedTypes.value.map((t) => t.id)),
 )
 
 const limitsBarTitle = computed(() =>
@@ -172,6 +180,6 @@ watch(() => selectedTypes.value.map((t) => t.id).join(','), () => {
     <div v-if="failed" class="alert alert-danger">
       Impossibile caricare le operazioni. Ricarica la pagina.
     </div>
-    <TableYear :operations="filteredOps" :operations-prev="filteredOpsPrev" :transfers="transfers" :year="year" />
+    <TableYear :operations="filteredOps" :operations-prev="filteredOpsPrev" :transfers="filteredTransfers" :year="year" />
   </div>
 </template>

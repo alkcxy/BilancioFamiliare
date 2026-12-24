@@ -1,4 +1,4 @@
-import type { Operation } from '../types'
+import type { CalendarTransfer, Operation } from '../types'
 
 export type MonthGrouped = Record<string, Record<string, Operation[]>>
 
@@ -50,4 +50,12 @@ export function filterByOr(operations: Operation[], field: string, filters: unkn
 
 export function sumAmounts(operations: Operation[]): number {
   return operations.reduce((acc, op) => acc + op.amount, 0)
+}
+
+// Category filter for transfers: with an active filter only the transfers
+// whose category is selected stay visible; uncategorized transfers belong to
+// no selected category, so they are hidden. Without a filter everything stays.
+export function filterTransfersByTypes(transfers: CalendarTransfer[], selectedTypeIds: number[]): CalendarTransfer[] {
+  if (!selectedTypeIds.length) return transfers
+  return transfers.filter((t) => t.type && selectedTypeIds.includes(t.type.id))
 }

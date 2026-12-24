@@ -5,7 +5,7 @@ import { useOperationsStore } from '../../stores/operations'
 import { useTypeFilterStore } from '../../stores/typeFilter'
 import { operationService } from '../../services/operationService'
 import { transferService } from '../../services/transferService'
-import { filterByOr } from '../../utils/operationsGrouping'
+import { filterByOr, filterTransfersByTypes } from '../../utils/operationsGrouping'
 import { MONTHS } from '../../utils/months'
 import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
@@ -41,11 +41,13 @@ function loadCharts() {
 
 const allOps = computed(() => (store.byYear.get(year.value) ?? []).filter((o) => o.month === month.value))
 
-// only the categories actually used in the viewed month; a selected category
-// that is not among them is discarded from the effective filter
+// only the categories actually used in the viewed month (operations and
+// transfers); a selected category that is not among them is discarded from
+// the effective filter
 const availableTypes = computed(() => {
   const map = new Map<number, Type>()
   for (const o of allOps.value) if (o.type) map.set(o.type.id, o.type as Type)
+  for (const t of transfers.value) if (t.type) map.set(t.type.id, t.type as Type)
   return [...map.values()]
 })
 const selectedTypes = computed(() => availableTypes.value.filter((t) => typeFilter.selectedTypeIds.includes(t.id)))
@@ -55,6 +57,12 @@ const yearsToLoad = computed(() => [year.value])
 
 const filteredOps = computed(() =>
   selectedTypes.value.length ? filterByOr(allOps.value, 'type.id', selectedTypes.value) : allOps.value,
+)
+
+// the category filter applies to transfers too: with an active filter only
+// the transfers of the selected categories stay, uncategorized ones hide
+const filteredTransfers = computed(() =>
+  filterTransfersByTypes(transfers.value, selectedTypes.value.map((t) => t.id)),
 )
 
 const monthBarTitle = computed(() =>
@@ -201,7 +209,7 @@ async function transferSuppress(payload: { id: number; date: string }) {
     </div>
     <TableMonth
       :operations="filteredOps"
-      :transfers="transfers"
+      :transfers="filteredTransfers"
       @destroy="destroy"
       @realize="realize"
       @suppress="suppress"

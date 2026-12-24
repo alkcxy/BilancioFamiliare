@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import ImportView from '../views/operations/ImportView.vue'
@@ -722,6 +722,36 @@ describe('ImportView', () => {
       expect(vm.rows[0]).toMatchObject({ kind: 'operation', sign: '-', accountId: 7 })
       // a transfer whose other side is not an own account becomes an operation
       expect(vm.rows[1]).toMatchObject({ kind: 'operation', sign: '-', accountId: 7, fromAccountId: null, toAccountId: null })
+    })
+  })
+
+  describe('extractWithAI error paths', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    async function pickFile(wrapper: Awaited<ReturnType<typeof mountView>>) {
+      const file = new File(['x'], 'statement.png', { type: 'image/png' })
+      const input = wrapper.find('input[type=file]')
+      Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+      await input.trigger('change')
+      await flushPromises()
+    }
+
+    it('shows the server error when the extraction endpoint answers an error', async () => {
+      const wrapper = await mountView()
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, json: () => Promise.resolve({ error: 'Errore AI' }) }))
+      await pickFile(wrapper)
+      expect(wrapper.text()).toContain('Errore AI')
+      wrapper.unmount()
+    })
+
+    it('shows a network error when the extraction request rejects', async () => {
+      const wrapper = await mountView()
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('rete giù')))
+      await pickFile(wrapper)
+      expect(wrapper.text()).toContain('Errore di rete')
+      wrapper.unmount()
     })
   })
 })
