@@ -256,4 +256,15 @@ class AccountsBalanceTest < ActionDispatch::IntegrationTest
     json = JSON.parse(response.body)
     assert_equal type.id, json["type_id"]
   end
+
+  test "create accepts user_id and defaults to the current user without it" do
+    other = users(:two)
+    post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @cash.id, amount: 200, date: "2027-01-05", user_id: other.id } }, headers: @headers, as: :json
+    assert_response :created
+    assert_equal other.id, Movement.order(:id).last.user_id
+
+    post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @cash.id, amount: 100, date: "2027-01-06" } }, headers: @headers, as: :json
+    assert_response :created
+    assert_equal @user.id, Movement.order(:id).last.user_id
+  end
 end

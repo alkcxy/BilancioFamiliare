@@ -5,12 +5,13 @@ import type { CalendarTransfer, Transfer } from '../types'
 const listCache = makePagedList<Transfer, 'transfers'>('/transfers.json', 'transfers')
 
 export type TransferPayload = (
-  | { from_account_id: number; to_account_id: number; amount: number }
+  | { from_account_id: number | null; to_account_id: number | null; amount: number }
   | { account_id: number; target_balance: number }
 ) & {
   date: string
   note?: string | null
   type_id?: number | null
+  user_id?: number | null
   repeat?: number
   interval_repeat?: number
   type_repeat?: string

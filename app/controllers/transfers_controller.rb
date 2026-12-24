@@ -16,7 +16,7 @@ class TransfersController < ApplicationController
   # POST /transfers.json
   def create
     @transfer = Movement.new(transfer_params)
-    @transfer.user = current_user
+    @transfer.user ||= current_user
     if @transfer.save
       render :show, status: :created, location: transfer_url(@transfer.id, format: :json)
     else
@@ -101,7 +101,7 @@ class TransfersController < ApplicationController
   # onto the virtual attributes that derive amount and sides from the balance.
   # Repeat params pass through the Repeatable accessors like on operations.
   def transfer_params
-    prm = params.require(:transfer).permit(:from_account_id, :to_account_id, :amount, :date, :note, :type_id, :account_id, :target_balance,
+    prm = params.require(:transfer).permit(:from_account_id, :to_account_id, :amount, :date, :note, :type_id, :user_id, :account_id, :target_balance,
                                            :repeat, :interval_repeat, :type_repeat, :week_repeat, :wday_repeat, :last_date_repeat,
                                            :day_of_month_repeat, suppressed_dates: [])
     attrs = prm.to_h.with_indifferent_access

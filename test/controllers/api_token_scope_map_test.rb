@@ -38,10 +38,14 @@ class ApiTokenScopeMapTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
-  test "transfers:create allows POST /transfers.json and defaults user to the token user" do
+  test "transfers:create allows POST /transfers.json and honors the passed user_id, defaulting to the token user" do
     assert_difference("Movement.count") do
       post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @cash.id, amount: 50, date: "2027-01-06", note: "via token", user_id: users(:two).id } }, headers: @full_headers, as: :json
     end
+    assert_response :created
+    assert_equal users(:two).id, Movement.order(:id).last.user_id
+
+    post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @cash.id, amount: 30, date: "2027-01-07", note: "senza utente" } }, headers: @full_headers, as: :json
     assert_response :created
     assert_equal @user.id, Movement.order(:id).last.user_id
   end

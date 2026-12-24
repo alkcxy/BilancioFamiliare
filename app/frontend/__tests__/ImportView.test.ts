@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   bulkCreate: vi.fn(),
   opPut: vi.fn(),
   apiPost: vi.fn(),
+  transferPost: vi.fn(),
 }))
 
 vi.mock('vue-router', () => ({
@@ -38,6 +39,10 @@ vi.mock('../services/operationService', () => ({
   operationService: { bulkCreate: mocks.bulkCreate, put: mocks.opPut },
 }))
 
+vi.mock('../services/transferService', () => ({
+  transferService: { post: mocks.transferPost },
+}))
+
 vi.mock('../lib/api', () => ({
   api: { post: mocks.apiPost },
 }))
@@ -47,13 +52,20 @@ type DuplicateMatch = {
   sign?: string; type_name?: string | null; user_name?: string | null
 }
 type Row = {
-  date: string; note: string; rawNote: string; sign: '+' | '-'; amount: string
+  date: string; note: string; rawNote: string; kind: 'operation' | 'transfer' | 'adjustment'
+  sign: '+' | '-'; amount: string
+  accountId: number | null; fromAccountId: number | null; toAccountId: number | null
   typeId: number | null; userId: number | null; selected: boolean
   duplicates: DuplicateMatch[] | null; selectedDuplicate: DuplicateMatch | null
   updateExisting: boolean; checkingDuplicates: boolean
 }
 function makeRow(note = 'Esselunga', overrides: Partial<Row> = {}): Row {
-  return { date: '2024-01-15', note, rawNote: note, sign: '-', amount: '42.50', typeId: 1, userId: 1, selected: true, duplicates: null, selectedDuplicate: null, updateExisting: false, checkingDuplicates: false, ...overrides }
+  return {
+    date: '2024-01-15', note, rawNote: note, kind: 'operation', sign: '-', amount: '42.50',
+    accountId: null, fromAccountId: null, toAccountId: null,
+    typeId: 1, userId: 1, selected: true, duplicates: null, selectedDuplicate: null,
+    updateExisting: false, checkingDuplicates: false, ...overrides,
+  }
 }
 
 const DUPLICATE: DuplicateMatch = {
@@ -78,39 +90,75 @@ describe('ImportView', () => {
       operations: [{ id: 1, date: '2024-01-15', note: 'Normal row', amount: 42.5, sign: '-', type: { name: 'Spesa alimentare' }, user: { name: 'Tester' } }],
     })
     mocks.opPut.mockResolvedValue({ id: 77, date: '2024-01-15', note: 'Duplicate row', amount: 42.5, sign: '-', type: { name: 'Spesa alimentare' }, user: { name: 'Tester' } })
+    mocks.transferPost.mockResolvedValue({ id: 5, date: '2024-01-15', note: 'Bonifico', amount: 42.5, type: null, user: { name: 'Tester' } })
   })
 
-  // ── autoDeselectInternal ──────────────────────────────────────────────────
+  // ── applyDetection ─────────────────────────────────────────────────────────
 
-  describe('autoDeselectInternal', () => {
-    it('deselects rows whose note starts with "Da "', async () => {
+  describe('applyDetection', () => {
+    it('deselects rows whose note starts with "Da " but names no own account', async () => {
       const wrapper = await mountView()
       const vm = wrapper.vm as any
-      vm.rows.push(makeRow('Da BancaSella'), makeRow('Esselunga'))
-      vm.autoDeselectInternal()
+      const row = makeRow('Da BancaSella')
+      vm.rows.push(row, makeRow('Esselunga'))
+      vm.applyDetection(row)
       await nextTick()
-      expect(vm.rows[0].selected).toBe(false)
+      expect(row.selected).toBe(false)
+      expect(row.kind).toBe('operation')
       expect(vm.rows[1].selected).toBe(true)
     })
 
-    it('deselects rows whose note starts with "A " (case-insensitive)', async () => {
+    it('turns a "da <own account>" note into a transfer into the row account', async () => {
       const wrapper = await mountView()
       const vm = wrapper.vm as any
-      vm.rows.push(makeRow('a Postepay'), makeRow('Altra spesa'))
-      vm.autoDeselectInternal()
+      const row = makeRow('da Cassa contanti', { accountId: 7 })
+      vm.rows.push(row)
+      vm.applyDetection(row)
       await nextTick()
-      expect(vm.rows[0].selected).toBe(false)
-      expect(vm.rows[1].selected).toBe(true)
+      expect(row.kind).toBe('transfer')
+      expect(row.fromAccountId).toBe(9)
+      expect(row.toAccountId).toBe(7)
+      expect(row.selected).toBe(true)
     })
 
-    it('does not deselect rows that do not match the internal transfer pattern', async () => {
+    it('turns an "a <own account>" note into a transfer out of the row account', async () => {
       const wrapper = await mountView()
       const vm = wrapper.vm as any
-      vm.rows.push(makeRow('Amazon'), makeRow('Dasani acqua'))
-      vm.autoDeselectInternal()
+      const row = makeRow('A Cassa contanti', { accountId: 7 })
+      vm.rows.push(row)
+      vm.applyDetection(row)
       await nextTick()
-      expect(vm.rows[0].selected).toBe(true)
-      expect(vm.rows[1].selected).toBe(true)
+      expect(row.kind).toBe('transfer')
+      expect(row.fromAccountId).toBe(7)
+      expect(row.toAccountId).toBe(9)
+    })
+
+    it('does not touch rows that do not match the internal transfer pattern', async () => {
+      const wrapper = await mountView()
+      const vm = wrapper.vm as any
+      const row = makeRow('Amazon')
+      const dasani = makeRow('Dasani acqua')
+      vm.rows.push(row, dasani)
+      vm.applyDetection(row)
+      vm.applyDetection(dasani)
+      await nextTick()
+      expect(row.selected).toBe(true)
+      expect(row.kind).toBe('operation')
+      expect(dasani.selected).toBe(true)
+    })
+
+    it('prefers the explicit from/to columns over the note', async () => {
+      const wrapper = await mountView()
+      const vm = wrapper.vm as any
+      vm.fromCol = 0
+      vm.toCol = 1
+      const row = makeRow('da Cassa contanti', { accountId: 7 })
+      vm.rows.push(row)
+      vm.applyDetection(row, ['Conto UniCredit', 'Cassa contanti'])
+      await nextTick()
+      expect(row.kind).toBe('transfer')
+      expect(row.fromAccountId).toBe(7)
+      expect(row.toAccountId).toBe(9)
     })
   })
 
@@ -495,13 +543,12 @@ describe('ImportView', () => {
       expect(mocks.opPut).toHaveBeenCalledWith(88, expect.any(Object))
     })
 
-    it('sends the selected source account_id in bulk/put payloads, prefixing notes with its name', async () => {
+    it('sends the row account_id in bulk/put payloads, prefixing notes with its name', async () => {
       const wrapper = await mountView()
       const vm = wrapper.vm as any
-      vm.sourceAccountId = 9
       vm.rows.push(
-        makeRow('Normal row'),
-        makeRow('Linked row', { updateExisting: true, duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE }),
+        makeRow('Normal row', { accountId: 9 }),
+        makeRow('Linked row', { accountId: 9, updateExisting: true, duplicates: [DUPLICATE], selectedDuplicate: DUPLICATE }),
       )
       await vm.submit()
       await flushPromises()
@@ -547,6 +594,57 @@ describe('ImportView', () => {
       const updated = result.operations.find((o: any) => o.note === 'Duplicate row')
       expect(created?.action).toBe('created')
       expect(updated?.action).toBe('updated')
+    })
+
+    it('imports a transfer row through the transfers endpoint, not bulkCreate', async () => {
+      const wrapper = await mountView()
+      const vm = wrapper.vm as any
+      vm.rows.push(
+        makeRow('Normal row'),
+        makeRow('Bonifico', { kind: 'transfer', fromAccountId: 7, toAccountId: 9, typeId: null }),
+      )
+      await vm.submit()
+      await flushPromises()
+      const bulkPayload: any[] = mocks.bulkCreate.mock.calls[0][0]
+      expect(bulkPayload).toHaveLength(1)
+      expect(mocks.transferPost).toHaveBeenCalledTimes(1)
+      expect(mocks.transferPost).toHaveBeenCalledWith(expect.objectContaining({
+        from_account_id: 7, to_account_id: 9, amount: 42.5, user_id: 1, type_id: null,
+      }))
+      const saved = vm.savedResult.operations.find((o: any) => o.note === 'Bonifico')
+      expect(saved.kind).toBe('transfer')
+      expect(saved.sign).toBe('↔')
+    })
+
+    it('imports an adjustment row as a one-side movement without category', async () => {
+      const wrapper = await mountView()
+      const vm = wrapper.vm as any
+      vm.rows.push(makeRow('Interessi', { kind: 'adjustment', accountId: 7, sign: '+' }))
+      await vm.submit()
+      await flushPromises()
+      expect(mocks.bulkCreate).not.toHaveBeenCalled()
+      expect(mocks.transferPost).toHaveBeenCalledWith(expect.objectContaining({
+        from_account_id: null, to_account_id: 7, type_id: null, user_id: 1,
+      }))
+    })
+
+    it('rejects a transfer row without two different accounts', async () => {
+      const wrapper = await mountView()
+      const vm = wrapper.vm as any
+      vm.rows.push(makeRow('Bonifico', { kind: 'transfer', fromAccountId: 7, toAccountId: null }))
+      await vm.submit()
+      await flushPromises()
+      expect(mocks.transferPost).not.toHaveBeenCalled()
+      expect(mocks.bulkCreate).not.toHaveBeenCalled()
+    })
+
+    it('does not require a category for transfer rows but requires it for operations', async () => {
+      const wrapper = await mountView()
+      const vm = wrapper.vm as any
+      vm.rows.push(makeRow('Senza categoria', { typeId: null }))
+      await vm.submit()
+      await flushPromises()
+      expect(mocks.bulkCreate).not.toHaveBeenCalled()
     })
   })
 })
