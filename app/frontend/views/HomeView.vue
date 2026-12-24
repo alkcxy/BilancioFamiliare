@@ -6,6 +6,7 @@ import { operationService } from '../services/operationService'
 import { accountService } from '../services/accountService'
 import { MONTHS } from '../utils/months'
 import { currency } from '../utils/format'
+import { UNCATEGORIZED_TRANSFERS_TYPE_ID } from '../utils/operationsGrouping'
 import FilterYears from './FilterYears.vue'
 import FilterTypes from './FilterTypes.vue'
 import MonthSpendingTop from '../components/MonthSpendingTop.vue'
@@ -56,7 +57,9 @@ async function loadSummary() {
 
 async function loadCharts() {
   const years = selectedYears.value.length ? selectedYears.value : [currentYear]
-  const typeIds = selectedTypes.value
+  // the uncategorized-transfers sentinel has no meaning here (no transfer
+  // list on Home) and must not reach the backend as a category id
+  const typeIds = selectedTypes.value.filter((id) => id !== UNCATEGORIZED_TRANSFERS_TYPE_ID)
   charts.value = await operationService.chartData(years, typeIds.length ? typeIds : undefined)
 }
 

@@ -5,7 +5,7 @@ import { useOperationsStore } from '../../stores/operations'
 import { useTypeFilterStore } from '../../stores/typeFilter'
 import { operationService } from '../../services/operationService'
 import { transferService } from '../../services/transferService'
-import { filterByOr, filterTransfersByTypes } from '../../utils/operationsGrouping'
+import { filterByOr, filterTransfersByTypes, UNCATEGORIZED_TRANSFERS_TYPE_ID } from '../../utils/operationsGrouping'
 import { MONTHS } from '../../utils/months'
 import FilterTypes from '../FilterTypes.vue'
 import SpendingVsIncomeBar from '../../components/SpendingVsIncomeBar.vue'
@@ -51,18 +51,27 @@ const availableTypes = computed(() => {
   return [...map.values()]
 })
 const selectedTypes = computed(() => availableTypes.value.filter((t) => typeFilter.selectedTypeIds.includes(t.id)))
+const uncategorizedSelected = computed(() => typeFilter.selectedTypeIds.includes(UNCATEGORIZED_TRANSFERS_TYPE_ID))
+// the sentinel keeps the filter active even with no real category selected:
+// alone it matches no operation and keeps only the uncategorized transfers
+const filterActive = computed(() => selectedTypes.value.length > 0 || uncategorizedSelected.value)
+const effectiveFilterIds = computed(() => [
+  ...selectedTypes.value.map((t) => t.id),
+  ...(uncategorizedSelected.value ? [UNCATEGORIZED_TRANSFERS_TYPE_ID] : []),
+])
 // only the viewed year is read from the store on this page (table + modal);
 // the cards come from period_summary server-side
 const yearsToLoad = computed(() => [year.value])
 
 const filteredOps = computed(() =>
-  selectedTypes.value.length ? filterByOr(allOps.value, 'type.id', selectedTypes.value) : allOps.value,
+  filterActive.value ? filterByOr(allOps.value, 'type.id', selectedTypes.value) : allOps.value,
 )
 
 // the category filter applies to transfers too: with an active filter only
-// the transfers of the selected categories stay, uncategorized ones hide
+// the transfers of the selected categories stay; the sentinel keeps the
+// uncategorized ones
 const filteredTransfers = computed(() =>
-  filterTransfersByTypes(transfers.value, selectedTypes.value.map((t) => t.id)),
+  filterTransfersByTypes(transfers.value, effectiveFilterIds.value),
 )
 
 const monthBarTitle = computed(() =>
@@ -189,8 +198,9 @@ async function transferSuppress(payload: { id: number; date: string }) {
     />
     <SavingsVsLimitsCard v-if="summary" :title="savingsCardTitle" :summary="summary.savings" />
     <FilterTypes
-      v-if="allOps.length"
+      v-if="allOps.length || transfers.length"
       :available="availableTypes"
+      :with-uncategorized-transfers="true"
       @changed="typeFilter.set($event.map((t) => t.id))"
     />
     <div v-if="chartDay?.labels.length" class="card mb-3">

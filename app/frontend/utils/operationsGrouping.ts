@@ -52,10 +52,16 @@ export function sumAmounts(operations: Operation[]): number {
   return operations.reduce((acc, op) => acc + op.amount, 0)
 }
 
+// Sentinel filter id for the "transfers without category" checkbox: it is not
+// a real category, so it never collides with a database id (positive integers).
+export const UNCATEGORIZED_TRANSFERS_TYPE_ID = -1
+
 // Category filter for transfers: with an active filter only the transfers
-// whose category is selected stay visible; uncategorized transfers belong to
-// no selected category, so they are hidden. Without a filter everything stays.
+// whose category is selected stay visible; the sentinel id also keeps the
+// uncategorized ones. Without a filter everything stays.
 export function filterTransfersByTypes(transfers: CalendarTransfer[], selectedTypeIds: number[]): CalendarTransfer[] {
   if (!selectedTypeIds.length) return transfers
-  return transfers.filter((t) => t.type && selectedTypeIds.includes(t.type.id))
+  const includeUncategorized = selectedTypeIds.includes(UNCATEGORIZED_TRANSFERS_TYPE_ID)
+  const categoryIds = selectedTypeIds.filter((id) => id !== UNCATEGORIZED_TRANSFERS_TYPE_ID)
+  return transfers.filter((t) => (t.type ? categoryIds.includes(t.type.id) : includeUncategorized))
 }

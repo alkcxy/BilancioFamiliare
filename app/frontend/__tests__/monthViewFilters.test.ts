@@ -63,7 +63,7 @@ const cash = { id: 2, name: 'Contanti', kind: 'cash' } as const
 const broker = { id: 3, name: 'Moneyfarm', kind: 'investment' } as const
 
 function transfer(over: Partial<CalendarTransfer>): CalendarTransfer {
-  return {
+  const t = {
     id: 10,
     date: '2026-03-05',
     year: 2026,
@@ -78,6 +78,11 @@ function transfer(over: Partial<CalendarTransfer>): CalendarTransfer {
     user: { id: 1, name: 'Tester' },
     ...over,
   } as CalendarTransfer
+  // the backend signed amount follows the direction unless pinned explicitly
+  if (over.signed_amount === undefined) {
+    t.signed_amount = t.direction === 'cost' ? Number(t.amount) : (t.direction === 'income' ? -Number(t.amount) : 0)
+  }
+  return t
 }
 
 // amounts chosen so no subtotal collides with another group's row amount:
@@ -161,6 +166,44 @@ describe('MonthView category filter on transfers', () => {
     expect(text).not.toContain('60,00')
     expect(text).not.toContain('80,00')
     expect(text).not.toContain('Contanti')
+    wrapper.unmount()
+  })
+
+  it('the uncategorized transfers checkbox alone shows only transfers without category', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.find('#t-uncategorized-transfers').setValue(true)
+    await sleep(400)
+    await flushPromises()
+
+    const text = tableText(wrapper)
+    expect(text).toContain('80,00')
+    expect(text).toContain('Contanti')
+    expect(text).not.toContain('50,00')
+    expect(text).not.toContain('70,00')
+    expect(text).not.toContain('10,00')
+    expect(text).not.toContain('Casa')
+    expect(text).not.toContain('Svago')
+    wrapper.unmount()
+  })
+
+  it('the uncategorized transfers checkbox combines with a category', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.find('#t-uncategorized-transfers').setValue(true)
+    await wrapper.find('#t1').setValue(true)
+    await sleep(400)
+    await flushPromises()
+
+    const text = tableText(wrapper)
+    expect(text).toContain('Casa')
+    expect(text).toContain('10,00')
+    expect(text).toContain('50,00')
+    expect(text).toContain('80,00')
+    expect(text).not.toContain('Svago')
+    expect(text).not.toContain('70,00')
     wrapper.unmount()
   })
 })
