@@ -4,12 +4,11 @@ require "json"
 module Ai
   class Mistral
     DEFAULT_MODEL = "mistral-large-4".freeze
-    REASONING_EFFORT = ENV.fetch("MISTRAL_REASONING_EFFORT", "low")
     ENDPOINT = "https://api.mistral.ai/v1/chat/completions".freeze
 
     def extract_transactions(base64_data, content_type, prompt)
-      api_key = ENV["AI_API_KEY"].presence || ENV["MISTRAL_API_KEY"].presence
-      raise AiProvider::MissingApiKeyError, "AI_API_KEY is not set" if api_key.blank?
+      api_key = ENV["MISTRAL_API_KEY"].presence
+      raise AiProvider::MissingApiKeyError, "MISTRAL_API_KEY is not set" if api_key.blank?
 
       document_part = if content_type.to_s == "application/pdf"
                         { type: "document_url", document_url: "data:application/pdf;base64,#{base64_data}" }
@@ -17,13 +16,17 @@ module Ai
                         { type: "image_url", image_url: { url: "data:#{content_type};base64,#{base64_data}" } }
                       end
 
-      data = post_json(api_key, {
-                         model: model,
-                         temperature: 0,
-                         top_p: 1,
-                         reasoning_effort: REASONING_EFFORT,
-                         messages: [{ role: "user", content: [document_part, { type: "text", text: prompt }] }]
-                       })
+      payload = {
+        model: model,
+        temperature: 0,
+        top_p: 1,
+        messages: [{ role: "user", content: [document_part, { type: "text", text: prompt }] }]
+      }
+      # newer models reject reasoning_effort: send it only when explicitly configured
+      effort = ENV["MISTRAL_REASONING_EFFORT"].presence
+      payload[:reasoning_effort] = effort if effort
+
+      data = post_json(api_key, payload)
 
       content = data.dig("choices", 0, "message", "content")
       raw = content.is_a?(Array) ? content.select { |p| p["type"] == "text" }.map { |p| p["text"] }.join("\n") : content.to_s
@@ -34,7 +37,7 @@ module Ai
 
     private
 
-    # Generic env names win; the provider-specific ones keep working as fallback
+    # AI_MODEL is generic; MISTRAL_MODEL keeps working as fallback
     def model
       ENV["AI_MODEL"].presence || ENV["MISTRAL_MODEL"].presence || DEFAULT_MODEL
     end

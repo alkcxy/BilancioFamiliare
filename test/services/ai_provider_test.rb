@@ -33,48 +33,28 @@ class AiProviderTest < ActiveSupport::TestCase
     assert_match(/openai/, error.message)
   end
 
-  test "mistral raises MissingApiKeyError when no API key is set" do
-    with_env("AI_API_KEY" => nil, "MISTRAL_API_KEY" => nil) do
+  test "mistral raises MissingApiKeyError when MISTRAL_API_KEY is not set" do
+    with_env("MISTRAL_API_KEY" => nil) do
       error = assert_raises(AiProvider::MissingApiKeyError) do
         Ai::Mistral.new.extract_transactions("AAAA", "image/png", "prompt")
       end
-      assert_match(/AI_API_KEY/, error.message)
+      assert_match(/MISTRAL_API_KEY/, error.message)
     end
   end
 
-  test "gemini raises MissingApiKeyError when no API key is set" do
-    with_env("AI_API_KEY" => nil, "GOOGLE_AI_API_KEY" => nil) do
+  test "gemini raises MissingApiKeyError when GOOGLE_AI_API_KEY is not set" do
+    with_env("GOOGLE_AI_API_KEY" => nil) do
       error = assert_raises(AiProvider::MissingApiKeyError) do
         Ai::Gemini.new.extract_transactions("AAAA", "image/png", "prompt")
       end
-      assert_match(/AI_API_KEY/, error.message)
+      assert_match(/GOOGLE_AI_API_KEY/, error.message)
     end
-  end
-
-  test "the generic AI_API_KEY is used by both providers" do
-    res = http_response(Net::HTTPOK, 200, '{"candidates":[{"content":{"parts":[{"text":"[]"}]}}]}')
-    fake = FakeHttp.new(res)
-    with_env("AI_API_KEY" => "generic-key", "GOOGLE_AI_API_KEY" => nil, "MISTRAL_API_KEY" => nil) do
-      Net::HTTP.stub :new, fake do
-        Ai::Gemini.new.extract_transactions("AAAA", "image/png", "prompt")
-      end
-    end
-    assert_equal "generic-key", fake.requests.last["x-goog-api-key"]
-
-    res = http_response(Net::HTTPOK, 200, '{"choices":[{"message":{"content":"[]"}}]}')
-    fake = FakeHttp.new(res)
-    with_env("AI_API_KEY" => "generic-key", "GOOGLE_AI_API_KEY" => nil, "MISTRAL_API_KEY" => nil) do
-      Net::HTTP.stub :new, fake do
-        Ai::Mistral.new.extract_transactions("AAAA", "image/png", "prompt")
-      end
-    end
-    assert_equal "Bearer generic-key", fake.requests.last["Authorization"]
   end
 
   test "the generic AI_MODEL overrides the default model of both providers" do
     res = http_response(Net::HTTPOK, 200, '{"choices":[{"message":{"content":"[]"}}]}')
     fake = FakeHttp.new(res)
-    with_env("AI_MODEL" => "my-model", "MISTRAL_API_KEY" => "k", "AI_API_KEY" => nil) do
+    with_env("AI_MODEL" => "my-model", "MISTRAL_API_KEY" => "k") do
       Net::HTTP.stub :new, fake do
         Ai::Mistral.new.extract_transactions("AAAA", "image/png", "prompt")
       end
@@ -83,7 +63,7 @@ class AiProviderTest < ActiveSupport::TestCase
 
     res = http_response(Net::HTTPOK, 200, '{"candidates":[{"content":{"parts":[{"text":"[]"}]}}]}')
     fake = FakeHttp.new(res)
-    with_env("AI_MODEL" => "my-model", "GOOGLE_AI_API_KEY" => "k", "AI_API_KEY" => nil) do
+    with_env("AI_MODEL" => "my-model", "GOOGLE_AI_API_KEY" => "k") do
       Net::HTTP.stub :new, fake do
         Ai::Gemini.new.extract_transactions("AAAA", "image/png", "prompt")
       end
@@ -91,15 +71,15 @@ class AiProviderTest < ActiveSupport::TestCase
     assert_match(%r{/models/my-model:generateContent$}, fake.requests[0].uri.path)
   end
 
-  test "the provider-specific names still work as fallback" do
+  test "MISTRAL_MODEL still works as fallback for the mistral model" do
     res = http_response(Net::HTTPOK, 200, '{"choices":[{"message":{"content":"[]"}}]}')
     fake = FakeHttp.new(res)
-    with_env("AI_API_KEY" => nil, "AI_MODEL" => nil, "MISTRAL_API_KEY" => "old-key", "MISTRAL_MODEL" => "old-model") do
+    with_env("AI_MODEL" => nil, "MISTRAL_API_KEY" => "k", "MISTRAL_MODEL" => "old-model") do
       Net::HTTP.stub :new, fake do
         Ai::Mistral.new.extract_transactions("AAAA", "image/png", "prompt")
       end
     end
-    assert_equal "Bearer old-key", fake.requests[0]["Authorization"]
+    assert_equal "Bearer k", fake.requests[0]["Authorization"]
     assert_equal "old-model", JSON.parse(fake.requests[0].body)["model"]
   end
 
@@ -162,7 +142,7 @@ class AiProviderTest < ActiveSupport::TestCase
   test "mistral sends PDFs as document_url data URI in a single chat request" do
     res = http_response(Net::HTTPOK, 200, '{"choices":[{"message":{"content":"[{\"note\":\"Esselunga\"}]"}}]}')
     fake = FakeHttp.new(res)
-    with_env("MISTRAL_API_KEY" => "k") do
+    with_env("MISTRAL_API_KEY" => "k", "AI_MODEL" => nil, "MISTRAL_MODEL" => nil) do
       Net::HTTP.stub :new, fake do
         result = Ai::Mistral.new.extract_transactions(Base64.strict_encode64("PDFDATA"), "application/pdf", "prompt")
         assert_equal '[{"note":"Esselunga"}]', result
@@ -176,6 +156,26 @@ class AiProviderTest < ActiveSupport::TestCase
     assert_equal "document_url", parts[0]["type"]
     assert_includes parts[0]["document_url"], "data:application/pdf;base64,"
     assert_equal "text", parts[1]["type"]
+  end
+
+  test "mistral sends reasoning_effort only when MISTRAL_REASONING_EFFORT is configured" do
+    res = http_response(Net::HTTPOK, 200, '{"choices":[{"message":{"content":"[]"}}]}')
+
+    fake = FakeHttp.new(res)
+    with_env("MISTRAL_API_KEY" => "k", "MISTRAL_REASONING_EFFORT" => nil, "AI_MODEL" => nil, "MISTRAL_MODEL" => nil) do
+      Net::HTTP.stub :new, fake do
+        Ai::Mistral.new.extract_transactions("AAAA", "image/png", "prompt")
+      end
+    end
+    assert_nil JSON.parse(fake.requests[0].body)["reasoning_effort"]
+
+    fake = FakeHttp.new(res)
+    with_env("MISTRAL_API_KEY" => "k", "MISTRAL_REASONING_EFFORT" => "high", "AI_MODEL" => nil, "MISTRAL_MODEL" => nil) do
+      Net::HTTP.stub :new, fake do
+        Ai::Mistral.new.extract_transactions("AAAA", "image/png", "prompt")
+      end
+    end
+    assert_equal "high", JSON.parse(fake.requests[0].body)["reasoning_effort"]
   end
 
   test "providers raise a clear message on read timeout" do

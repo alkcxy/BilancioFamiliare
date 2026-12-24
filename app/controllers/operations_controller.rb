@@ -231,6 +231,7 @@ class OperationsController < ApplicationController
     type_names = Type.pluck(:name)
     prompt = extract_prompt(type_names, CategorizationHistory.mapping, CategorizationHistory.patterns)
     raw = AiProvider.current.extract_transactions(base64_data, file.content_type, prompt)
+    Rails.logger.debug("[extract] raw AI response (#{raw.length} chars): #{raw[0, 600]}")
     transactions = JSON.parse(raw)
     render json: Array(transactions).map { |t| normalize_extracted_row(t) }
   rescue StandardError => e
@@ -365,8 +366,10 @@ class OperationsController < ApplicationController
 
   # The model can omit fields when a value is unreadable: normalize every row
   # so the frontend always receives the full shape, with null for the values
-  # that could not be extracted. Dates are reformatted to ISO, amounts keep
-  # their string form with dot decimals; unparseable values become null.
+  # that could not be extracted. Dates are reformatted to ISO; amounts keep
+  # their string form with dot decimals, currency symbols and an embedded
+  # sign are stripped (the sign moves to the sign field); unparseable values
+  # become null.
   def normalize_extracted_row(t)
     row = t.is_a?(Hash) ? t : {}
     date = begin
@@ -374,17 +377,22 @@ class OperationsController < ApplicationController
     rescue ArgumentError, TypeError
       nil
     end
+    sign = row["sign"] == "+" ? "+" : "-"
     amount = nil
     raw_amount = row["amount"].presence
     if raw_amount
-      candidate = raw_amount.to_s.tr(",", ".")
+      candidate = raw_amount.to_s.gsub(/[€$]|EUR/iu, "").gsub(/\s/, "").tr(",", ".")
+      if candidate.start_with?("-", "+")
+        sign = candidate.start_with?("-") ? "-" : "+"
+        candidate = candidate[1..]
+      end
       amount = candidate if Float(candidate, exception: false)
     end
     {
       date: date,
       note: row["note"].to_s,
       amount: amount,
-      sign: row["sign"] == "+" ? "+" : "-",
+      sign: sign,
       kind: row["kind"] == "skip" ? "skip" : "operation",
       type_name: row["type_name"].presence
     }
@@ -438,9 +446,14 @@ class OperationsController < ApplicationController
       Rules:
       - Every element must include ALL the fields listed above. When a value is unreadable or absent
         in the document, use null for that field: never omit a field, never invent a value.
-      - Dates: statements often show only day and month; infer the year from the statement period.
+      - Dates in the document are DD.MM.YYYY (day first): 01.12.2026 means 1 December 2026 and must
+        become "2026-12-01". Keep the same day, month and year when converting; do not swap day and
+        month. If only day and month are shown, infer the year from the statement period.
         If a date cannot be determined at all, use null.
+      - Copy the note verbatim from the transaction description column only: do not add card circuits,
+        category words or the value date (Valuta) that appear in other columns.
       - Amounts: use null when the amount is unreadable; never guess an amount.
+      - Extract every transaction row of the document, including the last pages: do not stop early.
       - For kind="skip": include the row in the output with kind="skip", type_name null.
       - For kind="operation": infer sign from context (debits are "-", credits are "+").
       - If no known categorization matches, infer type_name from the description alone, or null if nothing fits.

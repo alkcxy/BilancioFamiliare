@@ -6,8 +6,8 @@ module Ai
     DEFAULT_MODEL = "gemini-2.5-flash".freeze
 
     def extract_transactions(base64_data, content_type, prompt)
-      api_key = ENV["AI_API_KEY"].presence || ENV["GOOGLE_AI_API_KEY"].presence
-      raise AiProvider::MissingApiKeyError, "AI_API_KEY is not set" if api_key.blank?
+      api_key = ENV["GOOGLE_AI_API_KEY"].presence
+      raise AiProvider::MissingApiKeyError, "GOOGLE_AI_API_KEY is not set" if api_key.blank?
 
       uri = URI("https://generativelanguage.googleapis.com/v1beta/models/#{model}:generateContent")
       http = Net::HTTP.new(uri.host, uri.port)
@@ -54,7 +54,6 @@ module Ai
 
     private
 
-    # Generic env names win; the provider-specific key keeps working as fallback
     def model
       ENV["AI_MODEL"].presence || DEFAULT_MODEL
     end

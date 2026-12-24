@@ -389,7 +389,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "extract normalizes rows with missing or malformed fields" do
-    mock_json = '[{"note":"Senza data ne importo"},{"date":"15/01/2024","note":"Data italiana","amount":"42,50"},{"date":"2024-01-15","note":"Ok","amount":"10.00","sign":"-","kind":"operation","type_name":"Spesa"}]'
+    mock_json = '[{"note":"Senza data ne importo"},{"date":"15/01/2024","note":"Data italiana","amount":"42,50"},{"date":"2024-01-15","note":"Ok","amount":"10.00","sign":"-","kind":"operation","type_name":"Spesa"},{"date":"01.12.2026","note":"Amazon","amount":"-8,96€"}]'
     fake = Object.new
     fake.define_singleton_method(:extract_transactions) { |*| mock_json }
     AiProvider.stub :current, fake do
@@ -398,7 +398,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_response :success
     json = JSON.parse(response.body)
-    assert_equal 3, json.length
+    assert_equal 4, json.length
     # missing fields become null, sign defaults to "-", kind to "operation"
     assert_nil json[0]["date"]
     assert_nil json[0]["amount"]
@@ -411,6 +411,10 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     # complete rows pass through unchanged
     assert_equal "10.00", json[2]["amount"]
     assert_equal "Spesa", json[2]["type_name"]
+    # dot date parsed, currency symbol and embedded sign stripped from the amount
+    assert_equal "2026-12-01", json[3]["date"]
+    assert_equal "8.96", json[3]["amount"]
+    assert_equal "-", json[3]["sign"]
   end
 
   test "extract returns 422 when the AI provider raises" do
