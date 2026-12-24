@@ -12,7 +12,7 @@ BASE=${BASE_REF:-origin/master}
 
 cd "$TOP" || exit 1
 
-changed=$(git diff --name-only "$BASE...HEAD" 2>/dev/null || true)
+changed=$(git diff --name-only --diff-filter=ACMR "$BASE...HEAD" 2>/dev/null || true)
 [ -z "$changed" ] && exit 0
 
 fe=$(echo "$changed" | grep -E '\.(ts|vue)$' || true)

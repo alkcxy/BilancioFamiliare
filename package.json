@@ -4,11 +4,21 @@
   "resolutions": {
     "vite": "^6.3.4",
     "minimatch": "^11.0.8",
-    "parse5": "^8.1.1"
+    "parse5": "^8.1.1",
+    "cacheable": "2.5.0",
+    "@cacheable/memory": "2.2.0",
+    "flat-cache": "6.1.23",
+    "hashery": "1.5.1",
+    "qified": "0.10.1"
   },
   "overrides": {
     "minimatch": "^11.0.8",
-    "parse5": "^8.1.1"
+    "parse5": "^8.1.1",
+    "cacheable": "2.5.0",
+    "@cacheable/memory": "2.2.0",
+    "flat-cache": "6.1.23",
+    "hashery": "1.5.1",
+    "qified": "0.10.1"
   },
   "dependencies": {
     "@popperjs/core": "^2.11.8",
