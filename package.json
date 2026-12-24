@@ -5,6 +5,7 @@
     "vite": "^6.3.4",
     "minimatch": "^11.0.8",
     "parse5": "^8.1.1",
+    "glob": "15.0.10",
     "cacheable": "2.5.0",
     "@cacheable/memory": "2.2.0",
     "flat-cache": "6.1.23",
@@ -14,6 +15,7 @@
   "overrides": {
     "minimatch": "^11.0.8",
     "parse5": "^8.1.1",
+    "glob": "15.0.10",
     "cacheable": "2.5.0",
     "@cacheable/memory": "2.2.0",
     "flat-cache": "6.1.23",
