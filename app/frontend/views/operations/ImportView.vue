@@ -191,6 +191,7 @@ async function extractWithAI(file: File) {
   try {
     const form = new FormData()
     form.append('file', file)
+    if (sourceAccountId.value) form.append('account_id', String(sourceAccountId.value))
     const resp = await fetch('/operations/extract.json', {
       method: 'POST',
       headers: { Authorization: `Bearer ${auth.token}` },
@@ -204,9 +205,10 @@ async function extractWithAI(file: File) {
     const extracted: {
       date: string | null
       note: string
-      sign: '+' | '-' | null
       amount: string | number | null
-      kind?: 'operation' | 'skip'
+      from_account: string | null
+      to_account: string | null
+      kind?: 'operation' | 'transfer' | 'skip'
       type_name?: string | null
     }[] = await resp.json()
 
@@ -217,7 +219,7 @@ async function extractWithAI(file: File) {
         note: r.note,
         rawNote: r.note,
         kind: 'operation' as RowKind,
-        sign: r.sign === '+' ? '+' : '-',
+        sign: '-',
         amount: r.amount == null ? '' : String(r.amount),
         accountId: sourceAccountId.value,
         fromAccountId: null,
@@ -231,19 +233,25 @@ async function extractWithAI(file: File) {
         checkingDuplicates: false,
       }))
 
+    // The AI returns the account sides directly: two different resolved own
+    // accounts make a transfer, one resolved side makes an operation with the
+    // derived sign, no side falls back to the source account.
     rows.value = extracted
       .filter(r => r.kind !== 'skip')
       .map(r => {
+        const fromId = matchAccount(r.from_account ?? undefined)?.id ?? null
+        const toId = matchAccount(r.to_account ?? undefined)?.id ?? null
+        const isTransfer = fromId !== null && toId !== null && fromId !== toId
         const row: Row = {
           date: r.date ?? '',
           note: r.note,
           rawNote: r.note,
-          kind: 'operation',
-          sign: r.sign === '+' ? '+' : '-',
+          kind: isTransfer ? 'transfer' : 'operation',
+          sign: toId !== null && fromId === null ? '+' : '-',
           amount: r.amount == null ? '' : String(r.amount),
-          accountId: sourceAccountId.value,
-          fromAccountId: null,
-          toAccountId: null,
+          accountId: fromId ?? toId ?? sourceAccountId.value,
+          fromAccountId: isTransfer ? fromId : null,
+          toAccountId: isTransfer ? toId : null,
           typeId: matchTypeId(r.type_name),
           userId: globalUserId.value,
           selected: true,
@@ -252,7 +260,6 @@ async function extractWithAI(file: File) {
           updateExisting: false,
           checkingDuplicates: false,
         }
-        applyDetection(row)
         return row
       })
     await checkDuplicates()

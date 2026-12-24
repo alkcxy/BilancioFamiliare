@@ -229,11 +229,14 @@ class OperationsController < ApplicationController
     file = params.require(:file)
     base64_data = Base64.strict_encode64(file.read)
     type_names = Type.pluck(:name)
-    prompt = extract_prompt(type_names, CategorizationHistory.mapping, CategorizationHistory.patterns)
+    accounts = Account.order(:name).to_a
+    statement_account = accounts.find { |a| a.id == params[:account_id].to_i } if params[:account_id].present?
+    prompt = extract_prompt(type_names, CategorizationHistory.mapping, CategorizationHistory.patterns,
+                            accounts, statement_account)
     raw = AiProvider.current.extract_transactions(base64_data, file.content_type, prompt)
     Rails.logger.debug("[extract] raw AI response (#{raw.length} chars): #{raw[0, 600]}")
     transactions = JSON.parse(raw)
-    render json: Array(transactions).map { |t| normalize_extracted_row(t) }
+    render json: Array(transactions).map { |t| normalize_extracted_row(t, accounts, statement_account) }
   rescue StandardError => e
     render json: { error: e.message }, status: :unprocessable_content
   end
@@ -364,42 +367,60 @@ class OperationsController < ApplicationController
     @operation = Movement.operations.includes(:type, :user, :from_account, :to_account).find(params[:id])
   end
 
-  # The model can omit fields when a value is unreadable: normalize every row
-  # so the frontend always receives the full shape, with null for the values
-  # that could not be extracted. Dates are reformatted to ISO; amounts keep
-  # their string form with dot decimals, currency symbols and an embedded
-  # sign are stripped (the sign moves to the sign field); unparseable values
-  # become null.
-  def normalize_extracted_row(t)
+  # Normalize every row to the full shape, with null for unreadable values.
+  # Direction lives in from_account/to_account (own-account names or null);
+  # an embedded amount sign is only a fallback when both sides are missing.
+  def normalize_extracted_row(t, accounts, statement_account)
     row = t.is_a?(Hash) ? t : {}
     date = begin
       Date.parse(row["date"].to_s).iso8601
     rescue ArgumentError, TypeError
       nil
     end
-    sign = row["sign"] == "+" ? "+" : "-"
     amount = nil
+    embedded_sign = nil
     raw_amount = row["amount"].presence
     if raw_amount
       candidate = raw_amount.to_s.gsub(/[€$]|EUR/iu, "").gsub(/\s/, "").tr(",", ".")
       if candidate.start_with?("-", "+")
-        sign = candidate.start_with?("-") ? "-" : "+"
+        embedded_sign = candidate.start_with?("-") ? "-" : "+"
         candidate = candidate[1..]
       end
       amount = candidate if Float(candidate, exception: false)
+    end
+    kind = %w[operation transfer skip].include?(row["kind"]) ? row["kind"] : "operation"
+    from_account = match_account_name(row["from_account"], accounts)
+    to_account = match_account_name(row["to_account"], accounts)
+    if kind != "skip" && from_account.nil? && to_account.nil? && statement_account && embedded_sign
+      from_account = statement_account.name if embedded_sign == "-"
+      to_account = statement_account.name if embedded_sign == "+"
     end
     {
       date: date,
       note: row["note"].to_s,
       amount: amount,
-      sign: sign,
-      kind: row["kind"] == "skip" ? "skip" : "operation",
+      from_account: from_account,
+      to_account: to_account,
+      kind: kind,
       type_name: row["type_name"].presence
     }
   end
 
-  def extract_prompt(type_names, history = {}, patterns = {})
+  def match_account_name(value, accounts)
+    name = value.to_s.strip
+    return nil if name.empty?
+
+    accounts.find { |a| a.name.casecmp?(name) }&.name
+  end
+
+  def extract_prompt(type_names, history = {}, patterns = {}, accounts = [], statement_account = nil)
     types_list = type_names.map { |n| "  - #{n}" }.join("\n")
+    accounts_list = accounts.map { |a| "  - #{a.name}" }.join("\n")
+    statement_section = if statement_account
+                          "The statement account is \"#{statement_account.name}\"."
+                        else
+                          "The statement account is not known: identify it from the document header among the listed accounts; if it cannot be identified, fill from_account/to_account only when the row itself clearly names own accounts, otherwise null."
+                        end
     history_section = if history.any?
                         lines = history.map { |description, type_name| "  - #{description.to_json} -> #{type_name.to_json}" }.join("\n")
                         <<~HISTORY
@@ -432,33 +453,41 @@ class OperationsController < ApplicationController
       Each element must have exactly these fields:
       - "date": string in YYYY-MM-DD format
       - "note": string, the full original transaction description from the statement (max 200 chars, do not truncate the merchant name)
-      - "amount": string, positive number without currency symbol (e.g. "42.50")
-      - "sign": "+" for income/credit, "-" for expense/debit
+      - "amount": string, positive number without currency symbol (e.g. "42.50"): the direction is expressed only through from_account and to_account, never through a sign in the amount
+      - "from_account": exact name from the account list below of the own account the money LEAVES, or null
+      - "to_account": exact name from the account list below of the own account the money ENTERS, or null
       - "kind": classify each row as exactly one of:
-          "operation"  — regular income or expense
-          "skip"       — internal transfer between own accounts, account balance rows, bank fees
+          "operation"  — money enters or leaves the statement account (expense or income)
+          "transfer"   — money moves between two own accounts: both from_account and to_account filled with names from the list
+          "skip"       — balance rows, bank fees, cash adjustments (interest, corrections): rows that are not money moving in or out of an account
       - "type_name": for kind="operation" only, the single best-matching category from the list
         below (use the exact name as written), or null if nothing fits:
       #{types_list}
+      Own accounts (use these exact names, never invent others):
+      #{accounts_list}
+      #{statement_section}
       #{history_section}
       #{patterns_section}
 
       Rules:
       - Every element must include ALL the fields listed above. When a value is unreadable or absent
         in the document, use null for that field: never omit a field, never invent a value.
+      - Expense: from_account is the statement account, to_account is null (the money goes to an external party).
+      - Income: to_account is the statement account, from_account is null (the money comes from an external party).
+      - Transfer between own accounts: both from_account and to_account are filled with exact names from the list.
+      - Never invent account names: use only the exact names from the list above, otherwise null.
       - Dates in the document are DD.MM.YYYY (day first): 01.12.2026 means 1 December 2026 and must
         become "2026-12-01". Keep the same day, month and year when converting; do not swap day and
         month. If only day and month are shown, infer the year from the statement period.
         If a date cannot be determined at all, use null.
       - Copy the note verbatim from the transaction description column only: do not add card circuits,
         category words or the value date (Valuta) that appear in other columns.
-      - Amounts: use null when the amount is unreadable; never guess an amount.
+      - Amounts: always positive; use null when the amount is unreadable; never guess an amount.
       - Extract every transaction row of the document, including the last pages: do not stop early.
-      - For kind="skip": include the row in the output with kind="skip", type_name null.
-      - For kind="operation": infer sign from context (debits are "-", credits are "+").
+      - For kind="skip": include the row in the output with kind="skip", type_name null, from_account null, to_account null.
       - If no known categorization matches, infer type_name from the description alone, or null if nothing fits.
 
-      Example: [{"date":"2024-01-15","note":"Esselunga","amount":"42.50","sign":"-","kind":"operation","type_name":"Spesa alimentare"}]
+      Example: [{"date":"2024-01-15","note":"Esselunga","amount":"42.50","from_account":"Conto UniCredit","to_account":null,"kind":"operation","type_name":"Spesa alimentare"},{"date":"2024-01-16","note":"Bonifico Moneyfarm","amount":"350.00","from_account":"Conto UniCredit","to_account":"Moneyfarm","kind":"transfer","type_name":null}]
     PROMPT
   end
 

@@ -676,4 +676,52 @@ describe('ImportView', () => {
       expect(wrapper.text()).toContain('importo mancante')
     })
   })
+
+  // ── extractWithAI ──────────────────────────────────────────────────────────
+
+  describe('extractWithAI', () => {
+    async function extractWith(payload: any[]) {
+      const wrapper = await mountView()
+      const vm = wrapper.vm as any
+      vm.sourceAccountId = 7
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(payload) })
+      vi.stubGlobal('fetch', fetchMock)
+      const file = new File(['x'], 'statement.png', { type: 'image/png' })
+      const input = wrapper.find('input[type=file]')
+      Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+      await input.trigger('change')
+      await flushPromises()
+      return { wrapper, vm, fetchMock }
+    }
+
+    it('maps AI account sides to operations, transfers and skipped rows', async () => {
+      const { vm, fetchMock } = await extractWith([
+        { date: '2024-01-15', note: 'Esselunga', amount: '42.50', from_account: 'Conto UniCredit', to_account: null, kind: 'operation', type_name: 'Spesa alimentare' },
+        { date: '2024-01-16', note: 'Stipendio', amount: '1500.00', from_account: null, to_account: 'Conto UniCredit', kind: 'operation', type_name: 'Spesa alimentare' },
+        { date: '2024-01-17', note: 'A Cassa contanti', amount: '100.00', from_account: 'Conto UniCredit', to_account: 'Cassa contanti', kind: 'transfer', type_name: null },
+        { date: '2024-01-18', note: 'Saldo', amount: '1000.00', from_account: null, to_account: null, kind: 'skip' },
+      ])
+      const form = fetchMock.mock.calls[0][1].body as FormData
+      expect(form.get('account_id')).toBe('7')
+      expect(vm.rows).toHaveLength(3)
+      expect(vm.skippedRows).toHaveLength(1)
+      // expense: from side becomes the account, sign derived
+      expect(vm.rows[0]).toMatchObject({ kind: 'operation', sign: '-', accountId: 7, fromAccountId: null, toAccountId: null, typeId: 1 })
+      // income: to side becomes the account, sign derived
+      expect(vm.rows[1]).toMatchObject({ kind: 'operation', sign: '+', accountId: 7 })
+      // both sides resolved to different own accounts: transfer
+      expect(vm.rows[2]).toMatchObject({ kind: 'transfer', fromAccountId: 7, toAccountId: 9, accountId: 7 })
+      expect(vm.skippedRows[0]).toMatchObject({ note: 'Saldo', selected: false })
+    })
+
+    it('falls back to the source account when no side is resolved', async () => {
+      const { vm } = await extractWith([
+        { date: '2024-01-15', note: 'Esselunga', amount: '42.50', from_account: null, to_account: null, kind: 'operation', type_name: 'Spesa alimentare' },
+        { date: '2024-01-16', note: 'Verso banca esterna', amount: '10.00', from_account: 'Conto UniCredit', to_account: 'Banca esterna', kind: 'transfer', type_name: null },
+      ])
+      expect(vm.rows[0]).toMatchObject({ kind: 'operation', sign: '-', accountId: 7 })
+      // a transfer whose other side is not an own account becomes an operation
+      expect(vm.rows[1]).toMatchObject({ kind: 'operation', sign: '-', accountId: 7, fromAccountId: null, toAccountId: null })
+    })
+  })
 })

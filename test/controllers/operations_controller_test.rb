@@ -373,7 +373,7 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "extract returns transactions from file via configured AI provider" do
-    mock_json = '[{"date":"2024-01-15","note":"Esselunga","amount":"42.50","sign":"-"}]'
+    mock_json = '[{"date":"2024-01-15","note":"Esselunga","amount":"42.50","from_account":"Conto UniCredit","to_account":null,"kind":"operation","type_name":"MyString"}]'
     fake = Object.new
     fake.define_singleton_method(:extract_transactions) { |*| mock_json }
     AiProvider.stub :current, fake do
@@ -385,36 +385,76 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, json.length
     assert_equal "2024-01-15", json[0]["date"]
     assert_equal "Esselunga", json[0]["note"]
-    assert_equal "-", json[0]["sign"]
+    assert_equal "Conto UniCredit", json[0]["from_account"]
+    assert_nil json[0]["to_account"]
+    assert_equal "operation", json[0]["kind"]
   end
 
   test "extract normalizes rows with missing or malformed fields" do
-    mock_json = '[{"note":"Senza data ne importo"},{"date":"15/01/2024","note":"Data italiana","amount":"42,50"},{"date":"2024-01-15","note":"Ok","amount":"10.00","sign":"-","kind":"operation","type_name":"Spesa"},{"date":"01.12.2026","note":"Amazon","amount":"-8,96€"}]'
+    mock_json = '[{"note":"Senza data ne importo"},{"date":"15/01/2024","note":"Data italiana","amount":"42,50"},{"date":"2024-01-15","note":"Ok","amount":"10.00","from_account":"conto unicredit","kind":"operation","type_name":"MyString"},{"date":"01.12.2026","note":"Amazon","amount":"-8,96€"}]'
     fake = Object.new
     fake.define_singleton_method(:extract_transactions) { |*| mock_json }
     AiProvider.stub :current, fake do
       file = fixture_file_upload("statement.png", "image/png")
-      post extract_operations_path, params: { file: file }, headers: @headers
+      post extract_operations_path, params: { file: file, account_id: accounts(:one).id }, headers: @headers
     end
     assert_response :success
     json = JSON.parse(response.body)
     assert_equal 4, json.length
-    # missing fields become null, sign defaults to "-", kind to "operation"
+    # missing fields become null, kind defaults to "operation"
     assert_nil json[0]["date"]
     assert_nil json[0]["amount"]
-    assert_equal "-", json[0]["sign"]
+    assert_nil json[0]["from_account"]
+    assert_nil json[0]["to_account"]
     assert_equal "operation", json[0]["kind"]
     assert_nil json[0]["type_name"]
     # italian date reformatted to ISO, comma decimal normalized
     assert_equal "2024-01-15", json[1]["date"]
     assert_equal "42.50", json[1]["amount"]
-    # complete rows pass through unchanged
+    # account names are matched case-insensitively and returned canonically
+    assert_equal "Conto UniCredit", json[2]["from_account"]
     assert_equal "10.00", json[2]["amount"]
-    assert_equal "Spesa", json[2]["type_name"]
-    # dot date parsed, currency symbol and embedded sign stripped from the amount
+    assert_equal "MyString", json[2]["type_name"]
+    # dot date parsed, currency symbol stripped; the embedded negative sign
+    # becomes a fallback from_account on the statement account
     assert_equal "2026-12-01", json[3]["date"]
     assert_equal "8.96", json[3]["amount"]
-    assert_equal "-", json[3]["sign"]
+    assert_equal "Conto UniCredit", json[3]["from_account"]
+    assert_nil json[3]["to_account"]
+  end
+
+  test "extract normalizes account sides and row kinds" do
+    mock_json = '[{"date":"2024-01-15","note":"Bonifico","amount":"350.00","from_account":"Conto UniCredit","to_account":"carta revolut","kind":"transfer"},' \
+                '{"date":"2024-01-16","note":"Stipendio","amount":"1500.00","from_account":null,"to_account":"Conto UniCredit","kind":"operation"},' \
+                '{"date":"2024-01-17","note":"Giroconto","amount":"20.00","from_account":"Conto UniCredit","to_account":"Banca inesistente","kind":"transfer"},' \
+                '{"date":"2024-01-18","note":"Saldo","amount":"-1000.00","kind":"skip"},' \
+                '{"date":"2024-01-19","note":"Mistero","amount":"5.00","kind":"boh"}]'
+    fake = Object.new
+    fake.define_singleton_method(:extract_transactions) { |*| mock_json }
+    AiProvider.stub :current, fake do
+      file = fixture_file_upload("statement.png", "image/png")
+      post extract_operations_path, params: { file: file, account_id: accounts(:one).id }, headers: @headers
+    end
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal 5, json.length
+    # transfer between own accounts: both sides resolved canonically
+    assert_equal "transfer", json[0]["kind"]
+    assert_equal "Conto UniCredit", json[0]["from_account"]
+    assert_equal "Carta Revolut", json[0]["to_account"]
+    # income: only the to side
+    assert_nil json[1]["from_account"]
+    assert_equal "Conto UniCredit", json[1]["to_account"]
+    # unknown account names become null, kind passes through
+    assert_equal "transfer", json[2]["kind"]
+    assert_equal "Conto UniCredit", json[2]["from_account"]
+    assert_nil json[2]["to_account"]
+    # skip rows keep null sides even with a signed amount
+    assert_equal "skip", json[3]["kind"]
+    assert_nil json[3]["from_account"]
+    assert_nil json[3]["to_account"]
+    # unknown kind falls back to operation
+    assert_equal "operation", json[4]["kind"]
   end
 
   test "extract returns 422 when the AI provider raises" do
