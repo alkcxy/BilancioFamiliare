@@ -40,6 +40,9 @@ async function destroy() {
         <h3 class="card-title mb-0 fs-6">Ricorrenza</h3>
       </div>
       <div class="card-body">
+        <p v-if="op.recurrence.master_id === op.id && op.repeat !== undefined" class="mb-2">
+          {{ op.repeat ? 'Ricorrenza attiva' : 'Ricorrenza disattivata' }}
+        </p>
         <p v-if="op.recurrence.master_id !== op.id" class="mb-2">
           Creata dalla ricorrenza della
           <router-link :to="`/operations/${op.recurrence.master_id}`">operazione n. {{ op.recurrence.master_id }}{{ op.recurrence.master_date ? ` del ${formatDate(op.recurrence.master_date)}` : '' }}</router-link>
