@@ -247,4 +247,19 @@ describe('RecurrencesView', () => {
     const inactive = wrapper.find('.inactive-section')
     expect(inactive.text()).not.toContain('Anteprima date')
   })
+
+  it('shows the category as linked title with the note below, and the note as title when no category', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    const card = wrapper.find('.recurrence-card[data-rule-id="1"]')
+    const title = card.find('h2 a')
+    expect(title.text()).toBe('Affitto')
+    expect(title.attributes('href')).toBe('/operations/10')
+    expect(card.find('h2 + div').text()).toBe('affitto')
+
+    const transferCard = wrapper.find('.recurrence-card[data-rule-id="2"]')
+    const transferTitle = transferCard.find('h2 a')
+    expect(transferTitle.text()).toBe('giramento')
+    expect(transferTitle.attributes('href')).toBe('/transfers/11')
+  })
 })

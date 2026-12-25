@@ -96,13 +96,11 @@ async function stopRule(row: RecurrenceRow) {
           <div class="d-flex justify-content-between align-items-start gap-3">
             <div>
               <h2 class="h5 mb-1">
-                <router-link :to="masterPath(row)">{{ row.master.note || '(senza nota)' }}</router-link>
+                <router-link :to="masterPath(row)">{{ row.master.type ? row.master.type.name : (row.master.note || '(senza nota)') }}</router-link>
               </h2>
+              <div v-if="row.master.type && row.master.note">{{ row.master.note }}</div>
               <div class="text-muted">{{ row.summary }}</div>
-              <div>
-                {{ currency(row.master.amount) }}
-                <span v-if="row.master.type"> · {{ row.master.type.name }}</span>
-              </div>
+              <div>{{ currency(row.master.amount) }}</div>
               <div class="text-muted">
                 <span v-if="row.master.from_account">{{ row.master.from_account.name }}</span>
                 <span v-if="row.master.from_account && row.master.to_account"> → </span>
