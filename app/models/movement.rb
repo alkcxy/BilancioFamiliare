@@ -147,16 +147,16 @@ class Movement < ApplicationRecord
     where.not(source_movement_id: nil).pluck(:source_movement_id, :date).map { |mid, d| [mid, d] }.to_set
   end
 
-  # Cash direction: cost, income or internal. Ruby source of the
-  # SIGNED_AMOUNT_SQL precedence: the null side decides first (from null is
-  # income, to null is cost), then the investment perimeter between own
-  # accounts (from investment is income, to investment is cost).
+  # Cash direction: income, cost, invested, disinvested, internal. Ruby source of
+  # the SIGNED_AMOUNT_SQL signs: the null side decides first (from null is
+  # income, to null is cost), then the investment perimeter between own accounts.
   def self.direction_of(m)
     return m[:sign] == "-" ? "cost" : "income" if m.orphan?
     return "income" if m.from_account_id.nil?
     return "cost" if m.to_account_id.nil?
-    return "income" if m.from_account&.kind == "investment"
-    return "cost" if m.to_account&.kind == "investment"
+    return "internal" if m.from_account&.kind == "investment" && m.to_account&.kind == "investment"
+    return "disinvested" if m.from_account&.kind == "investment"
+    return "invested" if m.to_account&.kind == "investment"
 
     "internal"
   end
@@ -165,14 +165,25 @@ class Movement < ApplicationRecord
     self.class.direction_of(self)
   end
 
-  # Signed amount for statistics: costs positive, refunds and income negative.
-  # Internal movements between spendable accounts never count.
-  def self.signed_amount(m)
-    case direction_of(m)
-    when "cost" then m.amount.to_f
-    when "income" then -m.amount.to_f
+  # Sign of a direction for statistics: money leaving the spendable perimeter
+  # is positive, money entering it negative, internal flows zero.
+  def self.signed_value(direction, amount)
+    case direction
+    when "cost", "invested" then amount.to_f
+    when "income", "disinvested" then -amount.to_f
     else 0.0
     end
+  end
+
+  # Directions that increase spending against the limits: money leaving the
+  # spendable perimeter, toward null or toward an investment account.
+  def self.spending_direction?(direction)
+    %w[cost invested].include?(direction)
+  end
+
+  # Signed amount for statistics, derived from the direction via signed_value.
+  def self.signed_amount(m)
+    signed_value(direction_of(m), m.amount)
   end
 
   # A type with at least one cost-direction movement is a spending category:
@@ -297,6 +308,7 @@ class Movement < ApplicationRecord
                                             iban: movement.account.iban, kind: movement.account.kind }
     json["source_operation_id"] = movement.source_movement_id
     json["signed_amount"] = signed_amount(movement)
+    json["direction"] = movement.direction
     json
   end
 

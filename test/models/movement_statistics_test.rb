@@ -110,6 +110,8 @@ class MovementStatisticsTest < ActiveSupport::TestCase
 
   test "SQL and Ruby signed amount agree on every direction" do
     invest = @invest
+    invest2 = Account.create!(user: @user, name: "Broker Due Stat", kind: "investment",
+                              opening_date: Date.new(2020, 1, 1), opening_balance: 100_000)
     rows = [
       mov(Date.new(2026, 3, 1), 10, from: @bank, to: @cash, type: @food),      # internal: 0
       mov(Date.new(2026, 3, 2), 10, from: @bank, to: invest, type: @food),     # to investment: +
@@ -119,8 +121,9 @@ class MovementStatisticsTest < ActiveSupport::TestCase
       Movement.create!(user_id: @user.id, date: Date.new(2026, 3, 6), amount: 10, type_id: @food.id, sign: "-"), # orphan debit: +
       Movement.create!(user_id: @user.id, date: Date.new(2026, 3, 7), amount: 10, type_id: @food.id, sign: "+"), # orphan credit: -
       mov(Date.new(2026, 3, 8), 10, from: @bank, to: nil), # adjustment: + (no category)
-      mov(Date.new(2026, 3, 9), 10, from: invest, to: nil, type: @food),     # investment to null: + (cost)
-      mov(Date.new(2026, 3, 10), 10, from: nil, to: invest, type: @food)     # null to investment: - (income)
+      mov(Date.new(2026, 3, 9), 10, from: invest, to: nil, type: @food), # investment to null: + (cost)
+      mov(Date.new(2026, 3, 10), 10, from: nil, to: invest, type: @food), # null to investment: - (income)
+      mov(Date.new(2026, 3, 11), 10, from: invest, to: invest2, type: @food) # investment to investment: 0
     ]
     sql_rows = Movement.where(id: rows.map(&:id)).joins(Movement::DIRECTION_JOINS)
                        .pluck(:id, Arel.sql(Movement::SIGNED_AMOUNT_SQL))

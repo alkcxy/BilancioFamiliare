@@ -176,16 +176,19 @@ class MovementTest < ActiveSupport::TestCase
   end
 
   test "direction follows the statistics precedence" do
-    broker = Account.create!(name: "Broker", kind: "investment", opening_date: Date.new(2020, 1, 1), opening_balance: 0)
+    broker = Account.create!(name: "Broker", kind: "investment", opening_date: Date.new(2020, 1, 1), opening_balance: 1000)
+    second_broker = Account.create!(name: "Broker 2", kind: "investment", opening_date: Date.new(2020, 1, 1), opening_balance: 0)
 
     # internal: both sides spendable
     assert_equal "internal", create_movement.direction
-    # cost: money leaves toward an investment account
-    assert_equal "cost", create_movement(to_account: broker).direction
+    # invested: money leaves the spendable perimeter toward an investment account
+    assert_equal "invested", create_movement(to_account: broker).direction
     # cost: money leaves toward the external world (no to side)
     assert_equal "cost", create_movement(to_account: nil).direction
-    # income: money comes from an investment account
-    assert_equal "income", create_movement(from_account: broker).direction
+    # disinvested: money comes back from an investment account
+    assert_equal "disinvested", create_movement(from_account: broker).direction
+    # internal: both sides are investment accounts
+    assert_equal "internal", create_movement(from_account: broker, to_account: second_broker).direction
     # income: money comes from the external world (no from side)
     assert_equal "income", create_movement(from_account: nil).direction
     # orphan: the stored sign decides

@@ -11,6 +11,7 @@ module MovementStatistics
         THEN IF(movements.sign = '-', movements.amount, -movements.amount)
       WHEN movements.from_account_id IS NULL THEN -movements.amount
       WHEN movements.to_account_id IS NULL THEN movements.amount
+      WHEN from_accounts.kind = 'investment' AND to_accounts.kind = 'investment' THEN 0
       WHEN from_accounts.kind = 'investment' THEN -movements.amount
       WHEN to_accounts.kind = 'investment' THEN movements.amount
       ELSE 0
@@ -21,6 +22,13 @@ module MovementStatistics
     LEFT JOIN accounts from_accounts ON from_accounts.id = movements.from_account_id
     LEFT JOIN accounts to_accounts ON to_accounts.id = movements.to_account_id
   SQL
+
+  # Forecast extra bucket per cash direction: the single lookup from the
+  # direction to the bucket, no precedence reimplemented here.
+  FORECAST_BUCKETS = {
+    "cost" => :adjustments_out, "income" => :adjustments_in,
+    "invested" => :investment_out, "disinvested" => :investment_in
+  }.freeze
 
   MONTH_LABELS = %w[Gen Feb Mar Apr Mag Giu Lug Ago Set Ott Nov Dic].freeze
   CHART_COLORS = ["#FF6384", "#36A2EB", "#FFCE56", "#4BC0C0", "#9966FF", "#FF9F40", "#C9CBCF", "#7BC8A4", "#E7E9ED", "#FDB45C"].freeze
@@ -497,11 +505,7 @@ module MovementStatistics
       year_ops = net_scope.call(where(year: year))
       month_ops = month_ops.where.not(id: exclude_id) if exclude_id
       year_ops = year_ops.where.not(id: exclude_id) if exclude_id
-      counted = case direction
-                when "cost" then amount
-                when "income" then -amount
-                else 0.0
-                end
+      counted = Movement.signed_value(direction, amount)
       total_month = (month_ops.sum(SIGNED_AMOUNT_SQL) + counted).to_f.round(2)
       total_year = (year_ops.sum(SIGNED_AMOUNT_SQL) + counted).to_f
       max_month = [year_ops.maximum(:month) || month, month].max
@@ -510,7 +514,7 @@ module MovementStatistics
       limit = entry_at ? { amount: entry_at[:amount].round(2), from: format("%04d-%02d", entry_at[:year], entry_at[:month]) } : nil
       roof = type.spending_roof&.to_f
       cap = nil
-      if direction == "cost"
+      if Movement.spending_direction?(direction)
         if limit
           cap = limit[:amount] < total_month ? 1 : nil
         elsif roof && roof < total_month
@@ -654,10 +658,7 @@ module MovementStatistics
     def forecast_bucket(m)
       return nil if m.type_id.present?
 
-      case m.direction
-      when "cost" then m.to_account_id.nil? ? :adjustments_out : :investment_out
-      when "income" then m.from_account_id.nil? ? :adjustments_in : :investment_in
-      end
+      FORECAST_BUCKETS[m.direction]
     end
 
     # One extra forecast row: trailing average plus the projected recurrences

@@ -87,24 +87,31 @@ class MovementRecurrenceTest < ActiveSupport::TestCase
   test "signed_amount follows the direction decisions" do
     ext_out = Movement.new(amount: 10, from_account: @account, to_account: nil, type: @type, date: Date.current, user: @user)
     assert_equal 10.0, Movement.signed_amount(ext_out)
+    assert_equal "cost", ext_out.direction
 
     ext_in = Movement.new(amount: 10, from_account: nil, to_account: @account, type: @type, date: Date.current, user: @user)
     assert_equal(-10.0, Movement.signed_amount(ext_in))
+    assert_equal "income", ext_in.direction
 
     to_inv = Movement.new(amount: 10, from_account: @account, to_account: @investment, type: @type, date: Date.current, user: @user)
     assert_equal 10.0, Movement.signed_amount(to_inv)
+    assert_equal "invested", to_inv.direction
 
     from_inv = Movement.new(amount: 10, from_account: @investment, to_account: @account, type: @type, date: Date.current, user: @user)
     assert_equal(-10.0, Movement.signed_amount(from_inv))
+    assert_equal "disinvested", from_inv.direction
 
     inv_to_null = Movement.new(amount: 10, from_account: @investment, to_account: nil, type: @type, date: Date.current, user: @user)
     assert_equal 10.0, Movement.signed_amount(inv_to_null)
+    assert_equal "cost", inv_to_null.direction
 
     null_to_inv = Movement.new(amount: 10, from_account: nil, to_account: @investment, type: @type, date: Date.current, user: @user)
     assert_equal(-10.0, Movement.signed_amount(null_to_inv))
+    assert_equal "income", null_to_inv.direction
 
     internal = Movement.new(amount: 10, from_account: @account, to_account: @other, type: @type, date: Date.current, user: @user)
     assert_equal 0.0, Movement.signed_amount(internal)
+    assert_equal "internal", internal.direction
 
     orphan_debit = Movement.new(amount: 10, from_account: nil, to_account: nil, type: @type, sign: "-", date: Date.current, user: @user)
     assert_equal 10.0, Movement.signed_amount(orphan_debit)

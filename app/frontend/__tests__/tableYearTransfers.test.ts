@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import TableYear from '../views/operations/TableYear.vue'
-import type { CalendarTransfer, Operation } from '../types'
+import type { CalendarTransfer, Direction, Operation } from '../types'
 
 const GLOBAL_STUBS = {
   stubs: {
@@ -14,19 +14,31 @@ const cash = { id: 2, name: 'Contanti', kind: 'cash' }
 const broker = { id: 3, name: 'Moneyfarm', kind: 'investment' }
 
 function op(over: Record<string, unknown>): Operation {
-  return {
+  const o = {
     id: 1, sign: '-', amount: 100, month: 1, day: 5, date: '2026-01-05', year: 2026,
     type_id: 1, type: { id: 1, name: 'Alimentari', spending_limit: null, spending_roof: null },
     user: { id: 1, name: 'Tester' }, note: null, ...over,
   } as unknown as Operation
+  o.direction = (o.sign === '-' ? 'cost' : 'income') as Direction
+  o.signed_amount = o.sign === '-' ? Number(o.amount) : -Number(o.amount)
+  return o
+}
+
+// signed amount follows the direction, like Movement.signed_value
+function signedOf(direction: Direction, amount: number): number {
+  if (direction === 'cost' || direction === 'invested') return amount
+  if (direction === 'income' || direction === 'disinvested') return -amount
+  return 0
 }
 
 function tr(over: Record<string, unknown>): CalendarTransfer {
-  return {
+  const t = {
     id: 10, date: '2026-02-15', year: 2026, month: 2, day: 15, amount: 300, note: null,
-    adjustment: false, sign: null, from_account: bank, to_account: broker, direction: 'cost',
+    adjustment: false, sign: null, from_account: bank, to_account: broker, direction: 'invested',
     type: { id: 5, name: 'Investimenti' }, ...over,
   } as unknown as CalendarTransfer
+  t.signed_amount = signedOf(t.direction, Number(t.amount))
+  return t
 }
 
 const OPERATIONS = [
@@ -35,18 +47,18 @@ const OPERATIONS = [
 ]
 
 const TRANSFERS = [
-  // categorized cost: merges into the Investimenti row of the Spese section
+  // categorized invested: merges into the Investimenti row of the Spese section
   tr({ id: 10 }),
-  // uncategorized cost: own account-pair row in Spese
+  // uncategorized invested: own account-pair row in Spese
   tr({ id: 11, type: null, amount: 150, month: 3, date: '2026-03-15' }),
-  // uncategorized income (withdrawal from the broker): pair row in Entrate
-  tr({ id: 12, type: null, amount: 80, month: 4, date: '2026-04-15', from_account: broker, to_account: bank, direction: 'income' }),
+  // uncategorized disinvested (withdrawal from the broker): pair row in Entrate
+  tr({ id: 12, type: null, amount: 80, month: 4, date: '2026-04-15', from_account: broker, to_account: bank, direction: 'disinvested' }),
   // internal transfer between spendable accounts: Giroconti interni section
   tr({ id: 13, type: null, amount: 200, month: 5, date: '2026-05-15', to_account: cash, direction: 'internal' }),
-  // categorized income: merges into the Investimenti row of the Entrate section
-  tr({ id: 14, amount: 50, month: 6, date: '2026-06-15', from_account: broker, to_account: bank, direction: 'income' }),
+  // categorized disinvested: merges into the Investimenti row of the Entrate section
+  tr({ id: 14, amount: 50, month: 6, date: '2026-06-15', from_account: broker, to_account: bank, direction: 'disinvested' }),
   // adjustment out: pair row with the external side in Spese
-  tr({ id: 15, type: null, amount: 20, month: 7, date: '2026-07-15', to_account: null, adjustment: true, sign: '-' }),
+  tr({ id: 15, type: null, amount: 20, month: 7, date: '2026-07-15', to_account: null, adjustment: true, sign: '-', direction: 'cost' }),
   // planned occurrence: sums into the cells like planned operations do
   tr({ id: null, type: null, amount: 100, month: 8, date: '2026-08-15', planned: true, master_id: 9 }),
 ]
@@ -114,7 +126,7 @@ describe('TableYear with transfers', () => {
     expect(cellTexts(interno!)[5]).toContain('200,00') // maggio
   })
 
-  it('counts the transfers by cash direction in the section totals and in the balances', () => {
+  it('counts the transfers by cash direction in the section totals', () => {
     const wrapper = mountTable()
     const totaleSpese = rowByLabel(wrapper, 'Totale Spese')
     expect(totaleSpese).toBeDefined()
@@ -129,12 +141,28 @@ describe('TableYear with transfers', () => {
     const entrateCells = cellTexts(totaleEntrate!)
     expect(entrateCells[5]).toContain('0,00') // maggio: il girconto interno non conta
     expect(entrateCells[13]).toContain('1330,00') // anno: 1200 + 80 + 50
+  })
 
-    const saldo = rowByLabel(wrapper, 'Saldo')
+  it('shows the spendable balance and the patrimonio balance on the signed amounts', () => {
+    const wrapper = mountTable()
+
+    const saldo = rowByLabel(wrapper, 'Saldo spendibile')
     expect(saldo).toBeDefined()
     const saldoCells = cellTexts(saldo!)
-    expect(saldoCells[1]).toContain('1100,00') // gennaio: 1200 entrate - 100 spese
-    expect(saldoCells[13]).toContain('660,00') // anno: 1330 - 670
+    expect(saldoCells[1]).toContain('1100,00') // gennaio: 1200 entrate - 100 uscite
+    expect(saldoCells[2]).toContain('-300,00') // febbraio: versamento investito
+    expect(saldoCells[4]).toContain('80,00') // aprile: disinvestimento rientra
+    expect(saldoCells[5]).toContain('0,00') // maggio: girconto interno
+    expect(saldoCells[13]).toContain('660,00') // anno: 1200 - 120 - 420 netto investito
+
+    const patrimonio = rowByLabel(wrapper, 'Saldo patrimonio')
+    expect(patrimonio).toBeDefined()
+    const patrimonioCells = cellTexts(patrimonio!)
+    expect(patrimonioCells[1]).toContain('1100,00') // gennaio: come il spendibile
+    expect(patrimonioCells[2]).toContain('0,00') // febbraio: girconto verso investment
+    expect(patrimonioCells[4]).toContain('0,00') // aprile: rientro da investment
+    expect(patrimonioCells[7]).toContain('-20,00') // luglio: aggiustamento in uscita
+    expect(patrimonioCells[13]).toContain('1080,00') // anno: 1200 entrate - 120 uscite
   })
 
   it('shows no transfer sections when there are no transfers', () => {

@@ -80,7 +80,8 @@ function transfer(over: Partial<CalendarTransfer>): CalendarTransfer {
   } as CalendarTransfer
   // the backend signed amount follows the direction unless pinned explicitly
   if (over.signed_amount === undefined) {
-    t.signed_amount = t.direction === 'cost' ? Number(t.amount) : (t.direction === 'income' ? -Number(t.amount) : 0)
+    const d = t.direction
+    t.signed_amount = d === 'cost' || d === 'invested' ? Number(t.amount) : d === 'income' || d === 'disinvested' ? -Number(t.amount) : 0
   }
   return t
 }
@@ -88,8 +89,8 @@ function transfer(over: Partial<CalendarTransfer>): CalendarTransfer {
 // amounts chosen so no subtotal collides with another group's row amount:
 // Casa group = op 10 + transfer 50 -> subtotal 60; Svago = 70; pair = 80
 const TRANSFERS = [
-  transfer({ id: 10, amount: 50, note: 'versamento casa', type: { id: 1, name: 'Casa' }, direction: 'cost', to_account: broker }),
-  transfer({ id: 11, amount: 70, note: 'versamento svago', type: { id: 2, name: 'Svago' }, direction: 'cost', to_account: broker }),
+  transfer({ id: 10, amount: 50, note: 'versamento casa', type: { id: 1, name: 'Casa' }, direction: 'invested', to_account: broker }),
+  transfer({ id: 11, amount: 70, note: 'versamento svago', type: { id: 2, name: 'Svago' }, direction: 'invested', to_account: broker }),
   transfer({ id: 12, amount: 80, note: 'prelievo contanti', type: null }),
 ]
 

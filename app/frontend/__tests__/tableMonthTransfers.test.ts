@@ -36,20 +36,20 @@ const TRANSFERS: CalendarTransfer[] = [
     type: { id: 6, name: 'Risparmio' },
   },
   {
-    id: 7, date: '2026-03-15', year: 2026, month: 3, day: 15, amount: 350, note: '', adjustment: false, direction: 'cost', signed_amount: 350,
+    id: 7, date: '2026-03-15', year: 2026, month: 3, day: 15, amount: 350, note: '', adjustment: false, direction: 'invested', signed_amount: 350,
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 3, name: 'Moneyfarm', kind: 'investment' },
     user: { id: 1, name: 'Tester' },
   },
   {
-    id: 8, date: '2026-03-18', year: 2026, month: 3, day: 18, amount: 200, note: '', adjustment: false, direction: 'cost', signed_amount: 200,
+    id: 8, date: '2026-03-18', year: 2026, month: 3, day: 18, amount: 200, note: '', adjustment: false, direction: 'invested', signed_amount: 200,
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 3, name: 'Moneyfarm', kind: 'investment' },
     user: { id: 1, name: 'Tester' },
     type: { id: 5, name: 'Investimenti' },
   },
   {
-    id: null, date: '2026-03-25', year: 2026, month: 3, day: 25, amount: 200, note: 'versamento', adjustment: false, direction: 'cost', signed_amount: 200,
+    id: null, date: '2026-03-25', year: 2026, month: 3, day: 25, amount: 200, note: 'versamento', adjustment: false, direction: 'invested', signed_amount: 200,
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 3, name: 'Moneyfarm', kind: 'investment' },
     user: { id: 1, name: 'Tester' },
@@ -218,20 +218,28 @@ describe('TableMonth a gruppi alfabetici', () => {
     expect(wrapper.find('.card.shadow').text()).toContain('prelievo')
   })
 
-  it('keeps the footer totals counting every visible row by cash direction', () => {
-    const wrapper = mountTable()
+  it('shows the three counters and both balances in the footer', () => {
+    const disinvested: CalendarTransfer = {
+      id: 20, date: '2026-03-28', year: 2026, month: 3, day: 28, amount: 200, note: '', adjustment: false,
+      direction: 'disinvested', signed_amount: -200,
+      from_account: { id: 3, name: 'Moneyfarm', kind: 'investment' },
+      to_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
+      user: { id: 1, name: 'Tester' },
+    }
+    const wrapper = mountTable([...TRANSFERS, disinvested])
     const text = wrapper.text()
-    expect(text).toContain('Totale Spese')
-    expect(text).toContain('Totale Entrate')
-    expect(text).toContain('Saldo')
-    // spese: operations 30 + 20 + 100 + cost transfers 350 + 200 + 200 planned;
-    // the internal giroconti (100 + 50 + 40) never count
-    expect(text).toContain('Totale Spese: 900,00')
-    // entrate: solo lo stipendio, nessun trasferimento in entrata
+    // entrate: solo lo stipendio (i girconti interni non contano)
     expect(text).toContain('Totale Entrate: 1000,00')
+    // uscite: operations 30 + 20 + 100; i versamenti in investment contano a parte
+    expect(text).toContain('Totale Uscite: 150,00')
+    // investiti: netto 350 + 200 + 200 planned - 200 disinvested
+    expect(text).toContain('Totale Investiti: 550,00')
     const rows = wrapper.findAll('tbody tr')
-    const saldoCells = rows[rows.length - 1].findAll('th')
-    expect(saldoCells[1].text()).toContain('100,00') // saldo 1000 - 900
+    const lastRows = rows.slice(-2).map((r) => r.findAll('th').map((c) => c.text()))
+    expect(lastRows[0][0]).toContain('Saldo spendibile')
+    expect(lastRows[0][1]).toContain('300,00') // 1000 - 150 - 550
+    expect(lastRows[1][0]).toContain('Saldo patrimonio')
+    expect(lastRows[1][1]).toContain('850,00') // 1000 - 150
   })
 
   it('sums group subtotals numerically even if amounts arrive as strings', () => {

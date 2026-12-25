@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { limitAmount } from '../../utils/spendingLimit'
+import { directionOfOperation, signedAmountOfTransfer, signedValueOf } from '../../utils/cashDirection'
 import { currency } from '../../utils/format'
-import type { CalendarTransfer, Operation } from '../../types'
+import type { CalendarTransfer, Direction, Operation } from '../../types'
 
 const props = defineProps<{ operations: Operation[]; transfers?: CalendarTransfer[] }>()
 const emit = defineEmits<{
@@ -28,18 +29,21 @@ function amountOf(r: Row): number {
   return r.kind === 'operation' ? Number(r.op.amount) : Number(r.t.amount)
 }
 
+// Cash direction of a row, from the backend field with a sign-based fallback
+// for operation rows serialized before the field existed (stale fragments).
+function directionOf(r: Row): Direction {
+  return r.kind === 'operation' ? directionOfOperation(r.op) : r.t.direction
+}
+
 // Net signed amount computed by the backend (costs positive, refunds negative,
 // internal giroconti zero). The fallback covers rows serialized before the
-// field existed (stale cache fragments) and derives it from sign/direction.
+// field existed (stale cache fragments) and derives it from the direction.
 function signedAmountOf(r: Row): number {
   if (r.kind === 'operation') {
     const s = r.op.signed_amount
-    return typeof s === 'number' ? s : (r.op.sign === '-' ? Number(r.op.amount) : -Number(r.op.amount))
+    return typeof s === 'number' ? s : signedValueOf(directionOfOperation(r.op), amountOf(r))
   }
-  const s = r.t.signed_amount
-  if (typeof s === 'number') return s
-  if (r.t.direction === 'cost') return Number(r.t.amount)
-  return r.t.direction === 'income' ? -Number(r.t.amount) : 0
+  return signedAmountOfTransfer(r.t)
 }
 
 // Subtotals are net signed for groups with cost rows, so they match the
@@ -98,12 +102,23 @@ const groups = computed<Group[]>(() => {
   return toGroups(map)
 })
 
-// Footer totals follow the cash direction of every visible row (backend
-// signed_amount): costs count as spese, income as entrate, internal
-// giroconti never count.
-const totaleSpese = computed(() => rows.value.reduce((acc, r) => acc + Math.max(signedAmountOf(r), 0), 0))
-const totaleEntrate = computed(() => rows.value.reduce((acc, r) => acc + Math.max(-signedAmountOf(r), 0), 0))
-const monthBalance = computed(() => totaleEntrate.value - totaleSpese.value)
+// Footer: three counters plus two balances. Entrate are flows from outside
+// into own accounts (income), Uscite flows out toward outside (cost),
+// Investiti the net flow into investment accounts (invested minus
+// disinvested). Internal giroconti between own accounts count in none.
+const totaleEntrate = computed(() =>
+  rows.value.filter((r) => directionOf(r) === 'income').reduce((acc, r) => acc + amountOf(r), 0),
+)
+const totaleUscite = computed(() =>
+  rows.value.filter((r) => directionOf(r) === 'cost').reduce((acc, r) => acc + amountOf(r), 0),
+)
+const totaleInvestiti = computed(() =>
+  rows.value
+    .filter((r) => ['invested', 'disinvested'].includes(directionOf(r)))
+    .reduce((acc, r) => acc + signedAmountOf(r), 0),
+)
+const saldoSpendibile = computed(() => totaleEntrate.value - totaleUscite.value - totaleInvestiti.value)
+const saldoPatrimonio = computed(() => totaleEntrate.value - totaleUscite.value)
 
 function firstDebitOp(group: Group): Operation | null {
   for (const r of group.rows) {
@@ -306,16 +321,25 @@ function rowId(r: Row): number | null {
 
     <tbody>
       <tr>
-        <th colspan="2">Totale Spese: {{ currency(totaleSpese) }}</th>
-        <th colspan="9"></th>
-      </tr>
-      <tr>
         <th colspan="2">Totale Entrate: {{ currency(totaleEntrate) }}</th>
         <th colspan="9"></th>
       </tr>
       <tr>
-        <th>Saldo</th>
-        <th>{{ currency(monthBalance) }}</th>
+        <th colspan="2">Totale Uscite: {{ currency(totaleUscite) }}</th>
+        <th colspan="9"></th>
+      </tr>
+      <tr>
+        <th colspan="2">Totale Investiti: {{ currency(totaleInvestiti) }}</th>
+        <th colspan="9"></th>
+      </tr>
+      <tr>
+        <th>Saldo spendibile</th>
+        <th>{{ currency(saldoSpendibile) }}</th>
+        <th colspan="9"></th>
+      </tr>
+      <tr>
+        <th>Saldo patrimonio</th>
+        <th>{{ currency(saldoPatrimonio) }}</th>
         <th colspan="9"></th>
       </tr>
     </tbody>

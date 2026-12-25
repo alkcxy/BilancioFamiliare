@@ -21,6 +21,12 @@ export interface OperationAccount {
   description?: string | null
 }
 
+// Cash direction computed by the backend (Movement.direction_of): income is
+// money entering from null, cost is money leaving toward null, invested is
+// spendable toward an investment account, disinvested the way back, internal
+// any flow between own accounts that crosses no perimeter.
+export type Direction = 'income' | 'cost' | 'invested' | 'disinvested' | 'internal'
+
 export interface Operation {
   id: number
   note: string
@@ -29,6 +35,7 @@ export interface Operation {
   // net signed amount computed by the backend (Movement.signed_amount):
   // costs positive, refunds negative, internal giroconti zero
   signed_amount: number
+  direction: Direction
   type_id: number
   user_id: number
   account_id: number | null
@@ -179,7 +186,7 @@ export interface CalendarTransfer {
   note: string | null
   adjustment: boolean
   sign?: string | null
-  direction: 'cost' | 'income' | 'internal'
+  direction: Direction
   // net signed amount computed by the backend (Movement.signed_amount):
   // costs positive, refunds negative, internal giroconti zero
   signed_amount: number
@@ -324,7 +331,7 @@ export interface SpendingLimitStatus {
   avg_month: number
   limit: { amount: number; from: string } | null
   roof: number | null
-  direction: 'cost' | 'income' | 'internal'
+  direction: Direction
 }
 
 export interface CablePayload {

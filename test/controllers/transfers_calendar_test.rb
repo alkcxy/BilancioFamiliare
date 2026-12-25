@@ -165,7 +165,7 @@ class TransfersCalendarTest < ActionDispatch::IntegrationTest
     get "/transfers/calendar/2026/3.json", headers: @headers, as: :json
     json = JSON.parse(response.body)
     assert_equal "internal", json.find { |t| t["note"] == "giroconto" }["direction"]
-    assert_equal "cost", json.find { |t| t["note"] == "investimento" }["direction"]
+    assert_equal "invested", json.find { |t| t["note"] == "investimento" }["direction"]
   end
 
   test "calendar entries carry the net signed amount by cash direction" do
@@ -178,7 +178,10 @@ class TransfersCalendarTest < ActionDispatch::IntegrationTest
     assert_response :success
     rows = JSON.parse(response.body).index_by { |r| r["id"] }
     assert_equal 100.0, rows[cost.id]["signed_amount"].to_f
+    assert_equal "invested", rows[cost.id]["direction"]
     assert_equal(-40.0, rows[income.id]["signed_amount"].to_f)
+    assert_equal "disinvested", rows[income.id]["direction"]
     assert_equal 0.0, rows[internal.id]["signed_amount"].to_f
+    assert_equal "internal", rows[internal.id]["direction"]
   end
 end

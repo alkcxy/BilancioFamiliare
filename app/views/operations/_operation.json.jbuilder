@@ -1,9 +1,9 @@
 # planned rows are virtual dups of the master: include the master's updated_at
 # in the key so editing/suppressing the master invalidates the cached fragment.
 # type/user/account are in the key because the fragment embeds their data.
-# v2: the fragment now embeds signed_amount, so old v1 fragments must not be served.
+# v3: the fragment now embeds direction, so old v2 fragments must not be served.
 base_key = operation.persisted? ? operation : [:planned, operation.recurrence_master_id, operation.date, operation.updated_at]
-cache_key = ["v2", base_key, operation.type, operation.user, operation.account].compact
+cache_key = ["v3", base_key, operation.type, operation.user, operation.account].compact
 json.cache! cache_key do
   json.extract! operation, :id, :note, :sign, :type_id, :user_id, :account_id, :source_operation_id, :date, :year, :month, :day
   if operation.planned?
@@ -48,6 +48,7 @@ json.cache! cache_key do
   # net signed amount for display subtotals: costs positive, refunds negative,
   # internal giroconti zero (same rule as the backend statistics)
   json.signed_amount Movement.signed_amount(operation)
+  json.direction operation.direction
   json.created_at operation.created_at.to_i
   json.updated_at operation.updated_at.to_i
   json.url(operation.persisted? ? operation_url(operation.id, format: :json) : nil)

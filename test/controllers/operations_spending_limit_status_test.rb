@@ -100,12 +100,12 @@ class OperationsSpendingLimitStatusTest < ActionDispatch::IntegrationTest
       bank = accounts(:one)
       cash = accounts(:cash)
 
-      # toward the broker: cost direction, the amount counts and the roof cap scats
+      # toward the broker: invested direction, the amount counts and the roof cap scats
       get spending_limit_status_operations_path(type_id: t.id, date: "2026-06-12", amount: 150, sign: "-",
                                                 from_account_id: bank.id, to_account_id: broker.id), headers: @headers, as: :json
       assert_response :success
       json = JSON.parse(response.body)
-      assert_equal "cost", json["direction"]
+      assert_equal "invested", json["direction"]
       assert_equal 150.0, json["total_month"].to_f
       assert_equal 0, json["cap"]
 

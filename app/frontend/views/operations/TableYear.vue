@@ -2,9 +2,10 @@
 import { computed } from 'vue'
 import { filterOperationsYear, sumAmounts } from '../../utils/operationsGrouping'
 import { limitAmount } from '../../utils/spendingLimit'
+import { signedAmountOfTransfer } from '../../utils/cashDirection'
 import { currency } from '../../utils/format'
 import { MONTHS } from '../../utils/months'
-import type { CalendarTransfer, Operation } from '../../types'
+import type { CalendarTransfer, Direction, Operation } from '../../types'
 
 const props = defineProps<{
   operations: Operation[]
@@ -21,8 +22,6 @@ const groupedPrev = computed(() => filterOperationsYear(props.operationsPrev))
 // same precedence as SIGNED_AMOUNT_SQL): orphans fall back to the stored sign,
 // a null side is external money, investment accounts mark the spendable
 // perimeter, internal movements between spendable accounts never count.
-type Direction = 'cost' | 'income' | 'internal'
-
 function pairLabel(t: CalendarTransfer): string {
   return `${t.from_account?.name ?? '—'} → ${t.to_account?.name ?? '—'}`
 }
@@ -56,12 +55,14 @@ function buildRow(label: string, ops: Operation[], transfers: CalendarTransfer[]
 // One matrix, three sections by cash direction. Operations keep their sign
 // section; transfers join the row of their category inside the section of
 // their direction, or get their own account-pair row when uncategorized.
-// Planned occurrences sum into the cells like planned operations already do.
+// Invested flows sit in the Spese section and disinvested flows in the
+// Entrate section. Planned occurrences sum into the cells like planned
+// operations already do.
 const sections = computed<YearSection[]>(() => {
-  const defs: { key: string; title: string; sign: '-' | '+' | null; direction: Direction }[] = [
-    { key: 'cost', title: `Spese del ${props.year}`, sign: '-', direction: 'cost' },
-    { key: 'income', title: `Entrate del ${props.year}`, sign: '+', direction: 'income' },
-    { key: 'internal', title: `Giroconti interni del ${props.year}`, sign: null, direction: 'internal' },
+  const defs: { key: string; title: string; sign: '-' | '+' | null; directions: Direction[] }[] = [
+    { key: 'cost', title: `Spese del ${props.year}`, sign: '-', directions: ['cost', 'invested'] },
+    { key: 'income', title: `Entrate del ${props.year}`, sign: '+', directions: ['income', 'disinvested'] },
+    { key: 'internal', title: `Giroconti interni del ${props.year}`, sign: null, directions: ['internal'] },
   ]
   const result: YearSection[] = []
   for (const def of defs) {
@@ -73,7 +74,7 @@ const sections = computed<YearSection[]>(() => {
       }
     }
     for (const t of props.transfers) {
-      if (t.direction !== def.direction) continue
+      if (!def.directions.includes(t.direction)) continue
       const label = t.type?.name ?? pairLabel(t)
       const list = transfersByLabel.get(label) ?? []
       list.push(t)
@@ -121,10 +122,28 @@ function plusQuery(row: YearRow): string {
   return `/transfers/new?${params.toString()}`
 }
 
+// Spendable balance: external income minus external costs minus the net flow
+// into investment accounts, i.e. minus the signed amount of every row.
+// Internal giroconti have signed amount zero and never count.
 function balance(monthId: number, grp = grouped.value, transfers = props.transfers): number {
   const opsIn = sumAmounts(grp['+']?.months[monthId] ?? [])
   const opsOut = sumAmounts(grp['-']?.months[monthId] ?? [])
-  return (opsIn + directionSum(transfers, monthId, 'income')) - (opsOut + directionSum(transfers, monthId, 'cost'))
+  const transfersSigned = transfers
+    .filter((t) => t.month === monthId)
+    .reduce((acc, t) => acc + signedAmountOfTransfer(t), 0)
+  return opsIn - opsOut - transfersSigned
+}
+
+// Patrimonio balance: only flows that cross the external perimeter count
+// (income and cost directions); flows toward or from investment accounts
+// move money between own accounts and leave the patrimonio unchanged.
+function patrimonioBalance(monthId: number, grp = grouped.value, transfers = props.transfers): number {
+  const opsIn = sumAmounts(grp['+']?.months[monthId] ?? [])
+  const opsOut = sumAmounts(grp['-']?.months[monthId] ?? [])
+  const external = transfers
+    .filter((t) => t.month === monthId && (t.direction === 'income' || t.direction === 'cost'))
+    .reduce((acc, t) => acc + (t.direction === 'income' ? Number(t.amount) : -Number(t.amount)), 0)
+  return opsIn - opsOut + external
 }
 
 function cumulativeBalance(upToMonth: number): number {
@@ -139,17 +158,15 @@ function quarterlyBalance(qStart: number, grp = grouped.value, transfers = props
 
 function yearBalance(ops: Operation[], transfers: CalendarTransfer[]): number {
   const opsBalance = ops.reduce((acc, op) => acc + (op.sign === '+' ? op.amount : -op.amount), 0)
-  return opsBalance + directionSum(transfers, null, 'income') - directionSum(transfers, null, 'cost')
+  return opsBalance - transfers.reduce((acc, t) => acc + signedAmountOfTransfer(t), 0)
 }
 
-// Balances and section totals follow the cash direction: income rows add,
-// cost rows subtract, internal giroconti never count. The previous-year
-// comparisons use the previous-year transfers, loaded by the view like the
-// previous-year operations.
-function directionSum(transfers: CalendarTransfer[], monthId: number | null, direction: Direction): number {
-  return transfers
-    .filter((t) => t.direction === direction && (monthId === null || t.month === monthId))
-    .reduce((acc, t) => acc + Number(t.amount), 0)
+function yearPatrimonio(ops: Operation[], transfers: CalendarTransfer[]): number {
+  const opsBalance = ops.reduce((acc, op) => acc + (op.sign === '+' ? op.amount : -op.amount), 0)
+  const external = transfers
+    .filter((t) => t.direction === 'income' || t.direction === 'cost')
+    .reduce((acc, t) => acc + (t.direction === 'income' ? Number(t.amount) : -Number(t.amount)), 0)
+  return opsBalance + external
 }
 
 // section totals sum the row cells, so the transfers of the section count
@@ -223,9 +240,15 @@ const QUARTERS = [1, 4, 7, 10]
 
     <tbody>
       <tr>
-        <th>Saldo</th>
+        <th>Saldo spendibile</th>
         <th v-for="m in MONTHS" :key="m._id">{{ currency(balance(m._id)) }}</th>
         <th>{{ currency(yearBalance(operations, transfers)) }}</th>
+        <td>-</td>
+      </tr>
+      <tr>
+        <th>Saldo patrimonio</th>
+        <th v-for="m in MONTHS" :key="m._id">{{ currency(patrimonioBalance(m._id)) }}</th>
+        <th>{{ currency(yearPatrimonio(operations, transfers)) }}</th>
         <td>-</td>
       </tr>
       <tr>
