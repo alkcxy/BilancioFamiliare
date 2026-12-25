@@ -4,6 +4,7 @@ import { recurrenceService } from '../services/recurrenceService'
 import { operationService } from '../services/operationService'
 import { transferService } from '../services/transferService'
 import { currency, formatDate } from '../utils/format'
+import RecurrenceCard from '../components/RecurrenceCard.vue'
 import type { RecurrenceRow } from '../types'
 
 const rows = ref<RecurrenceRow[]>([])
@@ -128,6 +129,14 @@ async function stopRule(row: RecurrenceRow) {
               </div>
             </div>
           </div>
+
+          <RecurrenceCard
+            v-if="row.recurrence"
+            :recurrence="row.recurrence"
+            :base-path="row.kind === 'transfer' ? '/transfers' : '/operations'"
+            :current-id="row.master.id"
+            class="mt-3"
+          />
 
           <ul v-if="expandedIds.has(row.id)" class="planned-list list-unstyled mt-3 mb-0">
             <li

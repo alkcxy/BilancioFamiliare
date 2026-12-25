@@ -217,4 +217,53 @@ class RecurrencesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal false, transfer_rule.reload.active?
   end
+
+  test "index emits the same recurrence group as the movement detail pages" do
+    travel_to Date.new(2026, 6, 15) do
+      post "/operations/#{@master.id}/realize.json", params: { date: "2026-07-01" }, headers: @headers, as: :json
+      assert_response :created
+      @rule.update!(rule: @rule.rule.merge("suppressed" => ["2026-08-01"]))
+
+      transfer_master = Movement.create!(from_account: @from, to_account: @to, user: @user, amount: 200, date: Date.new(2026, 1, 15))
+      transfer_rule = transfer_master.create_recurrence_rule!(rule: { "interval" => 1, "type" => 3, "day_of_month" => 15 }, active: true)
+
+      # the index materializes due occurrences first, so both reads see the same state
+      get recurrences_path, headers: @headers, as: :json
+      assert_response :success
+      rows = JSON.parse(response.body)
+
+      get operation_path(@master), headers: @headers, as: :json
+      assert_response :success
+      operation_row = rows.find { |r| r["id"] == @rule.id }
+      assert_equal JSON.parse(response.body)["recurrence"], operation_row["recurrence"],
+                   "operation master: the index group must be identical to the detail group"
+
+      get transfer_path(transfer_master), headers: @headers, as: :json
+      assert_response :success
+      transfer_row = rows.find { |r| r["id"] == transfer_rule.id }
+      assert_equal JSON.parse(response.body)["recurrence"], transfer_row["recurrence"],
+                   "transfer master: the index group must be identical to the detail group"
+
+      group = operation_row["recurrence"]
+      assert_equal @master.id, group["master_id"]
+      assert_equal "2026-01-01", group["master_date"]
+      assert_equal ["2026-08-01"], group["suppressed"]
+      assert(group["siblings"].any? { |s| s["date"] == "2026-07-01" }, "realized occurrences are listed as created")
+      planned_dates = group["planned"].map { |p| p["date"] }
+      assert_not_includes planned_dates, "2026-07-01", "realized dates are not planned"
+      assert_not_includes planned_dates, "2026-08-01", "suppressed dates are not planned"
+    end
+  end
+
+  test "index emits no recurrence group for inactive rules, like the master detail" do
+    @rule.update!(active: false)
+    get operation_path(@master), headers: @headers, as: :json
+    assert_response :success
+    assert_nil JSON.parse(response.body)["recurrence"]
+
+    get recurrences_path, headers: @headers, as: :json
+    assert_response :success
+    row = JSON.parse(response.body).find { |r| r["id"] == @rule.id }
+    assert_nil row["recurrence"]
+  end
 end

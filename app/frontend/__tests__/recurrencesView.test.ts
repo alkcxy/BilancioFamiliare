@@ -19,6 +19,13 @@ const ROWS = vi.hoisted(() => [
       { date: '2026-07-01', suppressed: false },
       { date: '2026-08-01', suppressed: true },
     ],
+    recurrence: {
+      master_id: 10,
+      master_date: '2026-01-01',
+      siblings: [{ id: 99, date: '2026-06-01', amount: 800, sign: '-' }],
+      planned: [{ date: '2026-07-01', amount: 800, sign: '-' }],
+      suppressed: ['2026-08-01'],
+    },
   },
   {
     id: 2, active: true, kind: 'transfer',
@@ -33,6 +40,13 @@ const ROWS = vi.hoisted(() => [
     end_date: '2026-12-31',
     suppressed: [],
     planned: [{ date: '2026-06-19', suppressed: false }],
+    recurrence: {
+      master_id: 11,
+      master_date: '2026-01-15',
+      siblings: [],
+      planned: [{ date: '2026-06-19', amount: 200, sign: null }],
+      suppressed: [],
+    },
   },
   {
     id: 3, active: false, kind: 'operation',
@@ -47,6 +61,7 @@ const ROWS = vi.hoisted(() => [
     end_date: null,
     suppressed: [],
     planned: [],
+    recurrence: null,
   },
 ])
 
@@ -71,7 +86,7 @@ vi.mock('../services/transferService', () => ({
   transferService: { suppress: mocks.trSuppress, unsuppress: mocks.trUnsuppress },
 }))
 
-const routerLinkStub = { template: '<a><slot /></a>' }
+const routerLinkStub = { props: ['to'], template: '<a :href="to"><slot /></a>' }
 
 function mountView() {
   return mount(RecurrencesView, { global: { stubs: { RouterLink: routerLinkStub } } })
@@ -208,5 +223,32 @@ describe('RecurrencesView', () => {
     const wrapper = mountView()
     await flushPromises()
     expect(wrapper.text()).toContain('Nessuna ricorrenza attiva')
+  })
+
+  it('shows the recurrence card with the detail template: created occurrences as links, planned and removed dates', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    const card = wrapper.find('.recurrence-card[data-rule-id="1"]')
+    expect(card.text()).toContain('Ricorrenza')
+    expect(card.text()).toContain('Occorrenze create:')
+    expect(card.text()).toContain('Prossime occorrenze previste')
+    expect(card.text()).toContain('Date rimosse:')
+    const created = card.findAll('a.badge.text-bg-success')
+    expect(created.map((l) => l.attributes('href'))).toContain('/operations/99')
+    expect(card.findAll('span.badge.text-bg-secondary').length).toBeGreaterThan(0)
+    expect(card.findAll('span.badge.text-bg-light.text-decoration-line-through').length).toBeGreaterThan(0)
+  })
+
+  it('uses the transfers base path for transfer-kind rules and no card for inactive rules', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    const transferCard = wrapper.find('.recurrence-card[data-rule-id="2"]')
+    expect(transferCard.text()).toContain('Ricorrenza')
+    expect(transferCard.findAll('a').map((l) => l.attributes('href'))).toContain('/transfers/11')
+
+    await wrapper.find('.toggle-inactive').trigger('click')
+    const inactive = wrapper.find('.inactive-section')
+    expect(inactive.text()).not.toContain('Occorrenze create:')
+    expect(inactive.find('.card .card-header').exists()).toBe(false)
   })
 })

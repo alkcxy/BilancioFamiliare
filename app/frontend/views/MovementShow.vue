@@ -3,8 +3,9 @@ import { ref, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { operationService } from '../services/operationService'
 import { transferService } from '../services/transferService'
+import RecurrenceCard from '../components/RecurrenceCard.vue'
 import type { Operation, Transfer } from '../types'
-import { currency, formatDate } from '../utils/format'
+import { currency } from '../utils/format'
 
 const props = defineProps<{ kind: 'operation' | 'transfer' }>()
 
@@ -66,30 +67,12 @@ async function destroy() {
     </ul>
     <p>{{ movement.note }}</p>
 
-    <div v-if="movement.recurrence" class="card mb-3">
-      <div class="card-header">
-        <h3 class="card-title mb-0 fs-6">Ricorrenza</h3>
-      </div>
-      <div class="card-body">
-        <p v-if="movement.recurrence.master_id !== movement.id" class="mb-2">
-          <strong>Creato da:</strong> <router-link :to="`${basePath}/${movement.recurrence.master_id}`" class="badge text-bg-success me-1 text-decoration-none">{{ formatDate(movement.recurrence.master_date) }}</router-link>
-        </p>
-        <div v-if="movement.recurrence.siblings.length">
-          <strong>Occorrenze create:</strong> <router-link
-            v-for="s in movement.recurrence.siblings"
-            :key="s.id"
-            :to="`${basePath}/${s.id}`"
-            class="badge text-bg-success me-1 text-decoration-none"
-          >{{ formatDate(s.date) }}</router-link>
-        </div>
-        <div v-if="movement.recurrence.planned.length" class="mt-2">
-          <strong>Prossime occorrenze previste:</strong> <span v-for="p in movement.recurrence.planned" :key="p.date" class="badge text-bg-secondary me-1">{{ formatDate(p.date) }}</span>
-        </div>
-        <div v-if="movement.recurrence.suppressed?.length" class="mt-2">
-          <strong>Date rimosse:</strong> <span v-for="d in movement.recurrence.suppressed" :key="d" class="badge text-bg-light text-decoration-line-through me-1">{{ formatDate(d) }}</span>
-        </div>
-      </div>
-    </div>
+    <RecurrenceCard
+      v-if="movement.recurrence"
+      :recurrence="movement.recurrence"
+      :base-path="basePath"
+      :current-id="movement.id"
+    />
 
     <router-link :to="`${basePath}/${movement.id}/edit`" class="btn btn-warning">✏</router-link>
     <button class="btn btn-danger ms-2" @click="destroy">🗑</button>

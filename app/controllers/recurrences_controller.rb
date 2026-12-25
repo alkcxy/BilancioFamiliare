@@ -11,7 +11,7 @@ class RecurrencesController < ApplicationController
     return render json: { error: "invalid months" }, status: :unprocessable_content if months.nil?
 
     realized = Movement.realized_occurrence_keys
-    rules = RecurrenceRule.joins(:movement).includes(movement: %i[type user from_account to_account]).order(:id)
+    rules = RecurrenceRule.joins(:movement).includes(movement: %i[type user from_account to_account realized_movements]).order(:id)
     render json: rules.map { |rule| rule.facade_json(months: months, realized: realized) }
   end
 

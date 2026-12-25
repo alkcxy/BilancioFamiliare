@@ -459,4 +459,6 @@ export interface RecurrenceRow {
   end_date: string | null
   suppressed: string[]
   planned: { date: string; suppressed: boolean }[]
+  // same group the movement detail pages emit, null on inactive rules
+  recurrence: RecurrenceGroup | null
 }
