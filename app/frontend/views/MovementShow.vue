@@ -72,11 +72,11 @@ async function destroy() {
       </div>
       <div class="card-body">
         <p v-if="movement.recurrence.master_id !== movement.id" class="mb-2">
-          <strong>Creato da:</strong>
+          <strong>Creato da:</strong>&nbsp;
           <router-link :to="`${basePath}/${movement.recurrence.master_id}`" class="badge text-bg-success me-1 text-decoration-none">{{ formatDate(movement.recurrence.master_date) }}</router-link>
         </p>
         <div v-if="movement.recurrence.siblings.length">
-          <strong>Occorrenze create:</strong>
+          <strong>Occorrenze create:</strong>&nbsp;
           <router-link
             v-for="s in movement.recurrence.siblings"
             :key="s.id"
@@ -85,11 +85,11 @@ async function destroy() {
           >{{ formatDate(s.date) }}</router-link>
         </div>
         <div v-if="movement.recurrence.planned.length" class="mt-2">
-          <strong>Prossime occorrenze previste:</strong>
+          <strong>Prossime occorrenze previste:</strong>&nbsp;
           <span v-for="p in movement.recurrence.planned" :key="p.date" class="badge text-bg-secondary me-1">{{ formatDate(p.date) }}</span>
         </div>
         <div v-if="movement.recurrence.suppressed?.length" class="mt-2">
-          <strong>Date rimosse:</strong>
+          <strong>Date rimosse:</strong>&nbsp;
           <span v-for="d in movement.recurrence.suppressed" :key="d" class="badge text-bg-light text-decoration-line-through me-1">{{ formatDate(d) }}</span>
         </div>
       </div>
