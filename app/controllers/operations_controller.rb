@@ -26,7 +26,7 @@ class OperationsController < ApplicationController
 
   def max
     respond_to do |format|
-      format.json { render json: cached_json(["operations-max", Movement.cache_stamp]) { Movement.select("id, year, FROM_UNIXTIME(max(updated_at)) max").group(:year).to_json } }
+      format.json { render json: cached_json(["operations-max", Movement.cache_stamp]) { Movement.select("id, year, CAST(UNIX_TIMESTAMP(max(updated_at)) AS UNSIGNED) max").group(:year).to_json } }
     end
   end
 

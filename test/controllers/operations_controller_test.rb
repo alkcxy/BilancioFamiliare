@@ -22,6 +22,14 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "max endpoint returns unix timestamps as numbers" do
+    get max_operations_path, headers: @headers, as: :json
+    assert_response :success
+    entries = JSON.parse(response.body)
+    assert entries.any?
+    assert entries.all? { |e| e["max"].is_a?(Numeric) }, "max must be a unix timestamp integer, got: #{entries.inspect}"
+  end
+
   test "should get new" do
     get new_operation_path, headers: @headers, as: :json
     assert_response :success
