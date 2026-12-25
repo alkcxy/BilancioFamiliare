@@ -43,7 +43,7 @@ const ROWS = vi.hoisted(() => [
     recurrence: {
       master_id: 11,
       master_date: '2026-01-15',
-      siblings: [],
+      siblings: [{ id: 77, date: '2026-05-15', amount: 200, sign: null }],
       planned: [{ date: '2026-06-19', amount: 200, sign: null }],
       suppressed: [],
     },
@@ -127,26 +127,28 @@ describe('RecurrencesView', () => {
     expect(wrapper.find('.inactive-section').text()).toContain('ogni giorno')
   })
 
-  it('expands a rule and excludes a planned date through the operations facade', async () => {
+  it('excludes a planned date from the preview through the operations facade', async () => {
     const wrapper = mountView()
     await flushPromises()
-    await wrapper.find('.recurrence-card[data-rule-id="1"] .toggle-details').trigger('click')
-    const planned = wrapper.find('.recurrence-card[data-rule-id="1"] .planned-list')
-    expect(planned.findAll('li')).toHaveLength(2)
-    await planned.find('li[data-date="2026-07-01"] .date-action').trigger('click')
+    const card = wrapper.find('.recurrence-card[data-rule-id="1"]')
+    expect(card.text()).toContain('Anteprima date')
+    const badges = card.findAll('span.badge.text-bg-secondary')
+    expect(badges).toHaveLength(1)
+    await badges[0].find('button.btn-close').trigger('click')
     await flushPromises()
     expect(mocks.opSuppress).toHaveBeenCalledWith(10, '2026-07-01')
     expect(mocks.trSuppress).not.toHaveBeenCalled()
     expect(mocks.index).toHaveBeenCalledTimes(2)
   })
 
-  it('reincludes a suppressed date through unsuppress', async () => {
+  it('reincludes an excluded date from the preview through unsuppress', async () => {
     const wrapper = mountView()
     await flushPromises()
-    await wrapper.find('.recurrence-card[data-rule-id="1"] .toggle-details').trigger('click')
-    const entry = wrapper.find('.recurrence-card[data-rule-id="1"] .planned-list li[data-date="2026-08-01"]')
-    expect(entry.text()).toContain('Reincludi')
-    await entry.find('.date-action').trigger('click')
+    const card = wrapper.find('.recurrence-card[data-rule-id="1"]')
+    expect(card.text()).toContain('1 data esclusa:')
+    const removed = card.find('span.badge.text-bg-light.text-decoration-line-through')
+    expect(removed.exists()).toBe(true)
+    await removed.find('button').trigger('click')
     await flushPromises()
     expect(mocks.opUnsuppress).toHaveBeenCalledWith(10, '2026-08-01')
   })
@@ -154,8 +156,8 @@ describe('RecurrencesView', () => {
   it('uses the transfers facade for transfer-kind rules', async () => {
     const wrapper = mountView()
     await flushPromises()
-    await wrapper.find('.recurrence-card[data-rule-id="2"] .toggle-details').trigger('click')
-    await wrapper.find('.recurrence-card[data-rule-id="2"] .planned-list li[data-date="2026-06-19"] .date-action').trigger('click')
+    const card = wrapper.find('.recurrence-card[data-rule-id="2"]')
+    await card.find('span.badge.text-bg-secondary button.btn-close').trigger('click')
     await flushPromises()
     expect(mocks.trSuppress).toHaveBeenCalledWith(11, '2026-06-19')
     expect(mocks.opSuppress).not.toHaveBeenCalled()
@@ -201,8 +203,7 @@ describe('RecurrencesView', () => {
     mocks.opSuppress.mockRejectedValueOnce(new Error('suppress failed'))
     const wrapper = mountView()
     await flushPromises()
-    await wrapper.find('.recurrence-card[data-rule-id="1"] .toggle-details').trigger('click')
-    await wrapper.find('.recurrence-card[data-rule-id="1"] .planned-list li[data-date="2026-07-01"] .date-action').trigger('click')
+    await wrapper.find('.recurrence-card[data-rule-id="1"] span.badge.text-bg-secondary button.btn-close').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('suppress failed')
   })
@@ -225,30 +226,25 @@ describe('RecurrencesView', () => {
     expect(wrapper.text()).toContain('Nessuna ricorrenza attiva')
   })
 
-  it('shows the recurrence card with the detail template: created occurrences as links, planned and removed dates', async () => {
+  it('shows the date preview like the operation form: planned badges, created links, excluded dates', async () => {
     const wrapper = mountView()
     await flushPromises()
     const card = wrapper.find('.recurrence-card[data-rule-id="1"]')
-    expect(card.text()).toContain('Ricorrenza')
-    expect(card.text()).toContain('Occorrenze create:')
-    expect(card.text()).toContain('Prossime occorrenze previste')
-    expect(card.text()).toContain('Date rimosse:')
-    const created = card.findAll('a.badge.text-bg-success')
-    expect(created.map((l) => l.attributes('href'))).toContain('/operations/99')
-    expect(card.findAll('span.badge.text-bg-secondary').length).toBeGreaterThan(0)
-    expect(card.findAll('span.badge.text-bg-light.text-decoration-line-through').length).toBeGreaterThan(0)
+    expect(card.text()).toContain('Anteprima date')
+    expect(card.text()).toContain('Operazioni già create:')
+    expect(card.text()).toContain('1 data esclusa:')
+    expect(card.findAll('a').map((l) => l.attributes('href'))).toContain('/operations/99')
   })
 
-  it('uses the transfers base path for transfer-kind rules and no card for inactive rules', async () => {
+  it('uses the transfers labels and links for transfer-kind rules and no preview for inactive rules', async () => {
     const wrapper = mountView()
     await flushPromises()
     const transferCard = wrapper.find('.recurrence-card[data-rule-id="2"]')
-    expect(transferCard.text()).toContain('Ricorrenza')
-    expect(transferCard.findAll('a').map((l) => l.attributes('href'))).toContain('/transfers/11')
+    expect(transferCard.text()).toContain('Trasferimenti già creati:')
+    expect(transferCard.findAll('a').map((l) => l.attributes('href'))).toContain('/transfers/77')
 
     await wrapper.find('.toggle-inactive').trigger('click')
     const inactive = wrapper.find('.inactive-section')
-    expect(inactive.text()).not.toContain('Occorrenze create:')
-    expect(inactive.find('.card .card-header').exists()).toBe(false)
+    expect(inactive.text()).not.toContain('Anteprima date')
   })
 })

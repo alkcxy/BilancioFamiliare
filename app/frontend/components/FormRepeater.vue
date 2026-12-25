@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import DateHelper, { defaultHorizon } from '../lib/dateHelper'
-import { isoOf, formatDate } from '../utils/format'
+import { isoOf } from '../utils/format'
+import RecurrenceDatePreview from './RecurrenceDatePreview.vue'
 
 const props = defineProps<{
   date: string
@@ -45,8 +46,6 @@ const wdaysRepeat = [
   { id: '4', name: 'Giovedì' }, { id: '5', name: 'Venerdì' }, { id: '6', name: 'Sabato' }, { id: '0', name: 'Domenica' },
 ]
 
-const PREVIEW_LIMIT = 12
-
 const allDates = computed(() => {
   if (
     !props.repeat ||
@@ -75,9 +74,7 @@ const preview = computed(() => {
   const realized = new Set((props.realized ?? []).map((r) => r.date))
   return allDates.value.filter((d) => !suppressed.has(isoOf(d.date_time)) && !realized.has(isoOf(d.date_time)))
 })
-const previewShown = computed(() => preview.value.slice(0, PREVIEW_LIMIT))
-const suppressedDates = computed(() => props.suppressed ?? [])
-const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMIT))
+const previewDates = computed(() => preview.value.map((d) => isoOf(d.date_time)))
 
 function movementDay(): string {
   const day = new Date(props.date).getDate()
@@ -222,33 +219,16 @@ function onTypeRepeatChange(event: Event) {
         </div>
       </div>
 
-      <div v-if="allDates.length" class="row mb-3">
-        <label class="col-sm-2 col-form-label">Anteprima date</label>
-        <div class="col-sm-10">
-          <div class="border rounded p-2 bg-body-tertiary" style="max-height: 132px; overflow-y: auto">
-            <span v-for="(d, i) in previewShown" :key="i" class="badge text-bg-secondary me-1 mb-1 fw-normal">
-              {{ formatDate(isoOf(d.date_time)) }}
-              <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.55rem; vertical-align: baseline" title="Escludi questa data" aria-label="Escludi questa data" @click="emit('suppress', isoOf(d.date_time))"></button>
-            </span>
-            <span v-if="preview.length > previewShown.length" class="text-muted small">
-              + {{ preview.length - previewShown.length }} altre
-            </span>
-          </div>
-          <div v-if="realizedList.length" class="mt-1">
-            <small class="text-muted me-1">{{ realizedLabel ?? 'Operazioni già create:' }}</small>
-            <span v-for="r in realizedList" :key="r.id" class="badge text-bg-success me-1 fw-normal">
-              <router-link :to="realizedLink ? realizedLink(r.id) : `/operations/${r.id}`" class="text-white text-decoration-none">{{ formatDate(r.date) }}</router-link>
-            </span>
-          </div>
-          <div v-if="suppressedDates.length" class="mt-1">
-            <small class="text-muted me-1">{{ suppressedDates.length }} {{ suppressedDates.length === 1 ? 'data esclusa' : 'date escluse' }}:</small>
-            <span v-for="d in suppressedDates" :key="d" class="badge text-bg-light text-decoration-line-through me-1 fw-normal">
-              {{ formatDate(d) }}
-              <button type="button" class="btn btn-sm p-0 ms-1" style="color: inherit; font-size: 0.7rem; vertical-align: baseline" title="Ripristina questa data" @click="emit('unsuppress', d)">↺</button>
-            </span>
-          </div>
-        </div>
-      </div>
+      <RecurrenceDatePreview
+        v-if="allDates.length"
+        :dates="previewDates"
+        :realized="realized"
+        :realized-link="realizedLink"
+        :realized-label="realizedLabel"
+        :suppressed="suppressed"
+        @suppress="emit('suppress', $event)"
+        @unsuppress="emit('unsuppress', $event)"
+      />
     </template>
   </div>
 </template>

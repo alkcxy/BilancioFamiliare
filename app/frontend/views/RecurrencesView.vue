@@ -4,14 +4,13 @@ import { recurrenceService } from '../services/recurrenceService'
 import { operationService } from '../services/operationService'
 import { transferService } from '../services/transferService'
 import { currency, formatDate } from '../utils/format'
-import RecurrenceCard from '../components/RecurrenceCard.vue'
+import RecurrenceDatePreview from '../components/RecurrenceDatePreview.vue'
 import type { RecurrenceRow } from '../types'
 
 const rows = ref<RecurrenceRow[]>([])
 const loading = ref(true)
 const failed = ref(false)
 const errors = ref<string[]>([])
-const expandedIds = ref<Set<number>>(new Set())
 const confirmStopId = ref<number | null>(null)
 const showInactive = ref(false)
 
@@ -32,20 +31,25 @@ async function load() {
 
 onMounted(load)
 
-function toggleDetails(id: number) {
-  const next = new Set(expandedIds.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  expandedIds.value = next
-}
-
 // date exclusions go through the facade the master belongs to
 function facadeFor(row: RecurrenceRow) {
   return row.kind === 'transfer' ? transferService : operationService
 }
 
+function basePathFor(row: RecurrenceRow) {
+  return row.kind === 'transfer' ? '/transfers' : '/operations'
+}
+
 function masterPath(row: RecurrenceRow) {
-  return row.kind === 'transfer' ? `/transfers/${row.master.id}` : `/operations/${row.master.id}`
+  return `${basePathFor(row)}/${row.master.id}`
+}
+
+function realizedLinkFor(row: RecurrenceRow) {
+  return (id: number) => `${basePathFor(row)}/${id}`
+}
+
+function realizedLabelFor(row: RecurrenceRow) {
+  return row.kind === 'transfer' ? 'Trasferimenti già creati:' : 'Operazioni già create:'
 }
 
 async function toggleDate(row: RecurrenceRow, date: string, suppressed: boolean) {
@@ -116,10 +120,7 @@ async function stopRule(row: RecurrenceRow) {
               </div>
             </div>
             <div class="text-end text-nowrap">
-              <button class="btn btn-sm btn-outline-primary toggle-details" @click="toggleDetails(row.id)">
-                Occorrenze
-              </button>
-              <button v-if="confirmStopId !== row.id" class="btn btn-sm btn-outline-danger stop-rule ms-1" @click="confirmStopId = row.id">
+              <button v-if="confirmStopId !== row.id" class="btn btn-sm btn-outline-danger stop-rule" @click="confirmStopId = row.id">
                 Interrompi
               </button>
               <div v-else class="confirm-stop">
@@ -130,28 +131,17 @@ async function stopRule(row: RecurrenceRow) {
             </div>
           </div>
 
-          <RecurrenceCard
+          <RecurrenceDatePreview
             v-if="row.recurrence"
-            :recurrence="row.recurrence"
-            :base-path="row.kind === 'transfer' ? '/transfers' : '/operations'"
-            :current-id="row.master.id"
+            :dates="row.recurrence.planned.map((p) => p.date)"
+            :realized="row.recurrence.siblings"
+            :realized-link="realizedLinkFor(row)"
+            :realized-label="realizedLabelFor(row)"
+            :suppressed="row.recurrence.suppressed"
             class="mt-3"
+            @suppress="(d: string) => toggleDate(row, d, false)"
+            @unsuppress="(d: string) => toggleDate(row, d, true)"
           />
-
-          <ul v-if="expandedIds.has(row.id)" class="planned-list list-unstyled mt-3 mb-0">
-            <li
-              v-for="entry in row.planned"
-              :key="entry.date"
-              :data-date="entry.date"
-              :class="{ 'text-muted text-decoration-line-through': entry.suppressed }"
-            >
-              {{ formatDate(entry.date) }}
-              <button class="btn btn-sm btn-link date-action" @click="toggleDate(row, entry.date, entry.suppressed)">
-                {{ entry.suppressed ? 'Reincludi' : 'Escludi' }}
-              </button>
-            </li>
-            <li v-if="row.planned.length === 0" class="text-muted">Nessuna occorrenza pianificata nel periodo visualizzato.</li>
-          </ul>
         </div>
       </div>
 
