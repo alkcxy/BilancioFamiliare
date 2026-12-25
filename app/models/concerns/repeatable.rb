@@ -6,7 +6,7 @@ module Repeatable
 
   included do
     attr_accessor :repeat, :interval_repeat, :type_repeat, :week_repeat, :wday_repeat, :last_date_repeat, :day_of_month_repeat
-    attr_accessor :planned, :recurrence_master_id, :suppressed_dates
+    attr_accessor :planned, :recurrence_master_id, :recurrence_rule_id, :suppressed_dates
 
     has_one :recurrence_rule, foreign_key: :operation_id, dependent: :destroy
 

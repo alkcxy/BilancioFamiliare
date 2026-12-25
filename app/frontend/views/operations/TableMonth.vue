@@ -213,6 +213,10 @@ function masterId(r: Row): number | null {
   return r.kind === 'operation' ? (r.op.master_id ?? null) : (r.t.master_id ?? null)
 }
 
+function ruleId(r: Row): number | null {
+  return r.kind === 'operation' ? (r.op.rule_id ?? null) : (r.t.rule_id ?? null)
+}
+
 function rowDate(r: Row): string {
   return r.kind === 'operation' ? r.op.date : r.t.date
 }
@@ -296,6 +300,12 @@ function rowId(r: Row): number | null {
             </template>
             <template v-else-if="isPlanned(r) && masterId(r) != null">
               <span class="badge text-bg-secondary" title="Occorrenza prevista dalla ricorrenza">prevista</span>
+              <router-link
+                v-if="ruleId(r) != null"
+                class="btn btn-outline-secondary btn-sm"
+                title="Modifica la ricorrenza"
+                :to="`/recurrences/${ruleId(r)}/edit`"
+              >🔁</router-link>
               <router-link
                 v-if="r.kind === 'operation'"
                 class="btn btn-warning btn-sm"

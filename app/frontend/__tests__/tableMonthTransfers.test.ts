@@ -54,7 +54,7 @@ const TRANSFERS: CalendarTransfer[] = [
     to_account: { id: 3, name: 'Moneyfarm', kind: 'investment' },
     user: { id: 1, name: 'Tester' },
     type: { id: 5, name: 'Investimenti' },
-    planned: true, master_id: 42,
+    planned: true, master_id: 42, rule_id: 7,
   },
 ]
 
@@ -178,6 +178,8 @@ describe('TableMonth a gruppi alfabetici', () => {
     const planned = rowWith(wrapper, 'prevista')
     expect(planned.classes()).toContain('table-secondary')
     expect(planned.text()).toContain('Moneyfarm')
+    const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
+    expect(hrefs).toContain('/recurrences/7/edit')
   })
 
   it('has a + button on every group that prefills a similar movement', () => {

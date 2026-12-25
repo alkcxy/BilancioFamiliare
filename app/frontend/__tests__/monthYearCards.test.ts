@@ -226,7 +226,7 @@ describe('MonthView cards', () => {
     route.params = { year: '2026', month: '3' }
     vi.stubGlobal('confirm', () => true)
     const store = useOperationsStore()
-    const planned = op({ id: null as unknown as number, planned: true, master_id: 1, date: '2026-03-15', year: 2026, month: 3, day: 15, amount: 800 })
+    const planned = op({ id: null as unknown as number, planned: true, master_id: 1, rule_id: 7, date: '2026-03-15', year: 2026, month: 3, day: 15, amount: 800 })
     const withPlanned = [...ops2026, planned] as never[]
     store.setYear(2026, withPlanned as never)
     let yearCalls = 0
@@ -246,6 +246,7 @@ describe('MonthView cards', () => {
 
     const editLinks = wrapper.findAll('router-link-stub').map((w) => w.attributes('to') ?? '')
     expect(editLinks.some((to) => to.includes('/operations/new?from_planned=1&date=2026-03-15'))).toBe(true)
+    expect(editLinks.some((to) => to.includes('/recurrences/7/edit'))).toBe(true)
 
     const delBtn = wrapper.find('button[title="Elimina questa occorrenza prevista"]')
     expect(delBtn.exists()).toBe(true)

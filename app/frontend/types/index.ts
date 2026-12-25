@@ -61,6 +61,8 @@ export interface Operation {
   url: string
   planned?: boolean
   master_id?: number | null
+  // recurrence rule id on planned rows, for the link to the rule edit page
+  rule_id?: number | null
   source_operation_id?: number | null
   repeat?: number
   interval_repeat?: number
@@ -205,6 +207,7 @@ export interface CalendarTransfer {
   type?: { id: number; name: string } | null
   planned?: boolean
   master_id?: number
+  rule_id?: number
 }
 
 export interface AccountSummaryRow {

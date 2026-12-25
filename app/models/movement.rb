@@ -250,6 +250,7 @@ class Movement < ApplicationRecord
         occ.day = d.day
         occ.planned = true
         occ.recurrence_master_id = master.id
+        occ.recurrence_rule_id = rule.id
         occ
       end
     end

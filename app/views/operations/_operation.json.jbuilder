@@ -9,6 +9,7 @@ json.cache! cache_key do
   if operation.planned?
     json.planned true
     json.master_id operation.recurrence_master_id
+    json.rule_id operation.recurrence_rule_id
   end
   if !operation.planned? && operation.recurrence_rule
     r = operation.recurrence_rule.rule.with_indifferent_access
