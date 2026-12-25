@@ -191,6 +191,14 @@ describe('TableMonth a gruppi alfabetici', () => {
     expect(hrefs).toContain('/transfers/new?from=1&to=2&type_id=6&amount=40')
   })
 
+  it('has a detail button on transfer rows like on operation rows', () => {
+    const wrapper = mountTable()
+    const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
+    expect(hrefs).toContain('/operations/1')
+    expect(hrefs).toContain('/transfers/9')
+    expect(hrefs).toContain('/transfers/7')
+  })
+
   it('emits operation and transfer events with the right payloads', async () => {
     const wrapper = mountTable()
     const spesa = rowWith(wrapper, 'Alimentari', '30,00')
