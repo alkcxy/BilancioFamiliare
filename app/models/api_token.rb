@@ -5,6 +5,7 @@ class ApiToken < ApplicationRecord
     accounts:create accounts:update accounts:read
     accounts:create accounts:update accounts:read
     transfers:create transfers:update transfers:read
+    recurrences:read recurrences:update
     users:read
   ].freeze
   DEFAULT_SCOPES = %w[types:read users:read operations:read].freeze

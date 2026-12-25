@@ -1,0 +1,161 @@
+<script setup lang="ts">
+import { ref, computed, onMounted } from 'vue'
+import { recurrenceService } from '../services/recurrenceService'
+import { operationService } from '../services/operationService'
+import { transferService } from '../services/transferService'
+import { currency, formatDate } from '../utils/format'
+import type { RecurrenceRow } from '../types'
+
+const rows = ref<RecurrenceRow[]>([])
+const loading = ref(true)
+const failed = ref(false)
+const errors = ref<string[]>([])
+const expandedIds = ref<Set<number>>(new Set())
+const confirmStopId = ref<number | null>(null)
+const showInactive = ref(false)
+
+const activeRows = computed(() => rows.value.filter((r) => r.active))
+const inactiveRows = computed(() => rows.value.filter((r) => !r.active))
+
+async function load() {
+  failed.value = false
+  try {
+    rows.value = await recurrenceService.index()
+  } catch {
+    failed.value = true
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
+
+function toggleDetails(id: number) {
+  const next = new Set(expandedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  expandedIds.value = next
+}
+
+// date exclusions go through the facade the master belongs to
+function facadeFor(row: RecurrenceRow) {
+  return row.kind === 'transfer' ? transferService : operationService
+}
+
+function masterPath(row: RecurrenceRow) {
+  return row.kind === 'transfer' ? `/transfers/${row.master.id}` : `/operations/${row.master.id}`
+}
+
+async function toggleDate(row: RecurrenceRow, date: string, suppressed: boolean) {
+  try {
+    const facade = facadeFor(row)
+    if (suppressed) await facade.unsuppress(row.master.id, date)
+    else await facade.suppress(row.master.id, date)
+    await load()
+  } catch (e) {
+    errors.value.push(e instanceof Error ? e.message : 'Errore.')
+  }
+}
+
+async function stopRule(row: RecurrenceRow) {
+  try {
+    await recurrenceService.deactivate(row.id)
+    confirmStopId.value = null
+    await load()
+  } catch (e) {
+    errors.value.push(e instanceof Error ? e.message : 'Errore.')
+  }
+}
+</script>
+
+<template>
+  <div>
+    <div class="page-header">
+      <h1>Ricorrenze</h1>
+    </div>
+
+    <div v-if="loading" class="text-muted">Caricamento…</div>
+    <div v-else-if="failed" class="alert alert-warning">
+      Impossibile caricare le ricorrenze. Ricarica la pagina.
+    </div>
+    <template v-else>
+      <div v-for="(err, i) in errors" :key="i" class="alert alert-danger">{{ err }}</div>
+
+      <div v-if="activeRows.length === 0" class="text-muted">Nessuna ricorrenza attiva.</div>
+
+      <div v-for="row in activeRows" :key="row.id" class="card recurrence-card mb-3" :data-rule-id="row.id">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start gap-3">
+            <div>
+              <h2 class="h5 mb-1">
+                <router-link :to="masterPath(row)">{{ row.master.note || '(senza nota)' }}</router-link>
+              </h2>
+              <div class="text-muted">{{ row.summary }}</div>
+              <div>
+                {{ currency(row.master.amount) }}
+                <span v-if="row.master.type"> · {{ row.master.type.name }}</span>
+              </div>
+              <div class="text-muted">
+                <span v-if="row.master.from_account">{{ row.master.from_account.name }}</span>
+                <span v-if="row.master.from_account && row.master.to_account"> → </span>
+                <span v-if="row.master.to_account">{{ row.master.to_account.name }}</span>
+              </div>
+              <div>
+                Prossima occorrenza:
+                <span v-if="row.next_occurrence" :data-next-occurrence="row.next_occurrence">{{ formatDate(row.next_occurrence) }}</span>
+                <span v-else>nessuna</span>
+              </div>
+              <div>
+                Fine:
+                <span v-if="row.end_date" :data-end-date="row.end_date">{{ formatDate(row.end_date) }}</span>
+                <span v-else>nessuna scadenza</span>
+              </div>
+            </div>
+            <div class="text-end text-nowrap">
+              <button class="btn btn-sm btn-outline-primary toggle-details" @click="toggleDetails(row.id)">
+                Occorrenze
+              </button>
+              <button v-if="confirmStopId !== row.id" class="btn btn-sm btn-outline-danger stop-rule ms-1" @click="confirmStopId = row.id">
+                Interrompi
+              </button>
+              <div v-else class="confirm-stop">
+                <span class="me-1">Confermi?</span>
+                <button class="btn btn-sm btn-danger confirm-yes" @click="stopRule(row)">Sì, interrompi</button>
+                <button class="btn btn-sm btn-outline-secondary confirm-no ms-1" @click="confirmStopId = null">Annulla</button>
+              </div>
+            </div>
+          </div>
+
+          <ul v-if="expandedIds.has(row.id)" class="planned-list list-unstyled mt-3 mb-0">
+            <li
+              v-for="entry in row.planned"
+              :key="entry.date"
+              :data-date="entry.date"
+              :class="{ 'text-muted text-decoration-line-through': entry.suppressed }"
+            >
+              {{ formatDate(entry.date) }}
+              <button class="btn btn-sm btn-link date-action" @click="toggleDate(row, entry.date, entry.suppressed)">
+                {{ entry.suppressed ? 'Reincludi' : 'Escludi' }}
+              </button>
+            </li>
+            <li v-if="row.planned.length === 0" class="text-muted">Nessuna occorrenza pianificata nei prossimi 12 mesi.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div v-if="inactiveRows.length" class="mt-4">
+        <button class="btn btn-sm btn-outline-secondary toggle-inactive" @click="showInactive = !showInactive">
+          {{ showInactive ? 'Nascondi' : 'Mostra' }} ricorrenze interrotte ({{ inactiveRows.length }})
+        </button>
+        <div v-if="showInactive" class="inactive-section mt-2">
+          <div v-for="row in inactiveRows" :key="row.id" class="card recurrence-card mb-2" :data-rule-id="row.id">
+            <div class="card-body py-2">
+              <router-link :to="masterPath(row)">{{ row.master.note || '(senza nota)' }}</router-link>
+              <span class="text-muted"> · {{ row.summary }} · interrotta</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+  </div>
+</template>

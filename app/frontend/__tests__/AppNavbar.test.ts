@@ -113,6 +113,15 @@ describe('App navbar year/month selection', () => {
     // top-level item: not inside any dropdown menu
     expect(prev!.element.closest('.dropdown-menu')).toBeNull()
   })
+
+  it('has a top-level Ricorrenze nav link to /recurrences', () => {
+    const wrapper = mountApp()
+    const links = wrapper.findAllComponents(RouterLinkStub)
+    const rec = links.find((l) => l.props('to') === '/recurrences')
+    expect(rec).toBeTruthy()
+    expect(rec!.text()).toBe('Ricorrenze')
+    expect(rec!.element.closest('.dropdown-menu')).toBeNull()
+  })
 })
 
 describe('App navbar sticky behaviour', () => {

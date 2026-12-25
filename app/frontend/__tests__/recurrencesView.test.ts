@@ -1,0 +1,168 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import RecurrencesView from '../views/RecurrencesView.vue'
+
+const ROWS = vi.hoisted(() => [
+  {
+    id: 1, active: true, kind: 'operation',
+    master: {
+      id: 10, date: '2026-01-01', amount: 800, note: 'affitto', direction: 'cost',
+      type: { id: 1, name: 'Affitto' },
+      from_account: { id: 1, name: 'Conto UniCredit' }, to_account: null,
+      user: { id: 1, name: 'User One' },
+    },
+    summary: 'ogni mese il giorno 1',
+    next_occurrence: '2026-07-01',
+    end_date: null,
+    suppressed: ['2026-08-01'],
+    planned: [
+      { date: '2026-07-01', suppressed: false },
+      { date: '2026-08-01', suppressed: true },
+    ],
+  },
+  {
+    id: 2, active: true, kind: 'transfer',
+    master: {
+      id: 11, date: '2026-01-15', amount: 200, note: 'giramento', direction: 'internal',
+      type: null,
+      from_account: { id: 1, name: 'Conto UniCredit' }, to_account: { id: 2, name: 'Contanti' },
+      user: { id: 1, name: 'User One' },
+    },
+    summary: 'ogni settimana il venerdì',
+    next_occurrence: '2026-06-19',
+    end_date: '2026-12-31',
+    suppressed: [],
+    planned: [{ date: '2026-06-19', suppressed: false }],
+  },
+  {
+    id: 3, active: false, kind: 'operation',
+    master: {
+      id: 12, date: '2025-01-01', amount: 50, note: 'vecchia regola', direction: 'cost',
+      type: { id: 2, name: 'Bollette' },
+      from_account: { id: 1, name: 'Conto UniCredit' }, to_account: null,
+      user: { id: 1, name: 'User One' },
+    },
+    summary: 'ogni giorno',
+    next_occurrence: null,
+    end_date: null,
+    suppressed: [],
+    planned: [],
+  },
+])
+
+const mocks = vi.hoisted(() => ({
+  index: vi.fn(),
+  deactivate: vi.fn(),
+  opSuppress: vi.fn(),
+  opUnsuppress: vi.fn(),
+  trSuppress: vi.fn(),
+  trUnsuppress: vi.fn(),
+}))
+
+vi.mock('../services/recurrenceService', () => ({
+  recurrenceService: { index: mocks.index, deactivate: mocks.deactivate },
+}))
+
+vi.mock('../services/operationService', () => ({
+  operationService: { suppress: mocks.opSuppress, unsuppress: mocks.opUnsuppress },
+}))
+
+vi.mock('../services/transferService', () => ({
+  transferService: { suppress: mocks.trSuppress, unsuppress: mocks.trUnsuppress },
+}))
+
+const routerLinkStub = { template: '<a><slot /></a>' }
+
+function mountView() {
+  return mount(RecurrencesView, { global: { stubs: { RouterLink: routerLinkStub } } })
+}
+
+describe('RecurrencesView', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.index.mockResolvedValue(ROWS)
+    mocks.deactivate.mockResolvedValue({})
+    mocks.opSuppress.mockResolvedValue({ operation_id: 10, suppressed: ['2026-07-01', '2026-08-01'] })
+    mocks.opUnsuppress.mockResolvedValue({ operation_id: 10, suppressed: [] })
+    mocks.trSuppress.mockResolvedValue({ operation_id: 11, suppressed: ['2026-06-19'] })
+    mocks.trUnsuppress.mockResolvedValue({ operation_id: 11, suppressed: [] })
+  })
+
+  it('lists the active rules with master data, summary, next occurrence and end date', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    const text = wrapper.text()
+    expect(text).toContain('Affitto')
+    expect(text).toContain('ogni mese il giorno 1')
+    expect(text).toContain('nessuna scadenza')
+    expect(text).toContain('800,00')
+    expect(text).toContain('Conto UniCredit')
+    expect(text).toContain('ogni settimana il venerdì')
+    expect(text).toContain('giramento')
+    expect(wrapper.find('[data-next-occurrence="2026-07-01"]').exists()).toBe(true)
+    expect(wrapper.find('[data-end-date="2026-12-31"]').exists()).toBe(true)
+  })
+
+  it('keeps the deactivated rules in a collapsed section', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('vecchia regola')
+    await wrapper.find('.toggle-inactive').trigger('click')
+    expect(wrapper.text()).toContain('vecchia regola')
+    expect(wrapper.find('.inactive-section').text()).toContain('ogni giorno')
+  })
+
+  it('expands a rule and excludes a planned date through the operations facade', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.find('.recurrence-card[data-rule-id="1"] .toggle-details').trigger('click')
+    const planned = wrapper.find('.recurrence-card[data-rule-id="1"] .planned-list')
+    expect(planned.findAll('li')).toHaveLength(2)
+    await planned.find('li[data-date="2026-07-01"] .date-action').trigger('click')
+    await flushPromises()
+    expect(mocks.opSuppress).toHaveBeenCalledWith(10, '2026-07-01')
+    expect(mocks.trSuppress).not.toHaveBeenCalled()
+    expect(mocks.index).toHaveBeenCalledTimes(2)
+  })
+
+  it('reincludes a suppressed date through unsuppress', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.find('.recurrence-card[data-rule-id="1"] .toggle-details').trigger('click')
+    const entry = wrapper.find('.recurrence-card[data-rule-id="1"] .planned-list li[data-date="2026-08-01"]')
+    expect(entry.text()).toContain('Reincludi')
+    await entry.find('.date-action').trigger('click')
+    await flushPromises()
+    expect(mocks.opUnsuppress).toHaveBeenCalledWith(10, '2026-08-01')
+  })
+
+  it('uses the transfers facade for transfer-kind rules', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.find('.recurrence-card[data-rule-id="2"] .toggle-details').trigger('click')
+    await wrapper.find('.recurrence-card[data-rule-id="2"] .planned-list li[data-date="2026-06-19"] .date-action').trigger('click')
+    await flushPromises()
+    expect(mocks.trSuppress).toHaveBeenCalledWith(11, '2026-06-19')
+    expect(mocks.opSuppress).not.toHaveBeenCalled()
+  })
+
+  it('stops a rule only after confirmation and reloads the list', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    const card = wrapper.find('.recurrence-card[data-rule-id="1"]')
+    await card.find('.stop-rule').trigger('click')
+    expect(mocks.deactivate).not.toHaveBeenCalled()
+    expect(card.find('.confirm-stop').exists()).toBe(true)
+    await card.find('.confirm-yes').trigger('click')
+    await flushPromises()
+    expect(mocks.deactivate).toHaveBeenCalledWith(1)
+    expect(mocks.index).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows an error when the index fails', async () => {
+    mocks.index.mockRejectedValue(new Error('boom'))
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Impossibile caricare le ricorrenze')
+  })
+})

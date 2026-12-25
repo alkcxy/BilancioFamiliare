@@ -93,6 +93,11 @@ watch(
             <router-link to="/forecast" class="nav-link" @click="close">Previsione</router-link>
           </div>
 
+          <!-- Ricorrenze -->
+          <div class="nav-item">
+            <router-link to="/recurrences" class="nav-link" @click="close">Ricorrenze</router-link>
+          </div>
+
           <!-- Categorie -->
           <div class="nav-item dropdown" :class="{ show: openMenu === 'types' }">
             <a class="nav-link dropdown-toggle" href="#" @click.prevent="toggle('types')">Categorie</a>

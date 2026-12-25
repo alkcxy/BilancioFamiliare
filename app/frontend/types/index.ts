@@ -434,3 +434,29 @@ export interface Forecast {
   balance_12m: number
   over: boolean
 }
+
+// one row of the recurrences index: the rule with its master movement, the
+// server-computed summary and the planned occurrences within the horizon
+export interface RecurrenceMaster {
+  id: number
+  date: string
+  amount: number
+  note: string | null
+  direction: Direction
+  type: { id: number; name: string } | null
+  from_account: { id: number; name: string } | null
+  to_account: { id: number; name: string } | null
+  user: { id: number; name: string } | null
+}
+
+export interface RecurrenceRow {
+  id: number
+  active: boolean
+  kind: 'operation' | 'transfer'
+  master: RecurrenceMaster
+  summary: string | null
+  next_occurrence: string | null
+  end_date: string | null
+  suppressed: string[]
+  planned: { date: string; suppressed: boolean }[]
+}
