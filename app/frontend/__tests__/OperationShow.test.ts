@@ -98,37 +98,15 @@ describe('OperationShow', () => {
     expect(wrapper.find('.text-decoration-line-through').exists()).toBe(true)
   })
 
-  it('shows the deactivated state on the master with an inactive rule', async () => {
-    mocks.get.mockResolvedValue({
-      ...BASE_OP,
-      repeat: 0,
-      recurrence: { master_id: 7, master_date: '2026-01-11', siblings: [], planned: [], suppressed: [] },
-    })
+  it('does not render the recurrence card without the recurrence group', async () => {
+    mocks.get.mockResolvedValue({ ...BASE_OP })
     const wrapper = mount(OperationShow, { global: GLOBAL_STUBS })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Ricorrenza disattivata')
+    expect(wrapper.text()).not.toContain('Ricorrenza')
   })
 
-  it('shows the active state on the master with an active rule', async () => {
-    mocks.get.mockResolvedValue({
-      ...BASE_OP,
-      repeat: 1,
-      recurrence: {
-        master_id: 7,
-        master_date: '2026-01-11',
-        siblings: [],
-        planned: [{ date: '2026-04-15', amount: 30, sign: '-' }],
-        suppressed: [],
-      },
-    })
-    const wrapper = mount(OperationShow, { global: GLOBAL_STUBS })
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('Ricorrenza attiva')
-  })
-
-  it('does not show the state line on a realized child', async () => {
+  it('links a realized child to its master', async () => {
     mocks.get.mockResolvedValue({
       ...BASE_OP,
       source_operation_id: 3,
@@ -137,8 +115,6 @@ describe('OperationShow', () => {
     const wrapper = mount(OperationShow, { global: GLOBAL_STUBS })
     await flushPromises()
 
-    expect(wrapper.text()).not.toContain('Ricorrenza attiva')
-    expect(wrapper.text()).not.toContain('Ricorrenza disattivata')
     expect(wrapper.text()).toContain('operazione n. 3')
   })
 })

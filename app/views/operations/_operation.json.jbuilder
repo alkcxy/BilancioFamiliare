@@ -55,7 +55,9 @@ json.cache! cache_key do
   # recurrence group (master or realized child): siblings + future planned occurrences
   if !operation.planned? && params[:action] == 'show'
     rec_master = operation.recurrence_rule ? operation : operation.source_operation
-    if rec_master
+    # the group is emitted for realized children (historical link to the master)
+    # and for masters only while their rule is active
+    if rec_master && (operation.source_operation_id.present? || rec_master.recurrence_rule&.active?)
       json.recurrence do
         json.master_id rec_master.id
         json.master_date rec_master.date.iso8601

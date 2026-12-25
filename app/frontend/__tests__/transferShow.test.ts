@@ -93,12 +93,24 @@ describe('TransferShow', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Ricorrenza')
-    expect(wrapper.text()).toContain('Ricorrenza attiva')
     expect(wrapper.text()).toContain('Occorrenze create dalla ricorrenza')
     expect(wrapper.text()).toContain('Date rimosse:')
     expect(wrapper.text()).toContain('26/02/2027')
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
     expect(hrefs).toContain('/transfers/8')
+  })
+
+  it('hides the recurrence card when the rule is deactivated', async () => {
+    mocks.get.mockResolvedValue({
+      ...BASE_TRANSFER,
+      repeat: 0,
+      realized: [{ id: 8, date: '2027-01-26' }],
+      suppressed: ['2027-02-26'],
+    })
+    const wrapper = mount(TransferShow, { global: GLOBAL_STUBS })
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Ricorrenza')
   })
 
   it('links a realized occurrence to its master', async () => {

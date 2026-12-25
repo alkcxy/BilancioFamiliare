@@ -20,7 +20,7 @@ const title = computed(() => {
     : `Trasferimento numero ${transfer.value.id}`
 })
 
-const hasRule = computed(() => transfer.value?.repeat !== undefined)
+const hasRule = computed(() => transfer.value?.repeat === 1)
 
 async function destroy() {
   if (!transfer.value) return
@@ -53,7 +53,6 @@ async function destroy() {
         <h3 class="card-title mb-0 fs-6">Ricorrenza</h3>
       </div>
       <div class="card-body">
-        <p class="mb-2">{{ transfer.repeat ? 'Ricorrenza attiva' : 'Ricorrenza disattivata' }}</p>
         <div v-if="transfer.realized?.length">
           <strong>Occorrenze create dalla ricorrenza:</strong>
           <router-link
