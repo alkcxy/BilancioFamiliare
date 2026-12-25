@@ -1,3 +1,13 @@
+export function defaultHorizon(date: string): Date {
+  const d = new Date(date)
+  const day = d.getDate()
+  d.setDate(1)
+  d.setMonth(d.getMonth() + 12)
+  const maxDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
+  d.setDate(Math.min(day, maxDay))
+  return d
+}
+
 class DateHelper {
   date_time: Date
 
@@ -33,6 +43,7 @@ class DateHelper {
   }
 
   dateRepeatPreview(interval_repeat: any, type_repeat: any, week_repeat: any, wday_repeat: any, last_date_repeat: any, day_of_month_repeat: any = ''): DateHelper[] {
+    if (!(interval_repeat > 0)) return [];
     let final_repeat;
     if (type_repeat === "1") {
       final_repeat = interval_repeat;
@@ -49,7 +60,7 @@ class DateHelper {
       const start_date_parse = new Date(this.date_time);
       if (type_repeat === "3" && day_of_month_repeat !== '') {
         this.dayOfMonthExact(start_date_parse, final_repeat * i, parseInt(day_of_month_repeat));
-      } else if (type_repeat === "3" && week_repeat !== "") {
+      } else if (type_repeat === "3" && week_repeat !== "" && wday_repeat !== "") {
         this.dayInMonth(start_date_parse, final_repeat * i, week_repeat, wday_repeat);
       } else {
         if (type_repeat === "3") { break; }

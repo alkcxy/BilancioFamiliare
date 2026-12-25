@@ -22,6 +22,14 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "max endpoint returns unix timestamps as numbers" do
+    get max_operations_path, headers: @headers, as: :json
+    assert_response :success
+    entries = JSON.parse(response.body)
+    assert entries.any?
+    assert entries.all? { |e| e["max"].is_a?(Numeric) }, "max must be a unix timestamp integer, got: #{entries.inspect}"
+  end
+
   test "should get new" do
     get new_operation_path, headers: @headers, as: :json
     assert_response :success
@@ -38,6 +46,42 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   test "should show operation" do
     get operation_path(id: @operation.id), headers: @headers, as: :json
     assert_response :success
+  end
+
+  test "show omits the recurrence group when the rule is inactive" do
+    RecurrenceRule.create!(operation_id: @operation.id, active: false,
+                           rule: { "interval" => 1, "type" => 3, "day_of_month" => 15 })
+    get operation_path(id: @operation.id), headers: @headers, as: :json
+    assert_response :success
+    assert_nil JSON.parse(response.body)["recurrence"]
+  end
+
+  test "show keeps the recurrence group when the rule is active" do
+    RecurrenceRule.create!(operation_id: @operation.id, active: true,
+                           rule: { "interval" => 1, "type" => 3, "day_of_month" => 15 })
+    get operation_path(id: @operation.id), headers: @headers, as: :json
+    assert_response :success
+    assert JSON.parse(response.body)["recurrence"].present?
+  end
+
+  test "show keeps the recurrence group for a realized child of an inactive rule" do
+    RecurrenceRule.create!(operation_id: @operation.id, active: false,
+                           rule: { "interval" => 1, "type" => 3, "day_of_month" => 15 })
+    child = Movement.create!(from_account: accounts(:one), to_account: nil, type: types(:one),
+                             user: @user, amount: 300, date: Date.new(2026, 7, 20),
+                             source_movement_id: @operation.id)
+    get operation_path(id: child.id), headers: @headers, as: :json
+    assert_response :success
+    assert_equal @operation.id, JSON.parse(response.body)["recurrence"]["master_id"]
+  end
+
+  test "show emits both account sides and the adjustment flag" do
+    get operation_path(id: @operation.id), headers: @headers, as: :json
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert_equal accounts(:one).id, body["from_account"]["id"]
+    assert_nil body["to_account"]
+    assert_equal false, body["adjustment"]
   end
 
   test "should get edit" do

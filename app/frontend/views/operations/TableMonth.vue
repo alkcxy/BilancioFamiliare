@@ -289,6 +289,7 @@ function rowId(r: Row): number | null {
                 <button type="button" class="btn btn-danger btn-sm" @click="emit('destroy', r.op.id)">🗑</button>
               </template>
               <template v-else>
+                <router-link :to="`/transfers/${r.t.id}`" class="btn btn-primary btn-sm" title="Dettaglio del trasferimento">ℹ</router-link>
                 <router-link :to="`/transfers/${r.t.id}/edit`" class="btn btn-warning btn-sm" title="Modifica il trasferimento">✏</router-link>
                 <button type="button" class="btn btn-danger btn-sm" title="Elimina il trasferimento" @click="emit('destroy-transfer', r.t.id!)">🗑</button>
               </template>

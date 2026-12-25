@@ -98,6 +98,8 @@ module Repeatable
     when 1
       start_date + (interval * i).days
     when 2
+      return nil if r[:wday].blank?
+
       align_to_wday(start_date + (interval * i).weeks, r[:wday].to_i)
     when 3
       d = (start_date + (interval * i).months).beginning_of_month
@@ -105,6 +107,8 @@ module Repeatable
         target = [r[:day_of_month].to_i, d.end_of_month.day].min
         d + (target - 1).days
       else
+        return nil if r[:wday].blank? || r[:week].blank?
+
         d = align_to_wday(d, r[:wday].to_i)
         month = d.month
         d += (r[:week].to_i - 1).weeks

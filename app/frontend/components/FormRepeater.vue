@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import DateHelper from '../lib/dateHelper'
+import DateHelper, { defaultHorizon } from '../lib/dateHelper'
 import { isoOf, formatDate } from '../utils/format'
 
 const props = defineProps<{
@@ -47,13 +47,6 @@ const wdaysRepeat = [
 
 const PREVIEW_LIMIT = 12
 
-// default preview horizon when the form has no end date: 12 months ahead
-function defaultHorizon(date: string): Date {
-  const d = new Date(date)
-  d.setMonth(d.getMonth() + 12)
-  return d
-}
-
 const allDates = computed(() => {
   if (
     !props.repeat ||
@@ -63,8 +56,6 @@ const allDates = computed(() => {
   ) return []
   try {
     const helper = new DateHelper(props.date)
-    // without an explicit end date the rule repeats until the horizon:
-    // the preview shows the next 12 months, the same forecast horizon
     const lastDate = props.lastDateRepeat ? new Date(props.lastDateRepeat) : defaultHorizon(props.date)
     return helper.dateRepeatPreview(
       props.intervalRepeat,
@@ -87,6 +78,21 @@ const preview = computed(() => {
 const previewShown = computed(() => preview.value.slice(0, PREVIEW_LIMIT))
 const suppressedDates = computed(() => props.suppressed ?? [])
 const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMIT))
+
+function movementDay(): string {
+  const day = new Date(props.date).getDate()
+  return Number.isNaN(day) ? '1' : String(day)
+}
+
+function onTypeRepeatChange(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  emit('update:typeRepeat', value)
+  if (value === '3') {
+    emit('update:dayOfMonthRepeat', movementDay())
+    emit('update:weekRepeat', '')
+    emit('update:wdayRepeat', '')
+  }
+}
 </script>
 
 <template>
@@ -124,7 +130,7 @@ const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMI
             id="rep-type"
             class="form-control" style="max-width:160px"
             :value="typeRepeat"
-            @change="emit('update:typeRepeat', ($event.target as HTMLSelectElement).value)"
+            @change="onTypeRepeatChange"
           >
             <option value=""></option>
             <option v-for="t in typesRepeat" :key="t.id" :value="t.id">{{ t.name }}</option>
@@ -148,7 +154,7 @@ const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMI
               <input
                 type="radio" class="form-check-input" id="monthModeDay"
                 :checked="dayOfMonthRepeat !== ''"
-                @change="emit('update:dayOfMonthRepeat', '1'); emit('update:weekRepeat', ''); emit('update:wdayRepeat', '')"
+                @change="emit('update:dayOfMonthRepeat', movementDay()); emit('update:weekRepeat', ''); emit('update:wdayRepeat', '')"
               />
               <label class="form-check-label" for="monthModeDay">Per giorno del mese</label>
             </div>
@@ -166,6 +172,7 @@ const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMI
           </div>
           <div v-else class="d-flex gap-2">
             <select
+              id="rep-week-monthly"
               class="form-control" style="max-width:130px"
               :value="weekRepeat"
               @change="emit('update:weekRepeat', ($event.target as HTMLSelectElement).value)"
@@ -174,6 +181,7 @@ const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMI
               <option v-for="w in weeksRepeat" :key="w.id" :value="w.id">{{ w.name }}</option>
             </select>
             <select
+              id="rep-wday-monthly"
               class="form-control" style="max-width:130px"
               :value="wdayRepeat"
               @change="emit('update:wdayRepeat', ($event.target as HTMLSelectElement).value)"
@@ -210,7 +218,7 @@ const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMI
             :value="lastDateRepeat"
             @change="emit('update:lastDateRepeat', ($event.target as HTMLInputElement).value)"
           />
-          <small class="text-muted">Ultima data entro cui può iniziare l'ultima ripetizione. Senza data fine la regola non scade e l'anteprima mostra i prossimi 12 mesi.</small>
+          <small class="text-muted">Ultima data entro cui può iniziare l'ultima ripetizione. Senza data fine la regola non scade e l'anteprima mostra i 12 mesi dalla data del movimento.</small>
         </div>
       </div>
 

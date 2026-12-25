@@ -39,6 +39,24 @@ class MovementRecurrenceTest < ActiveSupport::TestCase
     assert_includes dates, "2026-02-15"
   end
 
+  test "occurrence_dates returns no dates for a monthly week rule without wday" do
+    rule = { "interval" => 1, "type" => 3, "week" => 2, "wday" => nil }
+    dates = Repeatable.occurrence_dates(rule, Date.new(2026, 1, 15), Date.new(2026, 12, 31))
+    assert_equal [], dates
+  end
+
+  test "occurrence_dates returns no dates for a monthly week rule without week" do
+    rule = { "interval" => 1, "type" => 3, "week" => nil, "wday" => 1 }
+    dates = Repeatable.occurrence_dates(rule, Date.new(2026, 1, 15), Date.new(2026, 12, 31))
+    assert_equal [], dates
+  end
+
+  test "occurrence_dates returns no dates for a weekly rule without wday" do
+    rule = { "interval" => 1, "type" => 2, "wday" => nil }
+    dates = Repeatable.occurrence_dates(rule, Date.new(2026, 1, 15), Date.new(2026, 12, 31))
+    assert_equal [], dates
+  end
+
   test "materialize_due creates linked children and skips realized and suppressed" do
     m = create_master(suppressed_dates: %w[2026-03-15])
     travel_to Date.new(2026, 4, 20) do

@@ -14,10 +14,9 @@ import AccountMovements from '../views/accounts/AccountMovements.vue'
 import AccountFlows from '../views/accounts/AccountFlows.vue'
 import TransfersList from '../views/transfers/TransfersList.vue'
 import TransferForm from '../views/transfers/TransferForm.vue'
-import TransferShow from '../views/transfers/TransferShow.vue'
 import OperationsList from '../views/operations/OperationsList.vue'
-import OperationShow from '../views/operations/OperationShow.vue'
 import OperationForm from '../views/operations/OperationForm.vue'
+import MovementShow from '../views/MovementShow.vue'
 import ImportView from '../views/operations/ImportView.vue'
 import MonthView from '../views/operations/MonthView.vue'
 import YearView from '../views/operations/YearView.vue'
@@ -62,7 +61,7 @@ export const router = createRouter({
     { path: '/operations/year/:year', component: YearView },
     { path: '/operations/:year(\\d{4})/:month(\\d{1,2})', component: MonthView },
     { path: '/operations/:id/edit', component: OperationForm },
-    { path: '/operations/:id', component: OperationShow },
+    { path: '/operations/:id', component: MovementShow, props: { kind: 'operation' } },
 
     { path: '/types', component: TypesList },
     { path: '/types/new', component: TypeForm },
@@ -85,7 +84,7 @@ export const router = createRouter({
     { path: '/transfers', component: TransfersList },
     { path: '/transfers/new', component: TransferForm },
     { path: '/transfers/:id/edit', component: TransferForm },
-    { path: '/transfers/:id', component: TransferShow },
+    { path: '/transfers/:id', component: MovementShow, props: { kind: 'transfer' } },
   ],
 })
 

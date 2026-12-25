@@ -29,7 +29,8 @@ const yearPromises = new Map<number, Promise<Operation[]>>()
 export const operationService = {
   getMax(): Promise<MaxEntry[]> {
     const store = useOperationsStore()
-    if (store.maxLoaded) return Promise.resolve(store.maxByYear)
+    // always refetch: the max stamp is the staleness check for the year cache,
+    // so it must reflect the server now, not the session start
     if (!maxPromise) {
       maxPromise = api
         .get<MaxEntry[]>('/operations/max.json')
