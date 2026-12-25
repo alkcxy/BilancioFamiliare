@@ -140,6 +140,9 @@ describe('MovementShow lato operazioni', () => {
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
     expect(hrefs).toContain('/operations/3')
     expect(hrefs).toContain('/operations/8')
+    const masterLink = wrapper.findAll('a').find((a) => a.attributes('href') === '/operations/3')
+    expect(masterLink?.classes()).toContain('badge')
+    expect(masterLink?.classes()).toContain('text-bg-success')
   })
 
   it('shows the removed (suppressed) dates in the recurrence card', async () => {
@@ -265,6 +268,9 @@ describe('MovementShow lato trasferimenti', () => {
     expect(wrapper.text()).toContain('trasferimento n. 3')
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
     expect(hrefs).toContain('/transfers/3')
+    const masterLink = wrapper.findAll('a').find((a) => a.attributes('href') === '/transfers/3')
+    expect(masterLink?.classes()).toContain('badge')
+    expect(masterLink?.classes()).toContain('text-bg-success')
   })
 
   it('destroys the transfer and returns to the list', async () => {

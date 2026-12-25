@@ -78,7 +78,7 @@ async function destroy() {
       <div class="card-body">
         <p v-if="movement.recurrence.master_id !== movement.id" class="mb-2">
           Creato dalla ricorrenza:
-          <router-link :to="`${basePath}/${movement.recurrence.master_id}`">{{ noun }} n. {{ movement.recurrence.master_id }}{{ movement.recurrence.master_date ? ` del ${formatDate(movement.recurrence.master_date)}` : '' }}</router-link>
+          <router-link :to="`${basePath}/${movement.recurrence.master_id}`" class="badge text-bg-success me-1 text-decoration-none">{{ noun }} n. {{ movement.recurrence.master_id }}{{ movement.recurrence.master_date ? ` del ${formatDate(movement.recurrence.master_date)}` : '' }}</router-link>
         </p>
         <div v-if="movement.recurrence.siblings.length">
           <strong>Occorrenze create dalla ricorrenza:</strong>
