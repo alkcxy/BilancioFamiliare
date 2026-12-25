@@ -142,9 +142,22 @@ async function stopRule(row: RecurrenceRow) {
             class="mt-3"
           >
             <template #date-action="{ date, suppressed }">
-              <button class="btn btn-sm btn-link date-action" :data-date="date" @click="toggleDate(row, date, suppressed)">
-                {{ suppressed ? 'Reincludi' : 'Escludi' }}
-              </button>
+              <button
+                v-if="suppressed"
+                type="button"
+                class="btn btn-success btn-sm date-action ms-1"
+                :data-date="date"
+                title="Reincludi questa occorrenza"
+                @click="toggleDate(row, date, suppressed)"
+              >↺</button>
+              <button
+                v-else
+                type="button"
+                class="btn btn-danger btn-sm date-action ms-1"
+                :data-date="date"
+                title="Elimina questa occorrenza prevista"
+                @click="toggleDate(row, date, suppressed)"
+              >🗑</button>
             </template>
           </RecurrenceGroupCard>
         </div>
