@@ -55,6 +55,17 @@ class MovementStatisticsTest < ActiveSupport::TestCase
     assert_equal(-1000.0, Movement.signed_amount(Movement.by_month(2026, 3).first))
   end
 
+  test "disinvested movements never count as income" do
+    rent = Type.create!(name: "Rientro Stat")
+    mov(Date.new(2026, 3, 5), 200, from: @invest, to: @bank, type: rent)
+    mov(Date.new(2026, 3, 6), 1000, from: nil, to: @bank, type: @income)
+    ids = Movement.spending_type_ids
+    assert_not_includes ids, rent.id
+    # only the real income counts: the disinvested flow subtracts from the
+    # invested counter and returns to the spendable balance, it is not income
+    assert_equal 1000.0, Movement.income_sum(Movement.by_month(2026, 3), ids)
+  end
+
   test "adjustment without category is excluded from spending stats" do
     mov(Date.new(2026, 3, 5), 5, from: @bank, to: nil)
     assert_equal 0.0, Movement.net_spending(Movement.by_month(2026, 3), Movement.spending_type_ids)

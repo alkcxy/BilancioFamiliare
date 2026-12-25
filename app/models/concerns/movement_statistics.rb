@@ -195,12 +195,19 @@ module MovementStatistics
       [scope.count, scope.maximum(:id), scope.maximum(:updated_at)&.to_i]
     end
 
-    # Movements in income direction (negative signed amount) of types that are
-    # not spending categories. Internal movements never count.
-    def income_scope(spending_type_ids, relation = all)
-      stats_scope(relation)
-        .where.not(type_id: spending_type_ids)
+    # True income flows only: negative signed amount and no investment account
+    # on the from side. Disinvested flows give money back to the spendable
+    # balance and subtract from the invested counter, never count as income.
+    def income_flow_scope(relation)
+      relation
         .where("#{SIGNED_AMOUNT_SQL} < 0")
+        .where("from_accounts.kind IS NULL OR from_accounts.kind != 'investment'")
+    end
+
+    # Movements in income direction of types that are not spending categories.
+    # Internal movements and disinvested flows never count.
+    def income_scope(spending_type_ids, relation = all)
+      income_flow_scope(stats_scope(relation).where.not(type_id: spending_type_ids))
     end
 
     # Sum of the amounts of the income-direction movements of the relation.
@@ -326,7 +333,7 @@ module MovementStatistics
     # user, sorted by amount desc. Disabled income types still count historically.
     def income_by_user(year)
       income_type_ids = Type.where(income: true).select(:id)
-      rel = where(year: year).where(type_id: income_type_ids).where("#{SIGNED_AMOUNT_SQL} < 0")
+      rel = income_flow_scope(where(year: year).where(type_id: income_type_ids))
       sums = signed_sums_grouped(rel, "movements.user_id").transform_values(&:-@)
       names = User.where(id: sums.keys).index_by(&:id)
       sums.map { |uid, amount| { user_id: uid, name: names[uid]&.name, amount: amount.to_f } }
