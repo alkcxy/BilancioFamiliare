@@ -320,7 +320,7 @@ function rowId(r: Row): number | null {
               >🗑</button>
               <router-link
                 v-if="ruleId(r) != null"
-                class="btn btn-outline-secondary btn-sm"
+                class="btn btn-warning btn-sm"
                 title="Modifica la ricorrenza"
                 :to="`/recurrences/${ruleId(r)}/edit`"
               >✏</router-link>
