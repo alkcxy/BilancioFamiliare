@@ -134,7 +134,7 @@ describe('MovementShow lato operazioni', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Ricorrenza')
-    expect(wrapper.text()).toContain('Occorrenze create dalla ricorrenza')
+    expect(wrapper.text()).toContain('Occorrenze create:')
     expect(wrapper.text()).toContain('Prossime occorrenze previste')
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
     expect(hrefs).toContain('/operations/3')
@@ -241,7 +241,7 @@ describe('MovementShow lato trasferimenti', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Ricorrenza')
-    expect(wrapper.text()).toContain('Occorrenze create dalla ricorrenza')
+    expect(wrapper.text()).toContain('Occorrenze create:')
     expect(wrapper.text()).toContain('Prossime occorrenze previste')
     expect(wrapper.text()).toContain('Date rimosse:')
     expect(wrapper.text()).toContain('26/03/2027')

@@ -76,7 +76,7 @@ async function destroy() {
           <router-link :to="`${basePath}/${movement.recurrence.master_id}`" class="badge text-bg-success me-1 text-decoration-none">{{ formatDate(movement.recurrence.master_date) }}</router-link>
         </p>
         <div v-if="movement.recurrence.siblings.length">
-          <strong>Occorrenze create dalla ricorrenza:</strong>
+          <strong>Occorrenze create:</strong>
           <router-link
             v-for="s in movement.recurrence.siblings"
             :key="s.id"
