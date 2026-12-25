@@ -14,15 +14,11 @@ const ROWS = vi.hoisted(() => [
     summary: 'ogni mese il giorno 1',
     next_occurrence: '2026-07-01',
     end_date: null,
-    recurrence: {
-      master_id: 10, master_date: '2026-01-01',
-      siblings: [{ id: 20, date: '2026-06-01', amount: 800, sign: '-' }],
-      planned: [
-        { date: '2026-07-01', amount: 800, sign: '-' },
-        { date: '2026-09-01', amount: 800, sign: '-' },
-      ],
-      suppressed: ['2026-08-01'],
-    },
+    suppressed: ['2026-08-01'],
+    planned: [
+      { date: '2026-07-01', suppressed: false },
+      { date: '2026-08-01', suppressed: true },
+    ],
   },
   {
     id: 2, active: true, kind: 'transfer',
@@ -35,12 +31,8 @@ const ROWS = vi.hoisted(() => [
     summary: 'ogni settimana il venerdì',
     next_occurrence: '2026-06-19',
     end_date: '2026-12-31',
-    recurrence: {
-      master_id: 11, master_date: '2026-01-15',
-      siblings: [],
-      planned: [{ date: '2026-06-19', amount: 200, sign: null }],
-      suppressed: [],
-    },
+    suppressed: [],
+    planned: [{ date: '2026-06-19', suppressed: false }],
   },
   {
     id: 3, active: false, kind: 'operation',
@@ -53,12 +45,8 @@ const ROWS = vi.hoisted(() => [
     summary: 'ogni giorno',
     next_occurrence: null,
     end_date: null,
-    recurrence: {
-      master_id: 12, master_date: '2025-01-01',
-      siblings: [],
-      planned: [],
-      suppressed: [],
-    },
+    suppressed: [],
+    planned: [],
   },
 ])
 
@@ -83,22 +71,10 @@ vi.mock('../services/transferService', () => ({
   transferService: { suppress: mocks.trSuppress, unsuppress: mocks.trUnsuppress },
 }))
 
-const routerLinkStub = {
-  props: ['to'],
-  computed: {
-    href(): string {
-      return (this as unknown as { to: string }).to
-    },
-  },
-  template: '<a :href="href"><slot /></a>',
-}
+const routerLinkStub = { template: '<a><slot /></a>' }
 
 function mountView() {
   return mount(RecurrencesView, { global: { stubs: { RouterLink: routerLinkStub } } })
-}
-
-async function expand(wrapper: ReturnType<typeof mountView>, ruleId: number) {
-  await wrapper.find(`.recurrence-card[data-rule-id="${ruleId}"] .toggle-details`).trigger('click')
 }
 
 describe('RecurrencesView', () => {
@@ -136,52 +112,26 @@ describe('RecurrencesView', () => {
     expect(wrapper.find('.inactive-section').text()).toContain('ogni giorno')
   })
 
-  it('shows created, planned and removed dates with the same template as the movement detail', async () => {
+  it('expands a rule and excludes a planned date through the operations facade', async () => {
     const wrapper = mountView()
     await flushPromises()
-    await expand(wrapper, 1)
-    const card = wrapper.find('.recurrence-card[data-rule-id="1"] .recurrence-group-card')
-    expect(card.exists()).toBe(true)
-    const text = card.text()
-    expect(text).toContain('Ricorrenza')
-    expect(text).toContain('Occorrenze create:')
-    expect(text).toContain('Prossime occorrenze previste:')
-    expect(text).toContain('Date rimosse:')
-    // the created occurrence links to its detail page like in MovementShow
-    const created = card.find('a[href="/operations/20"]')
-    expect(created.exists()).toBe(true)
-    expect(created.classes()).toContain('badge')
-    expect(created.classes()).toContain('text-bg-success')
-    // planned dates are plain badges, removed dates are struck through
-    expect(card.text()).toContain('01/07/2026')
-    expect(card.find('.text-decoration-line-through').exists()).toBe(true)
-    expect(card.text()).toContain('01/08/2026')
-    // no master link inside the card: the rule card already links the master
-    expect(text).not.toContain('Creato da:')
-  })
-
-  it('excludes a planned date through the operations facade', async () => {
-    const wrapper = mountView()
-    await flushPromises()
-    await expand(wrapper, 1)
-    const button = wrapper.find('button.date-action[data-date="2026-07-01"]')
-    expect(button.text()).toBe('🗑')
-    expect(button.attributes('title')).toBe('Elimina questa occorrenza prevista')
-    await button.trigger('click')
+    await wrapper.find('.recurrence-card[data-rule-id="1"] .toggle-details').trigger('click')
+    const planned = wrapper.find('.recurrence-card[data-rule-id="1"] .planned-list')
+    expect(planned.findAll('li')).toHaveLength(2)
+    await planned.find('li[data-date="2026-07-01"] .date-action').trigger('click')
     await flushPromises()
     expect(mocks.opSuppress).toHaveBeenCalledWith(10, '2026-07-01')
     expect(mocks.trSuppress).not.toHaveBeenCalled()
     expect(mocks.index).toHaveBeenCalledTimes(2)
   })
 
-  it('reincludes a removed date through unsuppress', async () => {
+  it('reincludes a suppressed date through unsuppress', async () => {
     const wrapper = mountView()
     await flushPromises()
-    await expand(wrapper, 1)
-    const button = wrapper.find('button.date-action[data-date="2026-08-01"]')
-    expect(button.text()).toBe('↺')
-    expect(button.attributes('title')).toBe('Reincludi questa occorrenza')
-    await button.trigger('click')
+    await wrapper.find('.recurrence-card[data-rule-id="1"] .toggle-details').trigger('click')
+    const entry = wrapper.find('.recurrence-card[data-rule-id="1"] .planned-list li[data-date="2026-08-01"]')
+    expect(entry.text()).toContain('Reincludi')
+    await entry.find('.date-action').trigger('click')
     await flushPromises()
     expect(mocks.opUnsuppress).toHaveBeenCalledWith(10, '2026-08-01')
   })
@@ -189,8 +139,8 @@ describe('RecurrencesView', () => {
   it('uses the transfers facade for transfer-kind rules', async () => {
     const wrapper = mountView()
     await flushPromises()
-    await expand(wrapper, 2)
-    await wrapper.find('button.date-action[data-date="2026-06-19"]').trigger('click')
+    await wrapper.find('.recurrence-card[data-rule-id="2"] .toggle-details').trigger('click')
+    await wrapper.find('.recurrence-card[data-rule-id="2"] .planned-list li[data-date="2026-06-19"] .date-action').trigger('click')
     await flushPromises()
     expect(mocks.trSuppress).toHaveBeenCalledWith(11, '2026-06-19')
     expect(mocks.opSuppress).not.toHaveBeenCalled()
@@ -236,8 +186,8 @@ describe('RecurrencesView', () => {
     mocks.opSuppress.mockRejectedValueOnce(new Error('suppress failed'))
     const wrapper = mountView()
     await flushPromises()
-    await expand(wrapper, 1)
-    await wrapper.find('button.date-action[data-date="2026-07-01"]').trigger('click')
+    await wrapper.find('.recurrence-card[data-rule-id="1"] .toggle-details').trigger('click')
+    await wrapper.find('.recurrence-card[data-rule-id="1"] .planned-list li[data-date="2026-07-01"] .date-action').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('suppress failed')
   })

@@ -457,6 +457,6 @@ export interface RecurrenceRow {
   summary: string | null
   next_occurrence: string | null
   end_date: string | null
-  // same shape as the movement detail pages, rendered by RecurrenceGroupCard
-  recurrence: RecurrenceGroup | null
+  suppressed: string[]
+  planned: { date: string; suppressed: boolean }[]
 }

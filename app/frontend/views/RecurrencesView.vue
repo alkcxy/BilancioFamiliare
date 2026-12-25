@@ -3,7 +3,6 @@ import { ref, computed, onMounted } from 'vue'
 import { recurrenceService } from '../services/recurrenceService'
 import { operationService } from '../services/operationService'
 import { transferService } from '../services/transferService'
-import RecurrenceGroupCard from '../components/RecurrenceGroupCard.vue'
 import { currency, formatDate } from '../utils/format'
 import type { RecurrenceRow } from '../types'
 
@@ -44,12 +43,8 @@ function facadeFor(row: RecurrenceRow) {
   return row.kind === 'transfer' ? transferService : operationService
 }
 
-function basePathFor(row: RecurrenceRow) {
-  return row.kind === 'transfer' ? '/transfers' : '/operations'
-}
-
 function masterPath(row: RecurrenceRow) {
-  return `${basePathFor(row)}/${row.master.id}`
+  return row.kind === 'transfer' ? `/transfers/${row.master.id}` : `/operations/${row.master.id}`
 }
 
 async function toggleDate(row: RecurrenceRow, date: string, suppressed: boolean) {
@@ -134,32 +129,20 @@ async function stopRule(row: RecurrenceRow) {
             </div>
           </div>
 
-          <RecurrenceGroupCard
-            v-if="expandedIds.has(row.id) && row.recurrence"
-            :recurrence="row.recurrence"
-            :base-path="basePathFor(row)"
-            :show-master-link="false"
-            class="mt-3"
-          >
-            <template #date-action="{ date, suppressed }">
-              <button
-                v-if="suppressed"
-                type="button"
-                class="btn btn-success btn-sm date-action ms-1"
-                :data-date="date"
-                title="Reincludi questa occorrenza"
-                @click="toggleDate(row, date, suppressed)"
-              >↺</button>
-              <button
-                v-else
-                type="button"
-                class="btn btn-danger btn-sm date-action ms-1"
-                :data-date="date"
-                title="Elimina questa occorrenza prevista"
-                @click="toggleDate(row, date, suppressed)"
-              >🗑</button>
-            </template>
-          </RecurrenceGroupCard>
+          <ul v-if="expandedIds.has(row.id)" class="planned-list list-unstyled mt-3 mb-0">
+            <li
+              v-for="entry in row.planned"
+              :key="entry.date"
+              :data-date="entry.date"
+              :class="{ 'text-muted text-decoration-line-through': entry.suppressed }"
+            >
+              {{ formatDate(entry.date) }}
+              <button class="btn btn-sm btn-link date-action" @click="toggleDate(row, entry.date, entry.suppressed)">
+                {{ entry.suppressed ? 'Reincludi' : 'Escludi' }}
+              </button>
+            </li>
+            <li v-if="row.planned.length === 0" class="text-muted">Nessuna occorrenza pianificata nel periodo visualizzato.</li>
+          </ul>
         </div>
       </div>
 

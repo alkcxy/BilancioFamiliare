@@ -49,20 +49,15 @@ class RecurrencesControllerTest < ActionDispatch::IntegrationTest
       assert_equal "ogni mese il giorno 1", active["summary"]
       assert_equal "2026-07-01", active["next_occurrence"]
       assert_nil active["end_date"]
-      recurrence = active["recurrence"]
-      assert_equal @master.id, recurrence["master_id"]
-      assert_equal "2026-01-01", recurrence["master_date"]
-      assert_equal ["2026-03-01"], recurrence["suppressed"]
-      # the due occurrences materialized by this very request are listed as created
-      assert_equal %w[2026-02-01 2026-04-01 2026-05-01 2026-06-01],
-                   recurrence["siblings"].map { |s| s["date"] }.sort
-      planned = recurrence["planned"].map { |p| p["date"] }
+      assert_equal ["2026-03-01"], active["suppressed"]
+      planned = active["planned"].map { |p| p["date"] }
       assert_includes planned, "2026-07-01"
       assert_not_includes planned, "2026-06-01", "past occurrences are not planned"
-      assert_not_includes planned, "2026-03-01", "suppressed dates are not planned"
-      july = recurrence["planned"].find { |p| p["date"] == "2026-07-01" }
-      assert_equal 800.0, july["amount"].to_f
-      assert_equal "-", july["sign"]
+      assert_not_includes planned, "2026-03-01"
+      suppressed_entry = active["planned"].find { |p| p["date"] == "2026-03-01" }
+      assert_nil suppressed_entry, "suppressed past dates are not listed"
+      july = active["planned"].find { |p| p["date"] == "2026-07-01" }
+      assert_equal false, july["suppressed"]
 
       inactive = rows.find { |r| r["master"]["id"] == inactive_master.id }
       assert_equal false, inactive["active"]
@@ -70,18 +65,17 @@ class RecurrencesControllerTest < ActionDispatch::IntegrationTest
       assert_equal "ogni settimana il venerdì", inactive["summary"]
       assert_equal "2026-12-31", inactive["end_date"]
       assert_nil inactive["next_occurrence"]
-      assert_empty inactive["recurrence"]["planned"]
+      assert_empty inactive["planned"]
     end
   end
 
-  test "index lists suppressed future dates as removed dates in the recurrence group" do
+  test "index lists suppressed future dates in planned with the suppressed flag" do
     travel_to Date.new(2026, 6, 15) do
       @rule.update!(rule: @rule.rule.merge("suppressed" => ["2026-07-01"]))
       get recurrences_path, headers: @headers, as: :json
       row = JSON.parse(response.body).find { |r| r["id"] == @rule.id }
-      recurrence = row["recurrence"]
-      assert_includes recurrence["suppressed"], "2026-07-01"
-      assert_not_includes recurrence["planned"].map { |p| p["date"] }, "2026-07-01"
+      july = row["planned"].find { |p| p["date"] == "2026-07-01" }
+      assert_equal true, july["suppressed"]
       assert_equal "2026-08-01", row["next_occurrence"], "next occurrence skips suppressed dates"
     end
   end
@@ -102,7 +96,7 @@ class RecurrencesControllerTest < ActionDispatch::IntegrationTest
       get recurrences_path(months: 1), headers: @headers, as: :json
       assert_response :success
       row = JSON.parse(response.body).find { |r| r["id"] == @rule.id }
-      assert_equal(%w[2026-07-01], row["recurrence"]["planned"].map { |p| p["date"] })
+      assert_equal(%w[2026-07-01], row["planned"].map { |p| p["date"] })
 
       get recurrences_path(months: 0), headers: @headers, as: :json
       assert_response :unprocessable_content
@@ -119,23 +113,16 @@ class RecurrencesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "index excludes occurrences already realized and lists them as created" do
+  test "index excludes occurrences already realized as real movements" do
     travel_to Date.new(2026, 6, 15) do
       post "/operations/#{@master.id}/realize.json", params: { date: "2026-07-01" }, headers: @headers, as: :json
       assert_response :created
-      realized_id = JSON.parse(response.body)["id"]
 
       get recurrences_path, headers: @headers, as: :json
       assert_response :success
       row = JSON.parse(response.body).find { |r| r["id"] == @rule.id }
       assert_equal "2026-08-01", row["next_occurrence"]
-      recurrence = row["recurrence"]
-      assert_not_includes recurrence["planned"].map { |p| p["date"] }, "2026-07-01"
-      sibling = recurrence["siblings"].find { |s| s["date"] == "2026-07-01" }
-      assert sibling, "the realized occurrence is listed among the created ones"
-      assert_equal realized_id, sibling["id"], "siblings carry the real movement id for the detail link"
-      assert_equal 800.0, sibling["amount"].to_f
-      assert_equal "-", sibling["sign"]
+      assert_not_includes row["planned"].map { |p| p["date"] }, "2026-07-01"
     end
   end
 
@@ -164,7 +151,7 @@ class RecurrencesControllerTest < ActionDispatch::IntegrationTest
       row = JSON.parse(response.body).find { |r| r["id"] == @rule.id }
       assert_equal false, row["active"]
       assert_nil row["next_occurrence"]
-      assert_empty row["recurrence"]["planned"]
+      assert_empty row["planned"]
 
       # the occurrences are no longer materialized on other endpoints either
       assert_no_difference("Movement.count") do

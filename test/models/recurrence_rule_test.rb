@@ -48,15 +48,15 @@ class RecurrenceRuleTest < ActiveSupport::TestCase
     rule.update!(active: false)
     json = rule.facade_json
     assert_nil json[:next_occurrence]
-    assert_empty json[:recurrence][:planned]
+    assert_empty json[:planned]
 
     rule.update!(active: true)
     @master.delete
     json = rule.reload.facade_json
     assert_nil json[:master]
     assert_nil json[:kind]
-    assert_nil json[:recurrence]
     assert_nil json[:next_occurrence]
+    assert_empty json[:planned]
   end
 
   test "facade_json end_date is nil for an unparseable last_date" do
@@ -64,31 +64,11 @@ class RecurrenceRuleTest < ActiveSupport::TestCase
     assert_nil rule.facade_json[:end_date]
   end
 
-  test "facade_json recurrence group has the same shape as the movement detail pages" do
-    rule = build_rule("interval" => 1, "type" => 3, "day_of_month" => 1, "suppressed" => ["2026-03-01"])
-    recurrence = rule.facade_json(today: Date.new(2026, 1, 15))[:recurrence]
-    assert_equal @master.id, recurrence[:master_id]
-    assert_equal "2026-01-01", recurrence[:master_date]
-    assert_equal ["2026-03-01"], recurrence[:suppressed]
-    assert_empty recurrence[:siblings]
-    planned = recurrence[:planned].map { |p| p[:date] }
-    assert_includes planned, "2026-02-01"
-    assert_not_includes planned, "2026-03-01", "suppressed dates are not planned"
-    february = recurrence[:planned].find { |p| p[:date] == "2026-02-01" }
-    assert_equal 100.0, february[:amount]
-    assert_equal "-", february[:sign]
-  end
-
-  test "facade_json excludes occurrences already realized and lists them as siblings" do
+  test "facade_json excludes occurrences already realized as real movements" do
     rule = build_rule("interval" => 1, "type" => 3, "day_of_month" => 1)
-    realized = Movement.build_occurrence(@master, Date.new(2026, 2, 1))
-    realized.save!
+    Movement.build_occurrence(@master, Date.new(2026, 2, 1)).save!
     json = rule.facade_json(today: Date.new(2026, 1, 15))
     assert_equal "2026-03-01", json[:next_occurrence]
-    recurrence = json[:recurrence]
-    assert_not_includes recurrence[:planned].map { |p| p[:date] }, "2026-02-01"
-    sibling = recurrence[:siblings].find { |s| s[:date] == "2026-02-01" }
-    assert_equal realized.id, sibling[:id]
-    assert_equal 100.0, sibling[:amount]
+    assert_not_includes json[:planned].map { |p| p[:date] }, "2026-02-01"
   end
 end
