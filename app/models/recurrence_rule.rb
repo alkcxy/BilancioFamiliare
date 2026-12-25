@@ -67,9 +67,11 @@ class RecurrenceRule < ApplicationRecord
   end
 
   # JSON row for the recurrences index: master data, summary, next occurrence,
-  # end date, suppressed dates and the planned occurrences within the horizon.
-  # Inactive rules and orphaned masters yield no occurrences; occurrences
-  # already realized as real movements are not planned anymore.
+  # end date and the recurrence group (created, planned and removed dates) in
+  # the same shape as the movement detail pages, so the frontend renders both
+  # with the same component. Inactive rules and orphaned masters yield no
+  # occurrences; occurrences already realized as real movements are listed as
+  # siblings, not as planned.
   def facade_json(months: DEFAULT_HORIZON_MONTHS, today: Date.current, realized: nil)
     master = movement
     r = rule.with_indifferent_access
@@ -89,8 +91,23 @@ class RecurrenceRule < ApplicationRecord
       summary: summary,
       next_occurrence: future.find { |d| !suppressed.include?(d) }&.iso8601,
       end_date: InputParsing.parse_date_strict(r[:last_date])&.iso8601,
-      suppressed: suppressed.map(&:iso8601).sort,
-      planned: future.map { |d| { date: d.iso8601, suppressed: suppressed.include?(d) } }
+      recurrence: master && recurrence_group_json(master, future, suppressed)
+    }
+  end
+
+  private
+
+  def recurrence_group_json(master, future, suppressed)
+    {
+      master_id: master.id,
+      master_date: master.date&.iso8601,
+      siblings: master.realized_movements.sort_by(&:date).map do |m|
+        { id: m.id, date: m.date.iso8601, amount: m.amount.to_f, sign: m.sign }
+      end,
+      planned: future.reject { |d| suppressed.include?(d) }.map do |d|
+        { date: d.iso8601, amount: master.amount.to_f, sign: master.sign }
+      end,
+      suppressed: suppressed.map(&:iso8601).sort
     }
   end
 end
