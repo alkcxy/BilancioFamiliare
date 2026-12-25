@@ -266,4 +266,88 @@ class RecurrencesControllerTest < ActionDispatch::IntegrationTest
     row = JSON.parse(response.body).find { |r| r["id"] == @rule.id }
     assert_nil row["recurrence"]
   end
+
+  test "update changes the rule parameters keeping the suppressed dates and reactivating" do
+    travel_to Date.new(2026, 6, 15) do
+      @rule.update!(active: false)
+      patch "/recurrences/#{@rule.id}.json", params: {
+        repeat: 1, interval: 2, type: 3, day_of_month: 10, last_date: "2027-01-01"
+      }, headers: @headers, as: :json
+      assert_response :success
+      assert_equal "application/json", response.media_type
+
+      @rule.reload
+      assert @rule.active?
+      assert_equal 2, @rule.rule["interval"]
+      assert_equal 3, @rule.rule["type"]
+      assert_equal 10, @rule.rule["day_of_month"]
+      assert_equal "2027-01-01", @rule.rule["last_date"]
+      assert_equal ["2026-03-01"], @rule.rule["suppressed"], "suppressed dates are preserved"
+      assert_nil @rule.rule["week"]
+      assert_nil @rule.rule["wday"]
+    end
+  end
+
+  test "update clears the keys of the previous shape when switching monthly mode" do
+    patch "/recurrences/#{@rule.id}.json", params: {
+      repeat: 1, interval: 1, type: 3, week: 2, wday: 1, last_date: ""
+    }, headers: @headers, as: :json
+    assert_response :success
+    @rule.reload
+    assert_nil @rule.rule["day_of_month"], "the previous day_of_month is cleared"
+    assert_equal 2, @rule.rule["week"]
+    assert_equal 1, @rule.rule["wday"]
+    assert_nil @rule.rule["last_date"]
+  end
+
+  test "update with repeat=0 deactivates the rule" do
+    patch "/recurrences/#{@rule.id}.json", params: { repeat: 0 }, headers: @headers, as: :json
+    assert_response :success
+    assert_equal false, @rule.reload.active?
+  end
+
+  test "update validates the parameters and leaves the rule untouched on errors" do
+    [
+      { repeat: 1, interval: 0, type: 1 },
+      { repeat: 1, interval: 1, type: 9 },
+      { repeat: 1, interval: 1, type: 2 },
+      { repeat: 1, interval: 1, type: 2, wday: 7 },
+      { repeat: 1, interval: 1, type: 3 },
+      { repeat: 1, interval: 1, type: 3, week: 6, wday: 1 },
+      { repeat: 1, interval: 1, type: 3, day_of_month: 32 },
+      { repeat: 1, interval: 1, type: 1, last_date: "abc" },
+      { repeat: 1, interval: "x", type: 1 }
+    ].each do |params|
+      patch "/recurrences/#{@rule.id}.json", params: params, headers: @headers, as: :json
+      assert_response :unprocessable_content, "expected 422 for #{params}"
+      assert_equal "application/json", response.media_type
+      assert response.parsed_body["error"].present?
+    end
+    @rule.reload
+    assert @rule.active?
+    assert_equal 1, @rule.rule["interval"]
+    assert_equal 1, @rule.rule["day_of_month"]
+  end
+
+  test "update is 404 for an unknown rule and requires authentication" do
+    patch "/recurrences/999999.json", params: { repeat: 1, interval: 1, type: 1 }, headers: @headers, as: :json
+    assert_response :not_found
+
+    patch "/recurrences/#{@rule.id}.json", params: { repeat: 0 }, as: :json
+    assert_response :unauthorized
+    assert @rule.reload.active?
+  end
+
+  test "update requires the recurrences:update scope" do
+    _r, read_token = ApiToken.create_with_token!(@user, name: "r", scopes: ["recurrences:read"])
+    _r, write_token = ApiToken.create_with_token!(@user, name: "w", scopes: ["recurrences:update"])
+
+    patch "/recurrences/#{@rule.id}.json", params: { repeat: 0 }, headers: { authorization: "Bearer #{read_token}" }, as: :json
+    assert_response :forbidden
+    assert @rule.reload.active?
+
+    patch "/recurrences/#{@rule.id}.json", params: { repeat: 1, interval: 3, type: 1 }, headers: { authorization: "Bearer #{write_token}" }, as: :json
+    assert_response :success
+    assert_equal 3, @rule.reload.rule["interval"]
+  end
 end

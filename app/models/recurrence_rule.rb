@@ -66,6 +66,13 @@ class RecurrenceRule < ApplicationRecord
     movement&.touch if touch_master
   end
 
+  # Replaces the rule parameters keeping the suppressed dates, reactivates the
+  # rule and touches the master so its cached JSON fragments invalidate.
+  def update_parameters!(new_rule)
+    update!(rule: rule.merge(new_rule), active: true)
+    movement&.touch
+  end
+
   # JSON row for the recurrences index: master data, summary, next occurrence,
   # end date, suppressed dates, the planned occurrences within the horizon and
   # the recurrence group in the same shape as the movement detail pages (only

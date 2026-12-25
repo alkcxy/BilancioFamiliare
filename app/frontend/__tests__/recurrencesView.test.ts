@@ -262,4 +262,15 @@ describe('RecurrencesView', () => {
     expect(transferTitle.text()).toBe('giramento')
     expect(transferTitle.attributes('href')).toBe('/transfers/11')
   })
+
+  it('links each rule card and inactive row to its edit page', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    const card = wrapper.find('.recurrence-card[data-rule-id="1"]')
+    expect(card.findAll('a').map((l) => l.attributes('href'))).toContain('/recurrences/1/edit')
+
+    await wrapper.find('.toggle-inactive').trigger('click')
+    const inactive = wrapper.find('.inactive-section')
+    expect(inactive.findAll('a').map((l) => l.attributes('href'))).toContain('/recurrences/3/edit')
+  })
 })

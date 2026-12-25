@@ -118,6 +118,7 @@ async function stopRule(row: RecurrenceRow) {
               </div>
             </div>
             <div class="text-end text-nowrap">
+              <router-link :to="`/recurrences/${row.id}/edit`" class="btn btn-sm btn-outline-secondary me-1" title="Modifica ricorrenza">✏</router-link>
               <button v-if="confirmStopId !== row.id" class="btn btn-sm btn-outline-danger stop-rule" @click="confirmStopId = row.id">
                 Interrompi
               </button>
@@ -152,6 +153,7 @@ async function stopRule(row: RecurrenceRow) {
             <div class="card-body py-2">
               <router-link :to="masterPath(row)">{{ row.master.note || '(senza nota)' }}</router-link>
               <span class="text-muted"> · {{ row.summary }} · interrotta</span>
+              <router-link :to="`/recurrences/${row.id}/edit`" class="ms-2" title="Modifica ricorrenza">✏</router-link>
             </div>
           </div>
         </div>

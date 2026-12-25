@@ -9,4 +9,16 @@ export const recurrenceService = {
   deactivate(id: number): Promise<RecurrenceRow> {
     return api.post<RecurrenceRow>(`/recurrences/${id}/deactivate.json`, {})
   },
+
+  update(id: number, params: {
+    repeat: number
+    interval?: number | null
+    type?: string
+    week?: string
+    wday?: string
+    day_of_month?: string
+    last_date?: string
+  }): Promise<RecurrenceRow> {
+    return api.patch<RecurrenceRow>(`/recurrences/${id}.json`, params)
+  },
 }
