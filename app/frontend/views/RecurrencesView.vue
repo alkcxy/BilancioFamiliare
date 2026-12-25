@@ -19,6 +19,7 @@ const inactiveRows = computed(() => rows.value.filter((r) => !r.active))
 
 async function load() {
   failed.value = false
+  errors.value = []
   try {
     rows.value = await recurrenceService.index()
   } catch {
@@ -47,6 +48,7 @@ function masterPath(row: RecurrenceRow) {
 }
 
 async function toggleDate(row: RecurrenceRow, date: string, suppressed: boolean) {
+  errors.value = []
   try {
     const facade = facadeFor(row)
     if (suppressed) await facade.unsuppress(row.master.id, date)
@@ -58,6 +60,7 @@ async function toggleDate(row: RecurrenceRow, date: string, suppressed: boolean)
 }
 
 async function stopRule(row: RecurrenceRow) {
+  errors.value = []
   try {
     await recurrenceService.deactivate(row.id)
     confirmStopId.value = null
@@ -138,7 +141,7 @@ async function stopRule(row: RecurrenceRow) {
                 {{ entry.suppressed ? 'Reincludi' : 'Escludi' }}
               </button>
             </li>
-            <li v-if="row.planned.length === 0" class="text-muted">Nessuna occorrenza pianificata nei prossimi 12 mesi.</li>
+            <li v-if="row.planned.length === 0" class="text-muted">Nessuna occorrenza pianificata nel periodo visualizzato.</li>
           </ul>
         </div>
       </div>

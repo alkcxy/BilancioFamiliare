@@ -1,16 +1,18 @@
 class RecurrencesController < ApplicationController
   before_action :authorize
-  before_action :materialize_due, only: %i[index]
+  before_action -> { Movement.materialize_due! }, only: %i[index]
 
   # GET /recurrences.json?months=12 — every rule (active and inactive) with its
   # master, summary, next occurrence and the planned occurrences within the
   # horizon. Due occurrences are materialized first, like the other read endpoints.
+  # Rules whose master no longer exists are skipped: they generate nothing.
   def index
     months = parse_months
     return render json: { error: "invalid months" }, status: :unprocessable_content if months.nil?
 
-    rules = RecurrenceRule.includes(movement: %i[type user from_account to_account]).order(:id)
-    render json: rules.map { |rule| rule.facade_json(months: months) }
+    realized = Movement.realized_occurrence_keys
+    rules = RecurrenceRule.joins(:movement).includes(movement: %i[type user from_account to_account]).order(:id)
+    render json: rules.map { |rule| rule.facade_json(months: months, realized: realized) }
   end
 
   # POST /recurrences/:id/deactivate.json — stops the rule: future occurrences
@@ -29,12 +31,8 @@ class RecurrencesController < ApplicationController
 
   private
 
-  def materialize_due
-    Movement.materialize_due!
-  end
-
   def parse_months
-    raw = params[:months]
+    raw = params[:months].to_s
     return RecurrenceRule::DEFAULT_HORIZON_MONTHS if raw.blank?
 
     months = Integer(raw, exception: false)

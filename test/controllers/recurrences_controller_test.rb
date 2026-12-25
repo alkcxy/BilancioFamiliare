@@ -16,9 +16,12 @@ class RecurrencesControllerTest < ActionDispatch::IntegrationTest
                                             }, active: true)
   end
 
-  test "index requires authentication" do
-    get recurrences_path, as: :json
+  test "index requires authentication and materializes nothing" do
+    assert_no_difference("Movement.count") do
+      get recurrences_path, as: :json
+    end
     assert_response :unauthorized
+    assert_equal "application/json", response.media_type
   end
 
   test "index lists active and inactive rules with master data and planned occurrences" do
@@ -97,9 +100,37 @@ class RecurrencesControllerTest < ActionDispatch::IntegrationTest
 
       get recurrences_path(months: 0), headers: @headers, as: :json
       assert_response :unprocessable_content
+      assert_equal "application/json", response.media_type
+      assert_equal "invalid months", response.parsed_body["error"]
       get recurrences_path(months: "abc"), headers: @headers, as: :json
       assert_response :unprocessable_content
+      get recurrences_path(months: 61), headers: @headers, as: :json
+      assert_response :unprocessable_content
+      get recurrences_path(months: -1), headers: @headers, as: :json
+      assert_response :unprocessable_content
+      get recurrences_path(months: ["1"]), headers: @headers, as: :json
+      assert_response :unprocessable_content
     end
+  end
+
+  test "index excludes occurrences already realized as real movements" do
+    travel_to Date.new(2026, 6, 15) do
+      post "/operations/#{@master.id}/realize.json", params: { date: "2026-07-01" }, headers: @headers, as: :json
+      assert_response :created
+
+      get recurrences_path, headers: @headers, as: :json
+      assert_response :success
+      row = JSON.parse(response.body).find { |r| r["id"] == @rule.id }
+      assert_equal "2026-08-01", row["next_occurrence"]
+      assert_not_includes row["planned"].map { |p| p["date"] }, "2026-07-01"
+    end
+  end
+
+  test "index skips rules whose master no longer exists" do
+    orphan = RecurrenceRule.create!(operation_id: 999_999, rule: { "interval" => 1, "type" => 1 }, active: true)
+    get recurrences_path, headers: @headers, as: :json
+    assert_response :success
+    assert_not_includes JSON.parse(response.body).map { |r| r["id"] }, orphan.id
   end
 
   test "deactivate turns the rule inactive without touching realized movements" do
@@ -132,6 +163,8 @@ class RecurrencesControllerTest < ActionDispatch::IntegrationTest
   test "deactivate is 404 for an unknown rule and idempotent on an inactive one" do
     post "/recurrences/999999/deactivate.json", headers: @headers, as: :json
     assert_response :not_found
+    assert_equal "application/json", response.media_type
+    assert_equal "not found", response.parsed_body["error"]
 
     @rule.update!(active: false)
     post "/recurrences/#{@rule.id}/deactivate.json", headers: @headers, as: :json
@@ -166,5 +199,22 @@ class RecurrencesControllerTest < ActionDispatch::IntegrationTest
     post "/recurrences/#{@rule.id}/deactivate.json", headers: write_headers, as: :json
     assert_response :success
     assert_equal false, @rule.reload.active?
+  end
+
+  test "recurrences scopes cover masters of both kinds" do
+    transfer_master = Movement.create!(from_account: @from, to_account: @to, user: @user, amount: 200, date: Date.new(2026, 1, 15))
+    transfer_rule = transfer_master.create_recurrence_rule!(rule: { "interval" => 1, "type" => 3, "day_of_month" => 15 }, active: true)
+    _r, token = ApiToken.create_with_token!(@user, name: "rec", scopes: %w[recurrences:read recurrences:update])
+    headers = { authorization: "Bearer #{token}" }
+
+    get recurrences_path, headers: headers, as: :json
+    assert_response :success
+    row = JSON.parse(response.body).find { |r| r["id"] == transfer_rule.id }
+    assert_equal "transfer", row["kind"]
+    assert_equal transfer_master.id, row["master"]["id"]
+
+    post "/recurrences/#{transfer_rule.id}/deactivate.json", headers: headers, as: :json
+    assert_response :success
+    assert_equal false, transfer_rule.reload.active?
   end
 end

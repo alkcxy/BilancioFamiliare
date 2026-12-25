@@ -165,4 +165,48 @@ describe('RecurrencesView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Impossibile caricare le ricorrenze')
   })
+
+  it('shows an error when deactivate fails and clears it on the next success', async () => {
+    mocks.deactivate.mockRejectedValueOnce(new Error('stop failed'))
+    const wrapper = mountView()
+    await flushPromises()
+    const card = wrapper.find('.recurrence-card[data-rule-id="1"]')
+    await card.find('.stop-rule').trigger('click')
+    await card.find('.confirm-yes').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('stop failed')
+
+    await wrapper.find('.recurrence-card[data-rule-id="1"] .confirm-yes').trigger('click')
+    await flushPromises()
+    expect(mocks.deactivate).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).not.toContain('stop failed')
+  })
+
+  it('shows an error when a date action fails', async () => {
+    mocks.opSuppress.mockRejectedValueOnce(new Error('suppress failed'))
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.find('.recurrence-card[data-rule-id="1"] .toggle-details').trigger('click')
+    await wrapper.find('.recurrence-card[data-rule-id="1"] .planned-list li[data-date="2026-07-01"] .date-action').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('suppress failed')
+  })
+
+  it('does not deactivate when the confirmation is cancelled', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    const card = wrapper.find('.recurrence-card[data-rule-id="1"]')
+    await card.find('.stop-rule').trigger('click')
+    await card.find('.confirm-no').trigger('click')
+    await flushPromises()
+    expect(mocks.deactivate).not.toHaveBeenCalled()
+    expect(wrapper.find('.recurrence-card[data-rule-id="1"] .confirm-stop').exists()).toBe(false)
+  })
+
+  it('shows an empty state when there are no active rules', async () => {
+    mocks.index.mockResolvedValue([ROWS[2]])
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Nessuna ricorrenza attiva')
+  })
 })

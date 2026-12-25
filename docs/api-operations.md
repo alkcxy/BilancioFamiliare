@@ -32,6 +32,8 @@ Il token in chiaro viene mostrato **una sola volta**. Scope disponibili:
 | `recurrences:update` | `POST /recurrences/:id/deactivate.json` (interrompe una ricorrenza) |
 | `users:read` | `GET /users.json` |
 
+Gli scope `recurrences:*` coprono le regole di **entrambi** i kind (operazioni e trasferimenti): sono scope trasversali dedicate alla pagina Ricorrenze, distinti da `operations:*` e `transfers:*` che restano validi solo per i rispettivi endpoint di facade.
+
 Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. **Default: solo lettura** (`types:read`, `users:read`, `operations:read`); la scrittura va aggiunta esplicitamente. **Niente scope di cancellazione**: non esiste alcuno scope `*:destroy` — `DELETE` su accounts, transfers, operations (e ogni altra risorsa) risponde sempre **403** per gli API token; la distruzione resta possibile solo con il JWT di sessione.
 
 **Scadenza**: alla creazione si può passare `expires_at` (data `YYYY-MM-DD`, valido fino a fine di quel giorno); senza, il token non scade mai. Un token scaduto risponde **401** come uno revocato. Esempio: `{"name": "AI", "scopes": ["operations:create"], "expires_at": "2027-01-31"}`.
