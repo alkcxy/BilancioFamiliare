@@ -32,7 +32,17 @@ Rails.application.routes.draw do
       get "balance"
     end
   end
-  resources :transfers, only: %i[index show create update destroy]
+  resources :transfers, only: %i[index show create update destroy] do
+    member do
+      post "realize"
+      post "suppress"
+      post "unsuppress"
+    end
+    collection do
+      get "/calendar/:year/:month" => "transfers#calendar_month", :as => :calendar_month, :constraints => { year: /\d{4}/, month: /\d{1,2}/ }
+      get "/calendar/year/:year" => "transfers#calendar_year", :as => :calendar_year, :constraints => { year: /\d{4}/ }
+    end
+  end
   resources :operations do
     member do
       post "realize"

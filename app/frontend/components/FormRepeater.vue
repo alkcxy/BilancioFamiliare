@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import DateHelper from '../../lib/dateHelper'
-import { isoOf, formatDate } from '../../utils/format'
+import DateHelper from '../lib/dateHelper'
+import { isoOf, formatDate } from '../utils/format'
 
 const props = defineProps<{
   date: string
@@ -14,6 +14,9 @@ const props = defineProps<{
   dayOfMonthRepeat: string
   suppressed?: string[]
   realized?: { id: number; date: string }[]
+  realizedLink?: (id: number) => string
+  realizedLabel?: string
+  repeatHint?: string
 }>()
 
 const emit = defineEmits<{
@@ -44,17 +47,25 @@ const wdaysRepeat = [
 
 const PREVIEW_LIMIT = 12
 
+// default preview horizon when the form has no end date: 12 months ahead
+function defaultHorizon(date: string): Date {
+  const d = new Date(date)
+  d.setMonth(d.getMonth() + 12)
+  return d
+}
+
 const allDates = computed(() => {
   if (
     !props.repeat ||
     !props.intervalRepeat ||
     !props.typeRepeat ||
-    !props.lastDateRepeat ||
     !props.date
   ) return []
   try {
     const helper = new DateHelper(props.date)
-    const lastDate = new Date(props.lastDateRepeat)
+    // without an explicit end date the rule repeats until the horizon:
+    // the preview shows the next 12 months, the same forecast horizon
+    const lastDate = props.lastDateRepeat ? new Date(props.lastDateRepeat) : defaultHorizon(props.date)
     return helper.dateRepeatPreview(
       props.intervalRepeat,
       props.typeRepeat,
@@ -95,7 +106,7 @@ const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMI
             Ripeti periodicamente
           </label>
         </div>
-        <small class="text-muted">Se l'operazione si ripete periodicamente spunta il check.</small>
+        <small class="text-muted">{{ repeatHint ?? "Se l'operazione si ripete periodicamente spunta il check." }}</small>
       </div>
     </div>
 
@@ -199,7 +210,7 @@ const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMI
             :value="lastDateRepeat"
             @change="emit('update:lastDateRepeat', ($event.target as HTMLInputElement).value)"
           />
-          <small class="text-muted">Ultima data entro cui può iniziare l'ultima ripetizione.</small>
+          <small class="text-muted">Ultima data entro cui può iniziare l'ultima ripetizione. Senza data fine la regola non scade e l'anteprima mostra i prossimi 12 mesi.</small>
         </div>
       </div>
 
@@ -216,9 +227,9 @@ const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMI
             </span>
           </div>
           <div v-if="realizedList.length" class="mt-1">
-            <small class="text-muted me-1">Operazioni già create:</small>
+            <small class="text-muted me-1">{{ realizedLabel ?? 'Operazioni già create:' }}</small>
             <span v-for="r in realizedList" :key="r.id" class="badge text-bg-success me-1 fw-normal">
-              <router-link :to="`/operations/${r.id}`" class="text-white text-decoration-none">{{ formatDate(r.date) }}</router-link>
+              <router-link :to="realizedLink ? realizedLink(r.id) : `/operations/${r.id}`" class="text-white text-decoration-none">{{ formatDate(r.date) }}</router-link>
             </span>
           </div>
           <div v-if="suppressedDates.length" class="mt-1">

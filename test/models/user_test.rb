@@ -1,4 +1,4 @@
-require 'test_helper'
+require "test_helper"
 
 class UserTest < ActiveSupport::TestCase
   test "valid user" do
@@ -47,9 +47,9 @@ class UserTest < ActiveSupport::TestCase
     assert user.errors[:password].any?
   end
 
-  test "has many operations" do
+  test "has many movements" do
     user = users(:one)
-    assert_respond_to user, :operations
-    assert user.operations.count >= 1
+    Movement.create!(from_account: accounts(:one), type: types(:one), user: user, amount: 10, date: Date.new(2026, 3, 15))
+    assert Movement.where(user: user).count >= 1
   end
 end

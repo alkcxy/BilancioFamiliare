@@ -7,7 +7,8 @@ import { typeService } from '../../services/typeService'
 import { accountService } from '../../services/accountService'
 import { api } from '../../lib/api'
 import { currency } from '../../utils/format'
-import FormRepeater from './FormRepeater.vue'
+import FormRepeater from '../../components/FormRepeater.vue'
+import { useSuppressedDates } from '../../composables/useSuppressedDates'
 import { useAuthStore } from '../../stores/auth'
 import type { Account, SpendingLimitStatus, Type, User } from '../../types'
 
@@ -34,10 +35,6 @@ const note = ref('')
 
 // set when creating from a planned occurrence (edit-and-confirm flow)
 const sourceOperationId = ref<number | null>(null)
-// suppressed occurrence dates of the persisted rule (for the preview)
-const suppressedDates = ref<string[]>([])
-// dates excluded locally while creating, before any rule is persisted
-const createSuppressedDates = ref<string[]>([])
 // already-realized occurrences of the rule (shown as links in the preview)
 const realizedDates = ref<{ id: number; date: string }[]>([])
 
@@ -66,6 +63,11 @@ const availableAccounts = computed(() => {
 })
 const submitted = ref(false)
 const errors = ref<string[]>([])
+
+// recurrence date suppression, shared with the transfer form
+const { createSuppressedDates, suppressedDates, effectiveSuppressedDates, unsuppress, suppressDate } = useSuppressedDates({
+  isEdit, route, sourceId: sourceOperationId, service: operationService, errors,
+})
 
 // spending limit feedback (from the backend spending_limit_status endpoint)
 const limitStatus = ref<SpendingLimitStatus | null>(null)
@@ -259,36 +261,6 @@ onMounted(async () => {
   }
 
 })
-
-const effectiveSuppressedDates = computed(() =>
-  isEdit.value || sourceOperationId.value ? suppressedDates.value : createSuppressedDates.value,
-)
-
-async function ruleDateAction(action: 'suppress' | 'unsuppress', date: string) {
-  const id = isEdit.value ? Number(route.params.id) : sourceOperationId.value
-  if (!id) {
-    if (action === 'suppress') {
-      if (!createSuppressedDates.value.includes(date)) createSuppressedDates.value.push(date)
-    } else {
-      createSuppressedDates.value = createSuppressedDates.value.filter((d) => d !== date)
-    }
-    return
-  }
-  try {
-    const res = await operationService[action](id, date)
-    suppressedDates.value = res.suppressed
-  } catch (e) {
-    errors.value.push(e instanceof Error ? e.message : 'Errore.')
-  }
-}
-
-async function unsuppress(date: string) {
-  await ruleDateAction('unsuppress', date)
-}
-
-async function suppressDate(date: string) {
-  await ruleDateAction('suppress', date)
-}
 
 async function submit() {
   submitted.value = true

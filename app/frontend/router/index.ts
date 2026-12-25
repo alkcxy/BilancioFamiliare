@@ -14,6 +14,7 @@ import AccountMovements from '../views/accounts/AccountMovements.vue'
 import AccountFlows from '../views/accounts/AccountFlows.vue'
 import TransfersList from '../views/transfers/TransfersList.vue'
 import TransferForm from '../views/transfers/TransferForm.vue'
+import TransferShow from '../views/transfers/TransferShow.vue'
 import OperationsList from '../views/operations/OperationsList.vue'
 import OperationShow from '../views/operations/OperationShow.vue'
 import OperationForm from '../views/operations/OperationForm.vue'
@@ -84,6 +85,7 @@ export const router = createRouter({
     { path: '/transfers', component: TransfersList },
     { path: '/transfers/new', component: TransferForm },
     { path: '/transfers/:id/edit', component: TransferForm },
+    { path: '/transfers/:id', component: TransferShow },
   ],
 })
 

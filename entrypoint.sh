@@ -12,7 +12,9 @@ if [ -n "${GEM_MIRROR}" ]; then
 fi
 
 yarn config set "strict-ssl" false -g
-yarn config set registry "http://registry.npmjs.org/"
+# https or yarn 1 invalidates the https resolved URLs of yarn.lock and
+# re-resolves every package to the latest in range on each install
+yarn config set registry "https://registry.npmjs.org/"
 
 echo "--- INSTALLAZIONE GEMME ---"
 export BUNDLE_TIMEOUT=120

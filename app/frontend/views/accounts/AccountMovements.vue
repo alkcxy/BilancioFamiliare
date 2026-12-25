@@ -38,8 +38,8 @@ onMounted(async () => {
             <td>{{ m.date }}</td>
             <td>
               <router-link v-if="m.kind === 'operation'" :to="`/operations/${m.id}`">{{ m.type_name ?? 'Operazione' }}</router-link>
-              <span v-else-if="m.kind === 'transfer'">Trasferimento</span>
-              <span v-else>Aggiustamento</span>
+              <router-link v-else-if="m.kind === 'transfer'" :to="`/transfers/${m.id}`">Trasferimento</router-link>
+              <router-link v-else :to="`/transfers/${m.id}`">Aggiustamento</router-link>
             </td>
             <td :class="m.sign === '+' ? 'text-success' : 'text-danger'">{{ m.sign }}{{ currency(Math.abs(m.amount)) }}</td>
             <td>{{ m.note }}</td>

@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { parseCsv, inferSign } from '../../lib/csvParser'
 import { operationService } from '../../services/operationService'
+import { transferService, type TransferPayload } from '../../services/transferService'
 import { typeService } from '../../services/typeService'
 import { userService } from '../../services/userService'
 import { accountService } from '../../services/accountService'
@@ -27,6 +28,9 @@ const csvRows = ref<string[][]>([])
 const dateCol = ref(0)
 const noteCol = ref(1)
 const amountCol = ref(2)
+const accountCol = ref<number | null>(null)
+const fromCol = ref<number | null>(null)
+const toCol = ref<number | null>(null)
 const showColMapper = ref(false)
 
 // ── Editable row state ──────────────────────────────────────────────────────
@@ -34,13 +38,18 @@ type DuplicateMatch = {
   id: number; amount: number; date: string; note: string; kind: 'probable' | 'possible' | 'contextual'
   sign?: string; type_name?: string | null; user_name?: string | null
 }
-type SavedOperation = { id: number; date: string; note: string; amount: number; sign: string; type: { name: string }; user: { name: string }; action: 'created' | 'updated' }
+type SavedOperation = { id: number; date: string; note: string; amount: number; sign: string; kind: RowKind; type: { name: string } | null; user: { name: string } | null; action: 'created' | 'updated' }
+type RowKind = 'operation' | 'transfer' | 'adjustment'
 type Row = {
   date: string
   note: string
   rawNote: string
+  kind: RowKind
   sign: '+' | '-'
   amount: string
+  accountId: number | null
+  fromAccountId: number | null
+  toAccountId: number | null
   typeId: number | null
   userId: number | null
   selected: boolean
@@ -84,7 +93,6 @@ function closeDuplicateModal() { modalEntry.value = null }
 const globalTypeId = ref<number | null>(null)
 const globalUserId = ref<number | null>(null)
 const sourceAccountId = ref<number | null>(null)
-const sourceAccountName = computed(() => accounts.value.find(a => a.id === sourceAccountId.value)?.name ?? '')
 
 function applyGlobalType() {
   if (globalTypeId.value) rows.value.forEach(r => { if (!r.typeId) r.typeId = globalTypeId.value })
@@ -103,10 +111,53 @@ function matchTypeId(name?: string | null): number | null {
   return types.value.find(t => t.name.toLowerCase() === lower)?.id ?? null
 }
 
-function autoDeselectInternal() {
-  rows.value.forEach(r => {
-    if (/^(da |a )/i.test(r.note.trim())) r.selected = false
-  })
+// match a CSV cell against the own accounts, by IBAN or by name
+function matchAccount(cell: string | undefined): Account | null {
+  const raw = (cell ?? '').trim()
+  if (!raw) return null
+  const lower = raw.toLowerCase()
+  const iban = lower.replace(/\s/g, '')
+  return accounts.value.find(a =>
+    (a.iban && a.iban.replace(/\s/g, '').toLowerCase() === iban) ||
+    a.name.toLowerCase() === lower,
+  ) ?? null
+}
+
+const accountName = (id: number | null) => accounts.value.find(a => a.id === id)?.name ?? ''
+
+// Pre-fill the row kind from the mapped columns and the note. The bank does
+// not know that a bonifico goes to another own account, so every row stays
+// editable: this only sets the initial values.
+// Explicit from/to columns win; then a "da X"/"a X" note naming an own
+// account becomes a transfer between that account and the row account.
+function applyDetection(row: Row, cells?: string[]) {
+  if (cells && fromCol.value !== null && toCol.value !== null) {
+    const from = matchAccount(cells[fromCol.value])
+    const to = matchAccount(cells[toCol.value])
+    if (from && to && from.id !== to.id) {
+      row.kind = 'transfer'
+      row.fromAccountId = from.id
+      row.toAccountId = to.id
+      return
+    }
+  }
+  const m = row.note.trim().match(/^(da|a)\s+(.+)$/i)
+  if (!m) return
+  const other = matchAccount(m[2])
+  if (other && row.accountId && other.id !== row.accountId) {
+    row.kind = 'transfer'
+    if (m[1].toLowerCase() === 'da') {
+      row.fromAccountId = other.id
+      row.toAccountId = row.accountId
+    } else {
+      row.fromAccountId = row.accountId
+      row.toAccountId = other.id
+    }
+    row.selected = true
+    return
+  }
+  // a "da"/"a" note that does not name an own account stays skipped, as before
+  row.selected = false
 }
 
 // ── File handling ───────────────────────────────────────────────────────────
@@ -124,6 +175,9 @@ async function onFile(e: Event) {
   skippedRows.value = []
   skippedOpen.value = false
   showColMapper.value = false
+  accountCol.value = null
+  fromCol.value = null
+  toCol.value = null
 
   if (IMAGE_TYPES.includes(file.type) || file.type === 'application/pdf') {
     await extractWithAI(file)
@@ -137,6 +191,7 @@ async function extractWithAI(file: File) {
   try {
     const form = new FormData()
     form.append('file', file)
+    if (sourceAccountId.value) form.append('account_id', String(sourceAccountId.value))
     const resp = await fetch('/operations/extract.json', {
       method: 'POST',
       headers: { Authorization: `Bearer ${auth.token}` },
@@ -148,21 +203,27 @@ async function extractWithAI(file: File) {
       return
     }
     const extracted: {
-      date: string
+      date: string | null
       note: string
-      sign: '+' | '-'
-      amount: string
-      kind?: 'operation' | 'skip'
+      amount: string | number | null
+      from_account: string | null
+      to_account: string | null
+      kind?: 'operation' | 'transfer' | 'skip'
       type_name?: string | null
     }[] = await resp.json()
 
     skippedRows.value = extracted
       .filter(r => r.kind === 'skip')
       .map(r => ({
-        date: r.date,
+        date: r.date ?? '',
         note: r.note,
-        sign: r.sign,
-        amount: r.amount,
+        rawNote: r.note,
+        kind: 'operation' as RowKind,
+        sign: '-',
+        amount: r.amount == null ? '' : String(r.amount),
+        accountId: sourceAccountId.value,
+        fromAccountId: null,
+        toAccountId: null,
         typeId: null,
         userId: globalUserId.value,
         selected: false,
@@ -170,26 +231,37 @@ async function extractWithAI(file: File) {
         selectedDuplicate: null,
         updateExisting: false,
         checkingDuplicates: false,
-        rawNote: r.note,
       }))
 
+    // The AI returns the account sides directly: two different resolved own
+    // accounts make a transfer, one resolved side makes an operation with the
+    // derived sign, no side falls back to the source account.
     rows.value = extracted
       .filter(r => r.kind !== 'skip')
-      .map(r => ({
-        date: r.date,
-        note: r.note,
-        rawNote: r.note,
-        sign: r.sign,
-        amount: r.amount,
-        typeId: matchTypeId(r.type_name),
-        userId: globalUserId.value,
-        selected: true,
-        duplicates: null,
-        selectedDuplicate: null,
-        updateExisting: false,
-        checkingDuplicates: false,
-      }))
-    autoDeselectInternal()
+      .map(r => {
+        const fromId = matchAccount(r.from_account ?? undefined)?.id ?? null
+        const toId = matchAccount(r.to_account ?? undefined)?.id ?? null
+        const isTransfer = fromId !== null && toId !== null && fromId !== toId
+        const row: Row = {
+          date: r.date ?? '',
+          note: r.note,
+          rawNote: r.note,
+          kind: isTransfer ? 'transfer' : 'operation',
+          sign: toId !== null && fromId === null ? '+' : '-',
+          amount: r.amount == null ? '' : String(r.amount),
+          accountId: fromId ?? toId ?? sourceAccountId.value,
+          fromAccountId: isTransfer ? fromId : null,
+          toAccountId: isTransfer ? toId : null,
+          typeId: matchTypeId(r.type_name),
+          userId: globalUserId.value,
+          selected: true,
+          duplicates: null,
+          selectedDuplicate: null,
+          updateExisting: false,
+          checkingDuplicates: false,
+        }
+        return row
+      })
     await checkDuplicates()
   } catch {
     errors.value.push("Errore di rete durante l'estrazione.")
@@ -210,6 +282,9 @@ function loadCsv(file: File) {
       if (/dat/.test(l)) dateCol.value = i
       else if (/not|desc/.test(l)) noteCol.value = i
       else if (/imp|amou|val/.test(l)) amountCol.value = i
+      else if (/^(da|from|addebito|origine)/.test(l)) fromCol.value = i
+      else if (/^(a\b|to\b|accredito|destinazione)/.test(l)) toCol.value = i
+      else if (/cont|iban|account/.test(l)) accountCol.value = i
     })
     showColMapper.value = true
     buildRowsFromCsv()
@@ -221,12 +296,16 @@ function buildRowsFromCsv() {
   rows.value = csvRows.value.map(r => {
     const raw = r[amountCol.value] ?? ''
     const { sign, amount } = inferSign(raw)
-    return {
+    const row: Row = {
       date: r[dateCol.value] ?? '',
       note: r[noteCol.value] ?? '',
       rawNote: r[noteCol.value] ?? '',
+      kind: 'operation',
       sign,
       amount,
+      accountId: (accountCol.value !== null ? matchAccount(r[accountCol.value]) : null)?.id ?? sourceAccountId.value,
+      fromAccountId: null,
+      toAccountId: null,
       typeId: globalTypeId.value,
       userId: globalUserId.value,
       selected: true,
@@ -235,12 +314,25 @@ function buildRowsFromCsv() {
       updateExisting: false,
       checkingDuplicates: false,
     }
+    applyDetection(row, r)
+    return row
   })
-  autoDeselectInternal()
   scheduleBatchDuplicatesCheck()
 }
 
-watch([dateCol, noteCol, amountCol], buildRowsFromCsv)
+watch([dateCol, noteCol, amountCol, accountCol, fromCol, toCol], buildRowsFromCsv)
+
+// the global account is the fallback for rows without a column value; changing
+// it rebuilds the CSV rows like the column mapper does, and fills the AI rows
+watch(sourceAccountId, () => {
+  if (csvRows.value.length) {
+    buildRowsFromCsv()
+  } else {
+    ;[...rows.value, ...skippedRows.value].forEach(r => {
+      if (r.accountId === null) r.accountId = sourceAccountId.value
+    })
+  }
+})
 
 // ── Duplicate detection ─────────────────────────────────────────────────────
 const _dupTimers = new Map<object, ReturnType<typeof setTimeout>>()
@@ -274,7 +366,7 @@ async function checkDuplicates(triggeringRow?: Row) {
   const eligible = [
     ...rows.value.map((r, i) => ({ source: 'rows' as const, i, row: r })),
     ...skippedRows.value.map((r, i) => ({ source: 'skipped' as const, i, row: r })),
-  ].filter(({ row }) => row.date && row.amount && !row.updateExisting)
+  ].filter(({ row }) => row.date && row.amount && !row.updateExisting && row.kind === 'operation')
 
   if (!eligible.length) return
 
@@ -348,6 +440,20 @@ function onOpUpdateExistingChange(row: Row) {
   }
 }
 
+// the row kind is editable: the bank does not know that a bonifico goes to
+// another own account, so any row can become a transfer or an adjustment
+// (and back) before importing
+function onKindChange(row: Row) {
+  if (row.kind !== 'transfer' && !row.accountId) {
+    row.accountId = row.fromAccountId ?? row.toAccountId
+  }
+  if (row.kind !== 'operation') {
+    row.duplicates = null
+    row.selectedDuplicate = null
+    row.updateExisting = false
+  }
+}
+
 function selectDuplicate(m: DuplicateMatch) {
   if (!modalEntry.value) return
   const row = modalEntry.value.row
@@ -359,46 +465,63 @@ function selectDuplicate(m: DuplicateMatch) {
 // ── Submit ──────────────────────────────────────────────────────────────────
 async function submit() {
   errors.value = []
-  const selectedOps = [
+  const selected = [
     ...rows.value.filter(r => r.selected),
     ...skippedRows.value.filter(r => r.selected),
   ]
 
-  if (!selectedOps.length) {
+  if (!selected.length) {
     errors.value.push('Nessuna riga selezionata.')
     return
   }
-  if (selectedOps.some(r => !r.typeId)) {
+  const ops = selected.filter(r => r.kind === 'operation')
+  const movements = selected.filter(r => r.kind !== 'operation')
+  if (ops.some(r => !r.typeId)) {
     errors.value.push('Alcune operazioni selezionate non hanno una categoria.')
     return
   }
-  if (selectedOps.some(r => !r.userId)) {
-    errors.value.push('Alcune operazioni selezionate non hanno un utente.')
+  if (selected.some(r => !r.userId)) {
+    errors.value.push('Alcune righe selezionate non hanno un utente.')
+    return
+  }
+  if (selected.some(r => !r.date)) {
+    errors.value.push('Alcune righe selezionate non hanno la data.')
+    return
+  }
+  if (selected.some(r => !r.amount || !Number.isFinite(Number.parseFloat(r.amount)) || Number.parseFloat(r.amount) <= 0)) {
+    errors.value.push('Alcune righe selezionate non hanno un importo valido.')
+    return
+  }
+  if (movements.some(r => r.kind === 'transfer' && (!r.fromAccountId || !r.toAccountId || r.fromAccountId === r.toAccountId))) {
+    errors.value.push('Alcuni trasferimenti non hanno due conti diversi.')
+    return
+  }
+  if (movements.some(r => r.kind === 'adjustment' && !r.accountId)) {
+    errors.value.push('Alcuni aggiustamenti non hanno il conto.')
     return
   }
 
   submitting.value = true
   try {
-    const prefix = sourceAccountName.value.trim() ? `${sourceAccountName.value.trim()} ` : ''
     const opPayload = (r: Row) => ({
       date: r.date,
       sign: r.sign,
       amount: parseFloat(r.amount),
       type_id: r.typeId!,
       user_id: r.userId!,
-      account_id: sourceAccountId.value,
-      note: prefix + (r.note || r.rawNote),
+      account_id: r.accountId,
+      note: (accountName(r.accountId).trim() ? `${accountName(r.accountId).trim()} ` : '') + (r.note || r.rawNote),
       raw_note: r.rawNote,
     })
     const allOps: SavedOperation[] = []
 
     // Operations: split create vs update
-    const toCreateOps = selectedOps.filter(r => !(r.updateExisting && r.selectedDuplicate))
-    const toUpdateOps = selectedOps.filter(r => r.updateExisting && r.selectedDuplicate)
+    const toCreateOps = ops.filter(r => !(r.updateExisting && r.selectedDuplicate))
+    const toUpdateOps = ops.filter(r => r.updateExisting && r.selectedDuplicate)
 
     if (toCreateOps.length) {
       const res = await operationService.bulkCreate(toCreateOps.map(opPayload))
-      res.operations.forEach(op => allOps.push({ ...op, action: 'created' }))
+      res.operations.forEach(op => allOps.push({ ...op, kind: 'operation', action: 'created' }))
     }
 
     if (toUpdateOps.length) {
@@ -411,11 +534,41 @@ async function submit() {
         note: op.note ?? '',
         amount: Number(op.amount),
         sign: op.sign,
+        kind: 'operation',
         type: { name: (op as any).type?.name ?? '' },
         user: { name: (op as any).user?.name ?? '' },
         action: 'updated',
       }))
     }
+
+    // Transfers and adjustments go through the transfers endpoint
+    const movementPayload = (r: Row): TransferPayload => {
+      const base = {
+        date: r.date,
+        amount: parseFloat(r.amount),
+        note: r.note || r.rawNote,
+        user_id: r.userId!,
+      }
+      if (r.kind === 'transfer') {
+        return { ...base, from_account_id: r.fromAccountId, to_account_id: r.toAccountId, type_id: r.typeId }
+      }
+      // adjustment: a one-side row; a category would make it an operation
+      return r.sign === '-'
+        ? { ...base, from_account_id: r.accountId, to_account_id: null, type_id: null }
+        : { ...base, from_account_id: null, to_account_id: r.accountId, type_id: null }
+    }
+    const created = await Promise.all(movements.map(r => transferService.post(movementPayload(r))))
+    created.forEach((t, i) => allOps.push({
+      id: t.id,
+      date: t.date,
+      note: t.note ?? '',
+      amount: Number(t.amount),
+      sign: movements[i].kind === 'transfer' ? '↔' : movements[i].sign,
+      kind: movements[i].kind,
+      type: t.type ?? null,
+      user: t.user ?? null,
+      action: 'created',
+    }))
 
     savedResult.value = { operations: allOps }
   } catch {
@@ -432,7 +585,7 @@ const probableCount = computed(() =>
 const possibleCount = computed(() =>
   [...rows.value, ...skippedRows.value].filter(r => r.duplicates?.some(d => d.kind === 'possible') && !r.duplicates.some(d => d.kind === 'probable')).length)
 const importLabel = computed(() => {
-  return `${selectedCount.value} operazioni`
+  return `${selectedCount.value} movimenti`
 })
 const hasAnything = computed(() =>
   rows.value.length > 0 || skippedRows.value.length > 0)
@@ -442,7 +595,12 @@ defineExpose({
   skippedRows,
   skippedOpen,
   modalEntry,
-  autoDeselectInternal,
+  sourceAccountId,
+  accountCol,
+  fromCol,
+  toCol,
+  applyDetection,
+  onKindChange,
   checkDuplicates,
   scheduleDuplicatesCheck,
   onOpUpdateExistingChange,
@@ -535,12 +693,45 @@ defineExpose({
           </select>
         </div>
       </div>
-      <div class="row mb-3">
+      <div class="row mb-2">
         <label for="col-amount" class="col-sm-2 col-form-label">Importo</label>
         <div class="col-sm-4">
           <select id="col-amount" v-model.number="amountCol" class="form-control">
             <option v-for="(h, i) in headers" :key="i" :value="i">{{ h }}</option>
           </select>
+        </div>
+      </div>
+      <div class="row mb-2">
+        <label for="col-account" class="col-sm-2 col-form-label">Conto</label>
+        <div class="col-sm-4">
+          <select id="col-account" v-model.number="accountCol" class="form-control">
+            <option :value="null">— nessuna —</option>
+            <option v-for="(h, i) in headers" :key="i" :value="i">{{ h }}</option>
+          </select>
+        </div>
+        <div class="col-sm-6 col-form-label">
+          <small class="text-muted">Riconosciuto per nome o IBAN; se vuoto vale il conto qui sotto.</small>
+        </div>
+      </div>
+      <div class="row mb-2">
+        <label for="col-from" class="col-sm-2 col-form-label">Da conto</label>
+        <div class="col-sm-4">
+          <select id="col-from" v-model.number="fromCol" class="form-control">
+            <option :value="null">— nessuna —</option>
+            <option v-for="(h, i) in headers" :key="i" :value="i">{{ h }}</option>
+          </select>
+        </div>
+      </div>
+      <div class="row mb-3">
+        <label for="col-to" class="col-sm-2 col-form-label">A conto</label>
+        <div class="col-sm-4">
+          <select id="col-to" v-model.number="toCol" class="form-control">
+            <option :value="null">— nessuna —</option>
+            <option v-for="(h, i) in headers" :key="i" :value="i">{{ h }}</option>
+          </select>
+        </div>
+        <div class="col-sm-6 col-form-label">
+          <small class="text-muted">Con Da e A valorizzati la riga diventa un trasferimento.</small>
         </div>
       </div>
     </template>
@@ -591,8 +782,10 @@ defineExpose({
                     :indeterminate="rows.some(r => r.selected) && !rows.every(r => r.selected)"
                     @change="rows.forEach(r => r.selected = ($event.target as HTMLInputElement).checked)" />
                 </th>
+                <th>Tipo</th>
                 <th>Data</th>
                 <th>Nota</th>
+                <th>Conti</th>
                 <th style="width:4rem">Segno</th>
                 <th style="width:7rem">Importo</th>
                 <th>Categoria</th>
@@ -605,31 +798,58 @@ defineExpose({
                   <input type="checkbox" class="form-check-input" v-model="row.selected" />
                 </td>
                 <td>
+                  <select v-model="row.kind" class="form-control form-control-sm" @change="() => onKindChange(row)">
+                    <option value="operation">Operazione</option>
+                    <option value="transfer">Trasferimento</option>
+                    <option value="adjustment">Aggiustamento</option>
+                  </select>
+                </td>
+                <td>
                   <input v-model="row.date" type="date" class="form-control form-control-sm"
                     @change="() => scheduleDuplicatesCheck(row)" />
+                  <span v-if="!row.date" class="badge bg-warning text-dark mt-1">data mancante</span>
                 </td>
                 <td>
                   <input v-model="row.note" type="text" class="form-control form-control-sm" />
                   <input type="hidden" :value="row.rawNote" />
                 </td>
                 <td>
-                  <select v-model="row.sign" class="form-control form-control-sm"
+                  <template v-if="row.kind === 'transfer'">
+                    <select v-model.number="row.fromAccountId" class="form-control form-control-sm mb-1">
+                      <option :value="null">— da —</option>
+                      <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+                    </select>
+                    <select v-model.number="row.toAccountId" class="form-control form-control-sm">
+                      <option :value="null">— a —</option>
+                      <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+                    </select>
+                  </template>
+                  <select v-else v-model.number="row.accountId" class="form-control form-control-sm">
+                    <option :value="null">—</option>
+                    <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+                  </select>
+                </td>
+                <td>
+                  <select v-if="row.kind !== 'transfer'" v-model="row.sign" class="form-control form-control-sm"
                     :class="row.sign === '-' ? 'text-danger' : 'text-success'">
                     <option value="-">−</option>
                     <option value="+">+</option>
                   </select>
+                  <span v-else class="text-muted">↔</span>
                 </td>
                 <td>
                   <input v-model="row.amount" type="number" step="0.01" min="0"
                     class="form-control form-control-sm" @change="() => scheduleDuplicatesCheck(row)" />
+                  <span v-if="!row.amount" class="badge bg-warning text-dark mt-1">importo mancante</span>
                 </td>
                 <td>
-                  <select v-model.number="row.typeId" class="form-control form-control-sm"
+                  <select v-if="row.kind !== 'adjustment'" v-model.number="row.typeId" class="form-control form-control-sm"
                     @change="() => scheduleDuplicatesCheck(row)">
                     <option :value="null">—</option>
                     <option v-for="t in types" :key="t.id" :value="t.id">{{ t.name }}</option>
                   </select>
-                  <small v-if="row.date" class="d-block mt-1 d-flex align-items-center gap-2 flex-wrap">
+                  <span v-else class="text-muted small">non ammessa</span>
+                  <small v-if="row.kind === 'operation' && row.date" class="d-block mt-1 d-flex align-items-center gap-2 flex-wrap">
                     <template v-if="row.duplicates?.length || row.selectedDuplicate">
                       <span v-if="row.duplicates?.some(d => d.kind === 'probable')" class="badge bg-warning text-dark">
                         Probabile duplicato<span v-if="row.duplicates!.length > 1"> ({{ row.duplicates!.length }})</span>
@@ -774,12 +994,12 @@ defineExpose({
     <template v-if="savedResult">
       <div class="alert alert-success mt-3">
         Importazione completata:
-        <strong>{{ savedResult.operations.length }} operazioni</strong>
-        salvate.
+        <strong>{{ savedResult.operations.length }} movimenti</strong>
+        salvati.
       </div>
 
       <template v-if="savedResult.operations.length">
-        <h5>Operazioni salvate</h5>
+        <h5>Movimenti salvati</h5>
         <table class="table table-sm table-bordered mb-3">
           <thead class="table-light">
             <tr><th>Data</th><th>Nota</th><th>Importo</th><th>Categoria</th><th>Utente</th><th>Azione</th><th></th></tr>
@@ -789,16 +1009,16 @@ defineExpose({
               <td>{{ op.date }}</td>
               <td>{{ op.note }}</td>
               <td :class="op.sign === '-' ? 'text-danger' : 'text-success'">
-                {{ op.sign === '-' ? '−' : '+' }}{{ currency(op.amount) }}
+                {{ op.sign === '↔' ? '↔' : op.sign === '-' ? '−' : '+' }}{{ currency(op.amount) }}
               </td>
-              <td>{{ op.type?.name }}</td>
-              <td>{{ op.user?.name }}</td>
+              <td>{{ op.type?.name ?? '—' }}</td>
+              <td>{{ op.user?.name ?? '—' }}</td>
               <td>
                 <span :class="op.action === 'updated' ? 'badge bg-warning text-dark' : 'badge bg-success'">
                   {{ op.action === 'updated' ? 'aggiornata' : 'creata' }}
                 </span>
               </td>
-              <td><router-link :to="`/operations/${op.id}`">dettaglio</router-link></td>
+              <td><router-link :to="op.kind === 'operation' ? `/operations/${op.id}` : `/transfers/${op.id}`">dettaglio</router-link></td>
             </tr>
           </tbody>
         </table>

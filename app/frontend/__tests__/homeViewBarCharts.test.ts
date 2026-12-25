@@ -92,7 +92,7 @@ describe('HomeView monthly per-type charts', () => {
     await flushPromises()
 
     // initial load: current year, no type filter
-    expect(chartDataMock).toHaveBeenCalledWith([currentYear], undefined)
+    expect(chartDataMock).toHaveBeenCalledWith([currentYear], undefined, undefined, false)
 
     // select the year in FilterYears so the chart cards render
     wrapper.findComponent(FilterYears).vm.$emit('changed', [currentYear])
@@ -111,13 +111,13 @@ describe('HomeView monthly per-type charts', () => {
     wrapper.findComponent(FilterTypes).vm.$emit('changed', [typeA])
     await sleep(400)
     await flushPromises()
-    expect(chartDataMock).toHaveBeenCalledWith([currentYear], [1])
+    expect(chartDataMock).toHaveBeenCalledWith([currentYear], [1], undefined, false)
 
     // clearing the filter reloads without type_ids
     wrapper.findComponent(FilterTypes).vm.$emit('changed', [])
     await sleep(400)
     await flushPromises()
-    expect(chartDataMock).toHaveBeenLastCalledWith([currentYear], undefined)
+    expect(chartDataMock).toHaveBeenLastCalledWith([currentYear], undefined, undefined, false)
     wrapper.unmount()
   })
 })

@@ -10,7 +10,9 @@
 #  updated_at   :datetime         not null
 #
 class RecurrenceRule < ApplicationRecord
-  belongs_to :operation
+  # The column keeps its legacy name (operation_id) because the ids of the
+  # copied operations are preserved in movements; it now points at movements.
+  belongs_to :movement, foreign_key: :operation_id, optional: true
 
   # on MariaDB t.json is LONGTEXT + json_valid check: serialize is what makes
   # the attribute round-trip as JSON through the text column

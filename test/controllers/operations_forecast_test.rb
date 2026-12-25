@@ -7,7 +7,11 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
   end
 
   def create_op(sign:, amount:, type:, date:, user: @user)
-    Operation.create!(sign: sign, amount: amount, type_id: type.id, user_id: user.id, account_id: accounts(:one).id, date: date)
+    if sign == "-"
+      Movement.create!(from_account: accounts(:one), to_account: nil, type: type, user: user, amount: amount, date: date)
+    else
+      Movement.create!(from_account: nil, to_account: accounts(:one), type: type, user: user, amount: amount, date: date)
+    end
   end
 
   test "GET /operations/forecast.json requires auth and returns 12 months with balance vs avg income" do
@@ -16,7 +20,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
     assert_equal "application/json", response.media_type
 
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_in = Type.create!(name: "Stipendio", income: true)
       type_rent = Type.create!(name: "Affitto")
@@ -59,7 +63,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
 
   test "future year calendar includes planned occurrences flagged, current year does not" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_a = Type.create!(name: "Affitto")
       master = create_op(sign: "-", amount: 800, type: type_a, date: Date.new(2026, 1, 1))
@@ -89,7 +93,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
 
   test "future month calendar includes planned occurrences flagged, past month does not" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_a = Type.create!(name: "Affitto")
       master = create_op(sign: "-", amount: 800, type: type_a, date: Date.new(2026, 1, 1))
@@ -115,7 +119,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
 
   test "future month period_summary includes planned in totals, past month stays real-only" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_in = Type.create!(name: "Stipendio", income: true)
       type_a = Type.create!(name: "Affitto")
@@ -146,7 +150,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
 
   test "spending_vs_income current_month exposes planned occurrences of the current month without changing totals" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_in = Type.create!(name: "Stipendio", income: true)
       type_a = Type.create!(name: "Affitto")
@@ -170,7 +174,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
 
   test "forecast blends the historical average toward the monthly limit instead of dropping it" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_in = Type.create!(name: "Stipendio", income: true)
       type_food = Type.create!(name: "Alimentari", spending_roof: 100)
@@ -192,7 +196,7 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
 
   test "forecast keeps the full average when it is below the limit" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_in = Type.create!(name: "Stipendio", income: true)
       type_food = Type.create!(name: "Alimentari", spending_roof: 500)
@@ -208,9 +212,82 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "forecast extras count uncategorized adjustments and investment transfers" do
+    travel_to Date.new(2026, 6, 15) do
+      Movement.delete_all
+      RecurrenceRule.delete_all
+      bank = accounts(:one)
+      cash = accounts(:cash)
+      invest = Account.create!(name: "Moneyfarm", kind: "investment",
+                               opening_date: Date.new(2020, 1, 1), opening_balance: 1000)
+      type_in = Type.create!(name: "Stipendio", income: true)
+      type_food = Type.create!(name: "Alimentari")
+      (0..11).each do |i|
+        Movement.create!(from_account: nil, to_account: bank, type: type_in, user: @user,
+                         amount: 1200, date: Date.new(2026, 6, 10) - i.months)
+      end
+      # uncategorized history inside the trailing window
+      Movement.create!(from_account: bank, to_account: nil, user: @user, amount: 120, date: Date.new(2026, 6, 3))
+      Movement.create!(from_account: nil, to_account: bank, user: @user, amount: 60, date: Date.new(2026, 6, 4))
+      Movement.create!(from_account: bank, to_account: invest, user: @user, amount: 300, date: Date.new(2026, 5, 10))
+      Movement.create!(from_account: invest, to_account: bank, user: @user, amount: 90, date: Date.new(2026, 4, 10))
+      # internal transfer between spendable accounts: never counts
+      Movement.create!(from_account: bank, to_account: cash, user: @user, amount: 999, date: Date.new(2026, 3, 10))
+      # categorized investment transfer: counts in its type bucket, not in the extras
+      Movement.create!(from_account: bank, to_account: invest, type: type_food, user: @user, amount: 500, date: Date.new(2026, 2, 10))
+      # orphan adjustment with stored sign
+      Movement.create!(from_account: nil, to_account: nil, sign: "-", user: @user, amount: 30, date: Date.new(2026, 1, 15))
+      # recurring masters: excluded from the historical average, projected via the rule
+      versamento = Movement.create!(from_account: bank, to_account: invest, user: @user, amount: 200, date: Date.new(2026, 6, 1))
+      versamento.create_recurrence_rule!(rule: { "interval" => 1, "type" => 3, "day_of_month" => 1, "last_date" => nil }, active: true)
+      aggiustamento = Movement.create!(from_account: bank, to_account: nil, user: @user, amount: 30, date: Date.new(2026, 6, 5))
+      aggiustamento.create_recurrence_rule!(rule: { "interval" => 1, "type" => 3, "day_of_month" => 5, "last_date" => nil }, active: true)
+
+      get "/operations/forecast.json", headers: @headers, as: :json
+      assert_response :success
+      months = JSON.parse(response.body)["months"]
+      june = months.first
+      spending = june["extra"]["spending"].index_by { |e| e["key"] }
+      income = june["extra"]["income"].index_by { |e| e["key"] }
+
+      # (120 adjustment + 30 orphan) / 12; june recurrence is the master itself
+      assert_equal 12.5, spending["adjustments_out"]["average"].to_f
+      assert_equal 30.0, spending["adjustments_out"]["recurrence"].to_f
+      assert_equal 42.5, spending["adjustments_out"]["amount"].to_f
+      assert_equal 25.0, spending["investment_out"]["average"].to_f
+      assert_equal 200.0, spending["investment_out"]["recurrence"].to_f
+      assert_equal 225.0, spending["investment_out"]["amount"].to_f
+      assert_equal 5.0, income["adjustments_in"]["average"].to_f
+      assert_equal 0.0, income["adjustments_in"]["recurrence"].to_f
+      assert_equal 7.5, income["investment_in"]["average"].to_f
+      assert_equal 7.5, income["investment_in"]["amount"].to_f
+
+      # only the four extra buckets exist: no internal, no categorized rows
+      keys = (june["extra"]["spending"] + june["extra"]["income"]).map { |e| e["key"] }.sort
+      assert_equal %w[adjustments_in adjustments_out investment_in investment_out], keys
+
+      # totals absorb the extras
+      by_type_total = june["by_type"].sum { |e| e["amount"].to_f }
+      extra_spend = june["extra"]["spending"].sum { |e| e["amount"].to_f }
+      assert_equal (by_type_total + extra_spend).round(2), june["total"].to_f
+      assert_equal 1212.5, june["income"].to_f
+      assert_equal 1212.5, june["income_averages"].to_f
+      assert_equal 0.0, june["income_recurrences"].to_f
+      assert_equal (june["income"].to_f - june["total"].to_f).round(2), june["balance"].to_f
+
+      # july recurrences come from the planned occurrences of the rules
+      july = months[1]
+      july_spending = july["extra"]["spending"].index_by { |e| e["key"] }
+      assert_equal 30.0, july_spending["adjustments_out"]["recurrence"].to_f
+      assert_equal 200.0, july_spending["investment_out"]["recurrence"].to_f
+      assert_equal 42.5, july_spending["adjustments_out"]["amount"].to_f
+      assert_equal 225.0, july_spending["investment_out"]["amount"].to_f
+    end
+  end
+
   test "cached month list invalidates when a recurrence rule changes" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       RecurrenceRule.delete_all
       type_a = Type.create!(name: "Affitto")
 
@@ -227,6 +304,38 @@ class OperationsForecastTest < ActionDispatch::IntegrationTest
       planned = JSON.parse(response.body).select { |o| o["planned"] == true }
       assert_equal 1, planned.size
       assert_equal "2026-07-01", planned.first["date"]
+    end
+  end
+
+  test "forecast buckets follow the null-side precedence on investment accounts" do
+    travel_to Date.new(2026, 6, 15) do
+      Movement.delete_all
+      RecurrenceRule.delete_all
+      invest = Account.create!(name: "Moneyfarm", kind: "investment",
+                               opening_date: Date.new(2020, 1, 1), opening_balance: 1000)
+      # a categorized income anchors the trailing window on the current month
+      type_in = Type.create!(name: "Stipendio", income: true)
+      Movement.create!(from_account: nil, to_account: accounts(:one), type: type_in, user: @user,
+                       amount: 1200, date: Date.new(2026, 6, 10))
+      # uncategorized: money leaving the investment toward null is an exit
+      Movement.create!(from_account: invest, to_account: nil, user: @user, amount: 120, date: Date.new(2026, 6, 3))
+      # uncategorized: money entering the investment from null is an entrance
+      Movement.create!(from_account: nil, to_account: invest, user: @user, amount: 60, date: Date.new(2026, 6, 4))
+
+      get "/operations/forecast.json", headers: @headers, as: :json
+      assert_response :success
+      june = JSON.parse(response.body)["months"].first
+      spending = june["extra"]["spending"].index_by { |e| e["key"] }
+      income = june["extra"]["income"].index_by { |e| e["key"] }
+
+      # 120 / 12 in the exit bucket, not among the investment withdrawals
+      assert_not_nil spending["adjustments_out"]
+      assert_equal 10.0, spending["adjustments_out"]["average"].to_f
+      assert_nil spending["investment_out"]
+      assert_nil income["investment_in"]
+      # 60 / 12 in the entrance bucket
+      assert_not_nil income["adjustments_in"]
+      assert_equal 5.0, income["adjustments_in"]["average"].to_f
     end
   end
 end

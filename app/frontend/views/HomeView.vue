@@ -6,6 +6,7 @@ import { operationService } from '../services/operationService'
 import { accountService } from '../services/accountService'
 import { MONTHS } from '../utils/months'
 import { currency } from '../utils/format'
+import { UNCATEGORIZED_TRANSFERS_TYPE_ID } from '../utils/operationsGrouping'
 import FilterYears from './FilterYears.vue'
 import FilterTypes from './FilterTypes.vue'
 import MonthSpendingTop from '../components/MonthSpendingTop.vue'
@@ -56,8 +57,9 @@ async function loadSummary() {
 
 async function loadCharts() {
   const years = selectedYears.value.length ? selectedYears.value : [currentYear]
-  const typeIds = selectedTypes.value
-  charts.value = await operationService.chartData(years, typeIds.length ? typeIds : undefined)
+  const typeIds = selectedTypes.value.filter((id) => id !== UNCATEGORIZED_TRANSFERS_TYPE_ID)
+  const uncategorized = selectedTypes.value.includes(UNCATEGORIZED_TRANSFERS_TYPE_ID)
+  charts.value = await operationService.chartData(years, typeIds.length ? typeIds : undefined, undefined, uncategorized)
 }
 
 async function loadAccountsSummary() {

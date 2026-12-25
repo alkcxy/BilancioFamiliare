@@ -4,15 +4,15 @@ class OperationsChartDataPerDayTest < ActionDispatch::IntegrationTest
   setup do
     @user = users(:one)
     @headers = auth_headers(@user)
-    Operation.delete_all
+    Movement.delete_all
     @t_a = Type.create!(name: "Spesa A")
     @t_in = Type.create!(name: "Stipendio")
-    Operation.create!(sign: "-", amount: 100, type_id: @t_a.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 3, 3))
-    Operation.create!(sign: "-", amount: 50, type_id: @t_a.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 3, 3))
-    Operation.create!(sign: "-", amount: 70, type_id: @t_a.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 3, 31))
-    Operation.create!(sign: "+", amount: 1000, type_id: @t_in.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 3, 1))
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: @t_a, user: @user, amount: 100, date: Date.new(2026, 3, 3))
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: @t_a, user: @user, amount: 50, date: Date.new(2026, 3, 3))
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: @t_a, user: @user, amount: 70, date: Date.new(2026, 3, 31))
+    Movement.create!(from_account: nil, to_account: accounts(:one), type: @t_in, user: @user, amount: 1000, date: Date.new(2026, 3, 1))
     # same day but another month: must not leak into March
-    Operation.create!(sign: "-", amount: 999, type_id: @t_a.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 4, 3))
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: @t_a, user: @user, amount: 999, date: Date.new(2026, 4, 3))
   end
 
   test "chart_data with month returns the per-calendar-day totals for that month" do

@@ -1,6 +1,6 @@
-# Validates and normalizes the input for creating an Operation. Shared by the
-# AI HTTP endpoint and the MCP tool, so validation messages stay identical.
-# `raw` can be an ActionController::Parameters or a plain Hash.
+# Validates and normalizes the input for creating an operation movement.
+# Shared by the AI HTTP endpoint and the MCP tool, so validation messages
+# stay identical. `raw` can be an ActionController::Parameters or a plain Hash.
 class OperationInput
   MAX_AMOUNT = 9_999_999_999.99
   PERMITTED_KEYS = %w[amount type sign date account user note].freeze
@@ -17,11 +17,18 @@ class OperationInput
     @error ||= amount_error || type_error || user_error || sign_error || date_error || account_error || {}
   end
 
+  # Movement-ready attributes: the sign maps onto the sides via the shared
+  # mapper; a missing account is an orphan movement that keeps the stored sign.
   def attributes
-    {
-      sign: sign_value, amount: amount_value, note: @raw[:note].presence, date: date_value,
-      type: type_value, user: user_value, account: account_value
+    attrs = {
+      amount: amount_value, note: @raw[:note].presence, date: date_value,
+      type: type_value, user: user_value
     }
+    from_id, to_id, stored_sign = Movement.sides_for(sign_value, account_value&.id)
+    attrs[:from_account_id] = from_id
+    attrs[:to_account_id] = to_id
+    attrs[:sign] = stored_sign
+    attrs
   end
 
   private

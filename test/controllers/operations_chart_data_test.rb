@@ -8,14 +8,14 @@ class OperationsChartDataTest < ActionDispatch::IntegrationTest
 
   test "chart_data returns per-year, per-month and per-day aggregates plus saldo_today" do
     travel_to Date.new(2026, 6, 15) do
-      Operation.delete_all
+      Movement.delete_all
       t_a = Type.create!(name: "Spesa A")
       t_in = Type.create!(name: "Stipendio")
-      Operation.create!(sign: "-", amount: 100, type_id: t_a.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2025, 3, 10))
-      Operation.create!(sign: "-", amount: 300, type_id: t_a.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 10))
-      Operation.create!(sign: "-", amount: 200, type_id: t_a.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 12))
-      Operation.create!(sign: "+", amount: 1000, type_id: t_in.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
-      Operation.create!(sign: "+", amount: 900, type_id: t_in.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 20)) # future: not in saldo_today
+      Movement.create!(from_account: accounts(:one), to_account: nil, type: t_a, user: @user, amount: 100, date: Date.new(2025, 3, 10))
+      Movement.create!(from_account: accounts(:one), to_account: nil, type: t_a, user: @user, amount: 300, date: Date.new(2026, 6, 10))
+      Movement.create!(from_account: accounts(:one), to_account: nil, type: t_a, user: @user, amount: 200, date: Date.new(2026, 6, 12))
+      Movement.create!(from_account: nil, to_account: accounts(:one), type: t_in, user: @user, amount: 1000, date: Date.new(2026, 6, 1))
+      Movement.create!(from_account: nil, to_account: accounts(:one), type: t_in, user: @user, amount: 900, date: Date.new(2026, 6, 20)) # future: not in saldo_today
 
       get chart_data_operations_path(years: "2025,2026"), headers: @headers, as: :json
       assert_response :success
@@ -54,14 +54,14 @@ class OperationsChartDataTest < ActionDispatch::IntegrationTest
   end
 
   test "chart_data per_month_by_sign datasets carry a distinct background_color per type from CHART_COLORS" do
-    Operation.delete_all
+    Movement.delete_all
     t_a = Type.create!(name: "Spesa A")
     t_b = Type.create!(name: "Spesa B")
     t_in = Type.create!(name: "Stipendio")
-    Operation.create!(sign: "-", amount: 100, type_id: t_a.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2025, 3, 10))
-    Operation.create!(sign: "-", amount: 200, type_id: t_a.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 10))
-    Operation.create!(sign: "-", amount: 50, type_id: t_b.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 11))
-    Operation.create!(sign: "+", amount: 1000, type_id: t_in.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 1))
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: t_a, user: @user, amount: 100, date: Date.new(2025, 3, 10))
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: t_a, user: @user, amount: 200, date: Date.new(2026, 6, 10))
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: t_b, user: @user, amount: 50, date: Date.new(2026, 6, 11))
+    Movement.create!(from_account: nil, to_account: accounts(:one), type: t_in, user: @user, amount: 1000, date: Date.new(2026, 6, 1))
 
     get chart_data_operations_path(years: "2025,2026"), headers: @headers, as: :json
     assert_response :success
@@ -76,7 +76,7 @@ class OperationsChartDataTest < ActionDispatch::IntegrationTest
     colors = ds2026.map { |d| d["background_color"] }
     assert_equal 2, colors.size
     assert_equal colors.uniq, colors, "expected a distinct background_color per type"
-    colors.each { |c| assert_includes Operation::CHART_COLORS, c }
+    colors.each { |c| assert_includes Movement::CHART_COLORS, c }
 
     a2026 = ds2026.find { |d| d["label"] == "Spesa A" }
     a2025 = ds2025.find { |d| d["label"] == "Spesa A" }
@@ -86,15 +86,15 @@ class OperationsChartDataTest < ActionDispatch::IntegrationTest
     in_year = entrate["by_year"].find { |y| y["year"] == "2026" }
     in_ds = in_year["data"]["datasets"]
     assert_equal 1, in_ds.size
-    assert_includes Operation::CHART_COLORS, in_ds[0]["background_color"]
+    assert_includes Movement::CHART_COLORS, in_ds[0]["background_color"]
   end
 
   test "chart_data applies the type_ids filter to the monthly datasets" do
-    Operation.delete_all
+    Movement.delete_all
     t_a = Type.create!(name: "Spesa A")
     t_b = Type.create!(name: "Spesa B")
-    Operation.create!(sign: "-", amount: 100, type_id: t_a.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 10))
-    Operation.create!(sign: "-", amount: 50, type_id: t_b.id, user_id: @user.id, account_id: accounts(:one).id, date: Date.new(2026, 6, 11))
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: t_a, user: @user, amount: 100, date: Date.new(2026, 6, 10))
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: t_b, user: @user, amount: 50, date: Date.new(2026, 6, 11))
 
     get chart_data_operations_path(years: "2026", type_ids: t_b.id.to_s), headers: @headers, as: :json
     assert_response :success
@@ -106,5 +106,49 @@ class OperationsChartDataTest < ActionDispatch::IntegrationTest
 
     uscite = json["per_year"]["datasets"].find { |d| d["label"] == "Uscite" }
     assert_equal [50.0], uscite["data"].map(&:to_f)
+  end
+
+  test "chart_data with uncategorized includes null-category rows under Senza categoria" do
+    Movement.delete_all
+    t_a = Type.create!(name: "Spesa A")
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: t_a, user: @user, amount: 100, date: Date.new(2026, 6, 10))
+    Movement.create!(from_account: accounts(:one), to_account: nil, user: @user, amount: 40, date: Date.new(2026, 6, 11))
+    Movement.create!(from_account: nil, to_account: accounts(:one), user: @user, amount: 25, date: Date.new(2026, 6, 12))
+
+    # without the flag the uncategorized rows stay out (current default)
+    get chart_data_operations_path(years: "2026"), headers: @headers, as: :json
+    json = JSON.parse(response.body)
+    uscite = json["per_year"]["datasets"].find { |d| d["label"] == "Uscite" }
+    assert_equal [100.0], uscite["data"].map(&:to_f)
+
+    # with the flag alone only the uncategorized rows are selected, like the
+    # table does with the sentinel filter alone
+    get chart_data_operations_path(years: "2026", uncategorized: 1), headers: @headers, as: :json
+    json = JSON.parse(response.body)
+    uscite = json["per_year"]["datasets"].find { |d| d["label"] == "Uscite" }
+    entrate = json["per_year"]["datasets"].find { |d| d["label"] == "Entrate" }
+    assert_equal [40.0], uscite["data"].map(&:to_f)
+    assert_equal [25.0], entrate["data"].map(&:to_f)
+    per_day = json["per_day_by_sign"].find { |c| c["cat"] == "Uscite" }
+    assert_includes per_day["data"]["labels"], "Senza categoria"
+    assert_not_includes per_day["data"]["labels"], "Spesa A"
+  end
+
+  test "chart_data combines type_ids with the uncategorized flag" do
+    Movement.delete_all
+    t_a = Type.create!(name: "Spesa A")
+    t_b = Type.create!(name: "Spesa B")
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: t_a, user: @user, amount: 100, date: Date.new(2026, 6, 10))
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: t_b, user: @user, amount: 70, date: Date.new(2026, 6, 10))
+    Movement.create!(from_account: accounts(:one), to_account: nil, user: @user, amount: 40, date: Date.new(2026, 6, 11))
+
+    get chart_data_operations_path(years: "2026", type_ids: t_a.id, uncategorized: 1), headers: @headers, as: :json
+    json = JSON.parse(response.body)
+    uscite = json["per_year"]["datasets"].find { |d| d["label"] == "Uscite" }
+    assert_equal [140.0], uscite["data"].map(&:to_f) # Spesa A 100 + uncategorized 40, Spesa B excluded
+    per_day = json["per_day_by_sign"].find { |c| c["cat"] == "Uscite" }
+    assert_includes per_day["data"]["labels"], "Spesa A"
+    assert_includes per_day["data"]["labels"], "Senza categoria"
+    assert_not_includes per_day["data"]["labels"], "Spesa B"
   end
 end

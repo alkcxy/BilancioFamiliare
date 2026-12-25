@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
-import FormRepeater from '../views/operations/FormRepeater.vue'
+import FormRepeater from '../components/FormRepeater.vue'
 
 // badge text includes the exclude-button glyph
 const badgeDates = (wrapper: ReturnType<typeof mount>) =>
@@ -66,6 +66,14 @@ describe('FormRepeater date preview', () => {
     expect(excludeBtn.exists()).toBe(true)
     await excludeBtn.trigger('click')
     expect(wrapper.emitted('suppress')).toEqual([['2026-02-15']])
+  })
+
+  it('shows a 12-month preview when no end date is set', () => {
+    const wrapper = mount(FormRepeater, { props: { ...baseProps, lastDateRepeat: '' } })
+    const badges = badgeDates(wrapper)
+    expect(badges).toHaveLength(12)
+    expect(badges[0]).toBe('15/02/2026')
+    expect(badges[11]).toBe('15/01/2027')
   })
 
   it('caps long previews with a "+N altre" note', () => {

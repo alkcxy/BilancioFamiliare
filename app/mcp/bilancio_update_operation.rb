@@ -20,21 +20,25 @@ class BilancioUpdateOperation < BilancioTool
 
   class << self
     def call(**args)
-      op = Operation.find_by(id: parse_integer(args[:id]))
+      op = Movement.operations.find_by(id: parse_integer(args[:id]))
       return error_response("operazione non trovata: #{args[:id]}") if op.nil?
 
       attrs = {}
       error = assign_amount(attrs, args, :amount, max: OperationInput::MAX_AMOUNT, positive: true) ||
               assign_date(attrs, args, :date) ||
               assign_type(attrs, args, :type) ||
-              assign_account(attrs, args, :account, as: :account_id, error_label: "conto non trovato") ||
               assign_user(attrs, args, :user)
       return error_response(error) if error
 
-      if args.key?(:sign)
-        return error_response("segno non valido: #{args[:sign].inspect}") unless %w[+ -].include?(args[:sign])
+      # account and sign map onto the movement sides via the shared mapper
+      if args.key?(:account) || args.key?(:sign)
+        account = args.key?(:account) ? find_account(args[:account]) : op.account
+        return error_response("conto non trovato: #{args[:account]}") if args.key?(:account) && account.nil?
 
-        attrs[:sign] = args[:sign]
+        sign = args[:sign].presence || op.sign
+        return error_response("segno non valido: #{args[:sign].inspect}") if args.key?(:sign) && !%w[+ -].include?(sign)
+
+        attrs[:from_account_id], attrs[:to_account_id], attrs[:sign] = Movement.sides_for(sign, account&.id)
       end
       attrs[:note] = args[:note] if args.key?(:note)
 

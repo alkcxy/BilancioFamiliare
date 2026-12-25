@@ -27,7 +27,7 @@ class BilancioAddOperation < BilancioTool
       input = OperationInput.new(args, current_user: user)
       return error_response(input.error.values.flatten.join("; ")) unless input.error.empty?
 
-      operation = Operation.new(input.attributes)
+      operation = Movement.new(input.attributes)
       return error_response(operation.errors.full_messages.join("; ")) unless operation.save
 
       text = "Operazione registrata: id #{operation.id}, #{operation.date} " \

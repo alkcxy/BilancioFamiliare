@@ -20,7 +20,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       before = JSON.parse(response.body)["accounts"].find { |a| a["id"] == account.id }["balance"]
       assert_equal 1000.0, before
 
-      op = Operation.create!(sign: "-", amount: 50, type_id: type.id, user_id: @user.id, account_id: account.id, date: Date.new(2026, 6, 10))
+      op = Movement.create!(from_account_id: account.id, amount: 50, type_id: type.id, user_id: @user.id, date: Date.new(2026, 6, 10))
       # fixtures carry ~now timestamps: bump the stamp so the cache key changes
       op.update_column(:updated_at, Time.current + 60)
 
@@ -52,7 +52,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   test "index json includes last_activity_at per account (last operation/transfer date, opening_date as fallback)" do
     account = Account.create!(name: "Broker test", kind: "investment", opening_balance: 0, opening_date: Date.new(2026, 1, 1))
     type = Type.create!(name: "Versamento test")
-    Operation.create!(sign: "+", amount: 100, type: type, user_id: @user.id, account_id: account.id, date: Date.new(2026, 5, 20))
+    Movement.create!(to_account_id: account.id, amount: 100, type: type, user_id: @user.id, date: Date.new(2026, 5, 20))
     fresh = Account.create!(name: "Broker nuovo", kind: "investment", opening_balance: 5000, opening_date: Date.current)
 
     get accounts_path, headers: @headers, as: :json
@@ -220,9 +220,8 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "IT02L0542811101000000000011", @account.iban
   end
 
-  test "should destroy account, nullify linked operations and touch them so caches/broadcasts refresh" do
-    op = operations(:one)
-    op.update_column(:account_id, @account.id)
+  test "should destroy account, turn linked movements into orphans and touch them so caches/broadcasts refresh" do
+    op = Movement.create!(from_account: @account, type: types(:one), user: @user, amount: 10, date: Date.new(2026, 3, 15))
     old_updated_at = op.updated_at
     # travel forward so updated_at (second precision in the DB) is always greater
     travel_to(1.minute.from_now) do
@@ -232,6 +231,8 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       assert_response :no_content
     end
     assert_nil op.reload.account_id
+    assert op.reload.orphan?
+    assert_equal "-", op.reload.sign # the direction survives as stored sign
     assert op.updated_at > old_updated_at
   end
 
@@ -294,7 +295,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
   test "balance endpoint excludes a transfer when except_transfer_id is given" do
     @account.update!(opening_balance: 1000, opening_date: Date.new(2027, 1, 1))
-    t = Transfer.create!(to_account: @account, amount: 50, date: Date.new(2027, 1, 6), user: @user, note: "aggiustamento")
+    t = Movement.create!(to_account: @account, amount: 50, date: Date.new(2027, 1, 6), user: @user, note: "aggiustamento")
     get balance_account_path(@account), params: { as_of: "2027-01-06" }, headers: @headers, as: :json
     assert_equal 1050, JSON.parse(response.body)["balance"].to_f
     get balance_account_path(@account), params: { as_of: "2027-01-06", except_transfer_id: t.id }, headers: @headers, as: :json
@@ -331,9 +332,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     a = Account.create!(name: "Banca A", kind: "bank", opening_balance: 10_000, opening_date: Date.new(2026, 1, 1))
     b = Account.create!(name: "Contanti B", kind: "cash", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
     u = users(:one)
-    Transfer.create!(from_account: a, to_account: b, amount: 100, date: Date.new(2026, 3, 5), user: u, note: "t1")
-    Transfer.create!(from_account: a, to_account: b, amount: 50, date: Date.new(2026, 3, 6), user: u, note: "t2")
-    Transfer.create!(from_account: b, to_account: a, amount: 30, date: Date.new(2026, 3, 7), user: u, note: "t3")
+    Movement.create!(from_account: a, to_account: b, amount: 100, date: Date.new(2026, 3, 5), user: u, note: "t1")
+    Movement.create!(from_account: a, to_account: b, amount: 50, date: Date.new(2026, 3, 6), user: u, note: "t2")
+    Movement.create!(from_account: b, to_account: a, amount: 30, date: Date.new(2026, 3, 7), user: u, note: "t3")
 
     get flows_accounts_path(year: 2026, month: 3), headers: @headers, as: :json
     assert_response :success
@@ -349,10 +350,10 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     b = Account.create!(name: "Broker B", kind: "investment", opening_balance: 0, opening_date: Date.new(2026, 1, 1), allow_negative: true)
     u = users(:one)
     type = Type.create!(name: "Stipendio")
-    Operation.create!(sign: "+", amount: 1000, type_id: type.id, user_id: u.id, account_id: a.id, date: Date.new(2026, 3, 1))
-    Operation.create!(sign: "-", amount: 200, type_id: type.id, user_id: u.id, account_id: a.id, date: Date.new(2026, 3, 2))
-    Transfer.create!(from_account: a, to_account: b, amount: 300, date: Date.new(2026, 3, 5), user: u, note: "giro")
-    Transfer.create!(from_account: nil, to_account: b, amount: 70, date: Date.new(2026, 3, 6), user: u, note: "adj in")
+    Movement.create!(to_account_id: a.id, amount: 1000, type_id: type.id, user_id: u.id, date: Date.new(2026, 3, 1))
+    Movement.create!(from_account_id: a.id, amount: 200, type_id: type.id, user_id: u.id, date: Date.new(2026, 3, 2))
+    Movement.create!(from_account: a, to_account: b, amount: 300, date: Date.new(2026, 3, 5), user: u, note: "giro")
+    Movement.create!(from_account: nil, to_account: b, amount: 70, date: Date.new(2026, 3, 6), user: u, note: "adj in")
 
     get flows_accounts_path(year: 2026, month: 3), headers: @headers, as: :json
     assert_response :success
@@ -375,8 +376,8 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     a = Account.create!(name: "Banca A", kind: "bank", opening_balance: 10_000, opening_date: Date.new(2026, 1, 1))
     b = Account.create!(name: "Contanti B", kind: "cash", opening_balance: 1000, opening_date: Date.new(2026, 1, 1))
     u = users(:one)
-    Transfer.create!(from_account: a, to_account: b, amount: 100, date: Date.new(2026, 3, 5), user: u, note: "marzo")
-    Transfer.create!(from_account: a, to_account: b, amount: 40, date: Date.new(2026, 7, 5), user: u, note: "luglio")
+    Movement.create!(from_account: a, to_account: b, amount: 100, date: Date.new(2026, 3, 5), user: u, note: "marzo")
+    Movement.create!(from_account: a, to_account: b, amount: 40, date: Date.new(2026, 7, 5), user: u, note: "luglio")
 
     get flows_accounts_path(year: 2026, month: 3), headers: @headers, as: :json
     assert_equal 100.0, JSON.parse(response.body)["between_accounts"].first["amount"]
@@ -412,8 +413,8 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     a = Account.create!(name: "Banca A", kind: "bank", opening_balance: 10_000, opening_date: Date.new(2026, 1, 1))
     u = users(:one)
     type = Type.create!(name: "Spesa")
-    Operation.create!(sign: "-", amount: 100, type_id: type.id, user_id: u.id, account_id: a.id, date: Date.new(2026, 3, 5))
-    Operation.create!(sign: "-", amount: 40, type_id: type.id, user_id: u.id, account_id: a.id, date: Date.new(2026, 7, 5))
+    Movement.create!(from_account_id: a.id, amount: 100, type_id: type.id, user_id: u.id, date: Date.new(2026, 3, 5))
+    Movement.create!(from_account_id: a.id, amount: 40, type_id: type.id, user_id: u.id, date: Date.new(2026, 7, 5))
 
     get flows_accounts_path(year: 2026, month: 3), headers: @headers, as: :json
     ra = response.parsed_body["per_account"].find { |r| r["account_id"] == a.id }
@@ -428,7 +429,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     Account.destroy_all
     a = Account.create!(name: "Banca A", kind: "bank", opening_balance: 10_000, opening_date: Date.new(2026, 1, 1))
     u = users(:one)
-    Transfer.create!(from_account: a, to_account: nil, amount: 25, date: Date.new(2026, 3, 5), user: u, note: "adj out")
+    Movement.create!(from_account: a, to_account: nil, amount: 25, date: Date.new(2026, 3, 5), user: u, note: "adj out")
 
     get flows_accounts_path(year: 2026, month: 3), headers: @headers, as: :json
     assert_response :success
@@ -443,10 +444,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     a = Account.create!(name: "Banca A", kind: "bank", opening_balance: 10_000, opening_date: Date.new(2026, 1, 1))
     u = users(:one)
     type = Type.create!(name: "Spesa")
-    Operation.create!(sign: "-", amount: 100, type_id: type.id, user_id: u.id, account_id: a.id, date: Date.new(2026, 3, 5))
-    # account_id becomes nil only via dependent: :nullify on account destroy
-    orphan = Operation.create!(sign: "-", amount: 999, type_id: type.id, user_id: u.id, account_id: a.id, date: Date.new(2026, 3, 6))
-    orphan.update_column(:account_id, nil)
+    Movement.create!(from_account_id: a.id, amount: 100, type_id: type.id, user_id: u.id, date: Date.new(2026, 3, 5))
+    # orphan operation: both sides nil, the direction lives in the stored sign
+    Movement.create!(from_account: nil, to_account: nil, sign: "-", amount: 999, type_id: type.id, user_id: u.id, date: Date.new(2026, 3, 6))
 
     get flows_accounts_path(year: 2026, month: 3), headers: @headers, as: :json
     ra = response.parsed_body["per_account"].find { |r| r["account_id"] == a.id }
@@ -458,7 +458,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     a = Account.create!(name: "Banca A", kind: "bank", opening_balance: 10_000, opening_date: Date.new(2026, 1, 1))
     u = users(:one)
     type = Type.create!(name: "Spesa")
-    Operation.create!(sign: "-", amount: 100, type_id: type.id, user_id: u.id, account_id: a.id, date: Date.new(2026, 3, 5))
+    Movement.create!(from_account_id: a.id, amount: 100, type_id: type.id, user_id: u.id, date: Date.new(2026, 3, 5))
 
     get flows_accounts_path(year: 2026), headers: @headers, as: :json
     assert_response :success
@@ -488,7 +488,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     cash = Account.create!(name: "Contanti test", kind: "cash", opening_balance: 200, opening_date: Date.new(2026, 1, 1))
     broker = Account.create!(name: "Broker test", kind: "investment", opening_balance: 5000, opening_date: Date.new(2026, 1, 1))
     type = Type.create!(name: "Spesa test")
-    Operation.create!(sign: "-", amount: 50, type_id: type.id, user_id: @user.id, account_id: bank.id, date: Date.new(2026, 6, 10))
+    Movement.create!(from_account_id: bank.id, amount: 50, type_id: type.id, user_id: @user.id, date: Date.new(2026, 6, 10))
     [bank, cash, broker]
   end
 end

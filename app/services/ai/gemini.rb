@@ -1,15 +1,15 @@
-require 'net/http'
-require 'json'
+require "net/http"
+require "json"
 
 module Ai
   class Gemini
-    MODEL = 'gemini-2.5-flash'
+    DEFAULT_MODEL = "gemini-2.5-flash".freeze
 
     def extract_transactions(base64_data, content_type, prompt)
-      api_key = ENV['GOOGLE_AI_API_KEY']
-      raise AiProvider::MissingApiKeyError, 'GOOGLE_AI_API_KEY is not set' if api_key.blank?
+      api_key = ENV["GOOGLE_AI_API_KEY"].presence
+      raise AiProvider::MissingApiKeyError, "GOOGLE_AI_API_KEY is not set" if api_key.blank?
 
-      uri = URI("https://generativelanguage.googleapis.com/v1beta/models/#{MODEL}:generateContent")
+      uri = URI("https://generativelanguage.googleapis.com/v1beta/models/#{model}:generateContent")
       http = Net::HTTP.new(uri.host, uri.port)
       http.use_ssl = true
       http.verify_mode = OpenSSL::SSL::VERIFY_NONE
@@ -17,8 +17,8 @@ module Ai
       http.open_timeout = 30
 
       req = Net::HTTP::Post.new(uri)
-      req['Content-Type'] = 'application/json'
-      req['x-goog-api-key'] = api_key
+      req["Content-Type"] = "application/json"
+      req["x-goog-api-key"] = api_key
       req.body = {
         contents: [{
           parts: [
@@ -32,22 +32,30 @@ module Ai
       res = begin
         http.request(req)
       rescue Net::ReadTimeout
-        raise 'Gemini request timed out after 600s'
+        raise "Gemini request timed out after 600s"
       end
       data = begin
         JSON.parse(res.body)
       rescue JSON::ParserError
         raise "Gemini returned an invalid response (HTTP #{res.code})" unless res.is_a?(Net::HTTPSuccess)
+
         {}
       end
 
-      error_msg = data.dig('error', 'message')
+      error_msg = data.dig("error", "message")
       Rails.logger.error("[Ai::Gemini] API error: #{error_msg}") if error_msg
       raise error_msg || "Gemini error (HTTP #{res.code})" unless res.is_a?(Net::HTTPSuccess)
 
-      raw = data.dig('candidates', 0, 'content', 'parts', 0, 'text').to_s
-      raise 'Gemini returned an empty response' if raw.strip.empty?
-      raw.strip.gsub(/\A```(?:json)?\s*|\s*```\z/, '')
+      raw = data.dig("candidates", 0, "content", "parts", 0, "text").to_s
+      raise "Gemini returned an empty response" if raw.strip.empty?
+
+      raw.strip.gsub(/\A```(?:json)?\s*|\s*```\z/, "")
+    end
+
+    private
+
+    def model
+      ENV["AI_MODEL"].presence || DEFAULT_MODEL
     end
   end
 end

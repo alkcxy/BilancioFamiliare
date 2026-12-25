@@ -26,8 +26,8 @@ Il token in chiaro viene mostrato **una sola volta**. Scope disponibili:
 | `types:read` | `GET /types.json` |
 | `accounts:create` / `accounts:update` | `POST /accounts.json`, `PATCH /accounts/:id.json` |
 | `accounts:read` | `GET /accounts.json`, `GET /accounts/:id.json`, `GET /accounts/summary.json`, `GET /accounts/flows.json`, `GET /accounts/:id/movements.json`, `GET /accounts/:id/balance.json` |
-| `transfers:create` / `transfers:update` | `POST /transfers.json`, `PATCH /transfers/:id.json` |
-| `transfers:read` | `GET /transfers.json`, `GET /transfers/:id.json` |
+| `transfers:create` / `transfers:update` | `POST /transfers.json`, `PATCH /transfers/:id.json`, `POST /transfers/:id/realize`, `suppress`, `unsuppress` |
+| `transfers:read` | `GET /transfers.json`, `GET /transfers/:id.json`, `GET /transfers/calendar/:year/:month.json`, `GET /transfers/calendar/year/:year.json` |
 | `users:read` | `GET /users.json` |
 
 Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. **Default: solo lettura** (`types:read`, `users:read`, `operations:read`); la scrittura va aggiunta esplicitamente. **Niente scope di cancellazione**: non esiste alcuno scope `*:destroy` — `DELETE` su accounts, transfers, operations (e ogni altra risorsa) risponde sempre **403** per gli API token; la distruzione resta possibile solo con il JWT di sessione.

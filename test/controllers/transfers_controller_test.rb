@@ -11,7 +11,7 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index is paginated" do
-    35.times { |i| Transfer.create!(from_account: @bank, to_account: @cash, amount: 1, date: Date.new(2027, 1, 1) + i.days, user: @user, note: "t#{i}") }
+    35.times { |i| Movement.create!(from_account: @bank, to_account: @cash, amount: 1, date: Date.new(2027, 1, 1) + i.days, user: @user, note: "t#{i}") }
     get transfers_path, headers: @headers, as: :json
     assert_response :success
     json = JSON.parse(response.body)
@@ -21,16 +21,19 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create with valid params returns 201" do
-    assert_difference("Transfer.count") do
+    assert_difference("Movement.count") do
       post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @cash.id, amount: 200, date: "2027-01-05", note: "prelievo" } }, headers: @headers, as: :json
     end
     assert_response :created
-    assert_equal 200, JSON.parse(response.body)["amount"].to_f
+    body = JSON.parse(response.body)
+    assert_instance_of Float, body["amount"]
+    assert_equal 200, body["amount"]
   end
 
-  test "create with from == to returns 422" do
+  test "create with from == to returns 422 on to_account_id" do
     post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @bank.id, amount: 10, date: "2027-01-05" } }, headers: @headers, as: :json
     assert_response :unprocessable_content
+    assert response.parsed_body.key?("to_account_id")
   end
 
   test "create with amount <= 0 returns 422" do
@@ -38,22 +41,26 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
   end
 
-  test "create with both accounts null returns 422" do
+  test "create with both accounts null returns 422 on base" do
     post transfers_path, params: { transfer: { amount: 10, date: "2027-01-05" } }, headers: @headers, as: :json
     assert_response :unprocessable_content
+    assert_includes response.parsed_body["base"].join, "serve almeno un conto, una categoria o un segno"
   end
 
-  test "adjustment without note returns 422, with note is 201" do
-    post transfers_path, params: { transfer: { to_account_id: @bank.id, amount: 50, date: "2027-01-06" } }, headers: @headers, as: :json
-    assert_response :unprocessable_content
+  test "adjustment without note is 201: the note is optional everywhere" do
+    assert_difference("Movement.count") do
+      post transfers_path, params: { transfer: { to_account_id: @bank.id, amount: 50, date: "2027-01-06" } }, headers: @headers, as: :json
+    end
+    assert_response :created
     post transfers_path, params: { transfer: { to_account_id: @bank.id, amount: 50, date: "2027-01-06", note: "aggiustamento saldo" } }, headers: @headers, as: :json
     assert_response :created
   end
 
-  test "normal transfer without note returns 422 with a note error, with note is 201" do
-    post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @cash.id, amount: 50, date: "2027-01-06" } }, headers: @headers, as: :json
-    assert_response :unprocessable_content
-    assert_includes response.parsed_body["note"], "obbligatoria"
+  test "normal transfer without note is 201: the note is optional everywhere" do
+    assert_difference("Movement.count") do
+      post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @cash.id, amount: 50, date: "2027-01-06" } }, headers: @headers, as: :json
+    end
+    assert_response :created
     post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @cash.id, amount: 50, date: "2027-01-06", note: "giroconto" } }, headers: @headers, as: :json
     assert_response :created
   end
@@ -61,14 +68,15 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
   test "transfer that would overdraw the from account returns 422 without allow_negative" do
     post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @cash.id, amount: 5000, date: "2027-01-05", note: "troppo" } }, headers: @headers, as: :json
     assert_response :unprocessable_content
+    assert_includes response.parsed_body["from_account_id"].join, "saldo del conto di uscita insufficiente"
   end
 
   test "update and destroy work" do
-    t = Transfer.create!(from_account: @bank, to_account: @cash, amount: 100, date: Date.new(2027, 1, 5), user: @user, note: "x")
+    t = Movement.create!(from_account: @bank, to_account: @cash, amount: 100, date: Date.new(2027, 1, 5), user: @user, note: "x")
     patch transfer_path(t), params: { transfer: { note: "y" } }, headers: @headers, as: :json
     assert_response :success
     assert_equal "y", t.reload.note
-    assert_difference("Transfer.count", -1) do
+    assert_difference("Movement.count", -1) do
       delete transfer_path(t), headers: @headers, as: :json
     end
     assert_response :no_content
@@ -80,11 +88,11 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create adjustment from target_balance above the current balance enters the account" do
-    assert_difference("Transfer.count") do
+    assert_difference("Movement.count") do
       post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: 1120.50, date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
     end
     assert_response :created
-    t = Transfer.order(:id).last
+    t = Movement.order(:id).last
     assert t.adjustment?
     assert_equal 120.50, t.amount.to_f
     assert_equal @bank.id, t.to_account_id
@@ -95,7 +103,7 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
   test "create adjustment from target_balance below the current balance leaves the account" do
     post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: 940, date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
     assert_response :created
-    t = Transfer.order(:id).last
+    t = Movement.order(:id).last
     assert_equal 60, t.amount.to_f
     assert_equal @bank.id, t.from_account_id
     assert_nil t.to_account_id
@@ -103,7 +111,7 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "target_balance equal to the current balance returns 422 and creates nothing" do
-    assert_no_difference("Transfer.count") do
+    assert_no_difference("Movement.count") do
       post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: 1000, date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
     end
     assert_response :unprocessable_content
@@ -111,7 +119,7 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "target_balance must be numeric" do
-    assert_no_difference("Transfer.count") do
+    assert_no_difference("Movement.count") do
       post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: "abc", date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
     end
     assert_response :unprocessable_content
@@ -119,23 +127,22 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "target_balance requires an existing account_id" do
-    assert_no_difference("Transfer.count") do
+    assert_no_difference("Movement.count") do
       post transfers_path, params: { transfer: { account_id: 0, target_balance: 1000, date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
     end
     assert_response :unprocessable_content
     assert response.parsed_body.key?("account_id")
   end
 
-  test "adjustment from target_balance still requires a note" do
-    assert_no_difference("Transfer.count") do
+  test "adjustment from target_balance does not require a note" do
+    assert_difference("Movement.count") do
       post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: 1100, date: "2027-01-05" } }, headers: @headers, as: :json
     end
-    assert_response :unprocessable_content
-    assert_includes response.parsed_body["note"], "obbligatoria"
+    assert_response :created
   end
 
   test "target_balance below zero on an account without allow_negative returns 422" do
-    assert_no_difference("Transfer.count") do
+    assert_no_difference("Movement.count") do
       post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: -50, date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
     end
     assert_response :unprocessable_content
@@ -144,7 +151,7 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
 
   test "target_balance NaN or Infinity returns 422, not 500" do
     %w[NaN Infinity 1e999 10000000000000].each do |raw|
-      assert_no_difference("Transfer.count") do
+      assert_no_difference("Movement.count") do
         post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: raw, date: "2027-01-05", note: "aggiustamento" } }, headers: @headers, as: :json
       end
       assert_response :unprocessable_content, "expected 422 for #{raw}"
@@ -153,14 +160,14 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "target_balance without date returns 422 and creates nothing" do
-    assert_no_difference("Transfer.count") do
+    assert_no_difference("Movement.count") do
       post transfers_path, params: { transfer: { account_id: @bank.id, target_balance: 1100, note: "aggiustamento" } }, headers: @headers, as: :json
     end
     assert_response :unprocessable_content
   end
 
   test "update adjustment from target_balance excludes the adjustment itself from the reference balance" do
-    t = Transfer.create!(to_account: @bank, amount: 50, date: Date.new(2027, 1, 6), user: @user, note: "aggiustamento")
+    t = Movement.create!(to_account: @bank, amount: 50, date: Date.new(2027, 1, 6), user: @user, note: "aggiustamento")
     patch transfer_path(t), params: { transfer: { account_id: @bank.id, target_balance: 1200, date: "2027-01-06", note: "agg 2" } }, headers: @headers, as: :json
     assert_response :success
     t.reload
@@ -172,7 +179,7 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "update adjustment from target_balance can flip the direction" do
-    t = Transfer.create!(to_account: @bank, amount: 50, date: Date.new(2027, 1, 6), user: @user, note: "aggiustamento")
+    t = Movement.create!(to_account: @bank, amount: 50, date: Date.new(2027, 1, 6), user: @user, note: "aggiustamento")
     patch transfer_path(t), params: { transfer: { account_id: @bank.id, target_balance: 980, date: "2027-01-06", note: "agg 3" } }, headers: @headers, as: :json
     assert_response :success
     t.reload
@@ -196,7 +203,7 @@ class AccountsBalanceTest < ActionDispatch::IntegrationTest
 
   test "summary returns per-account balances, total and cash balance" do
     travel_to Date.new(2027, 6, 1) do
-      Transfer.create!(from_account: @bank, to_account: @cash, amount: 200, date: Date.new(2027, 1, 5), user: @user, note: "prelievo")
+      Movement.create!(from_account: @bank, to_account: @cash, amount: 200, date: Date.new(2027, 1, 5), user: @user, note: "prelievo")
       get summary_accounts_path, headers: @headers, as: :json
       assert_response :success
       json = JSON.parse(response.body)
@@ -218,12 +225,53 @@ class AccountsBalanceTest < ActionDispatch::IntegrationTest
 
   test "movements lists operations and transfers on the account" do
     type = types(:one)
-    Operation.create!(sign: "-", amount: 100, type: type, user: @user, date: Date.new(2027, 1, 5), account: @bank)
-    Transfer.create!(from_account: @bank, to_account: @cash, amount: 200, date: Date.new(2027, 1, 6), user: @user, note: "prelievo")
+    Movement.create!(from_account: @bank, to_account: nil, amount: 100, type: type, user: @user, date: Date.new(2027, 1, 5))
+    Movement.create!(from_account: @bank, to_account: @cash, amount: 200, date: Date.new(2027, 1, 6), user: @user, note: "prelievo")
+    Movement.create!(to_account: @bank, amount: 30, date: Date.new(2027, 1, 7), user: @user, note: "aggiustamento")
     get movements_account_path(@bank), headers: @headers, as: :json
     assert_response :success
-    kinds = JSON.parse(response.body)["movements"].map { |m| m["kind"] }
+    rows = JSON.parse(response.body)["movements"]
+    kinds = rows.map { |m| m["kind"] }
     assert_includes kinds, "operation"
     assert_includes kinds, "transfer"
+    assert_includes kinds, "adjustment"
+    operation = rows.find { |m| m["kind"] == "operation" }
+    assert_equal(-100.0, operation["amount"].to_f)
+    assert_equal "-", operation["sign"]
+    assert_equal type.name, operation["type_name"]
+    transfer = rows.find { |m| m["kind"] == "transfer" }
+    assert_equal(-200.0, transfer["amount"].to_f)
+    adjustment = rows.find { |m| m["kind"] == "adjustment" }
+    assert_equal 30.0, adjustment["amount"].to_f
+    assert_equal "+", adjustment["sign"]
+  end
+
+  test "create transfer with a category keeps it and stays a transfer" do
+    type = types(:one)
+    post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @cash.id, amount: 200, date: "2027-01-05", note: "investimento", type_id: type.id } }, headers: @headers, as: :json
+    assert_response :created
+    movement = Movement.order(:id).last
+    assert_equal type.id, movement.type_id
+    assert movement.transfer?
+    json = JSON.parse(response.body)
+    assert_equal type.id, json["type_id"]
+  end
+
+  test "create accepts user_id and defaults to the current user without it" do
+    other = users(:two)
+    post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @cash.id, amount: 200, date: "2027-01-05", user_id: other.id } }, headers: @headers, as: :json
+    assert_response :created
+    assert_equal other.id, Movement.order(:id).last.user_id
+
+    post transfers_path, params: { transfer: { from_account_id: @bank.id, to_account_id: @cash.id, amount: 100, date: "2027-01-06" } }, headers: @headers, as: :json
+    assert_response :created
+    assert_equal @user.id, Movement.order(:id).last.user_id
+  end
+
+  test "update with the same from and to account answers 422 and changes nothing" do
+    transfer = Movement.create!(from_account: @bank, to_account: @cash, amount: 100, date: Date.new(2027, 1, 5), user: @user, note: "prelievo")
+    patch transfer_path(transfer), params: { transfer: { to_account_id: @bank.id } }, headers: @headers, as: :json
+    assert_response :unprocessable_content
+    assert_equal @cash.id, transfer.reload.to_account_id
   end
 end

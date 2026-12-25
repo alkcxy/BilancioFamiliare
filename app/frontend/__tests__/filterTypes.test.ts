@@ -52,4 +52,29 @@ describe('FilterTypes', () => {
     expect(store.selectedTypeIds).toEqual([2])
     expect(wrapper.emitted('changed')?.at(-1)).toEqual([[typeB]])
   })
+
+  it('shows the uncategorized transfers checkbox only with the prop and keeps it in the payload', async () => {
+    const plain = mount(FilterTypes)
+    await flushPromises()
+    expect(plain.find('#t-uncategorized-transfers').exists()).toBe(false)
+    plain.unmount()
+
+    const wrapper = mount(FilterTypes, { props: { withUncategorizedTransfers: true } })
+    await flushPromises()
+    const box = wrapper.find('#t-uncategorized-transfers')
+    expect(box.exists()).toBe(true)
+
+    await box.setValue(true)
+    const store = useTypeFilterStore()
+    expect(store.selectedTypeIds).toEqual([-1])
+    const first = wrapper.emitted('changed')?.at(-1)?.[0] as Type[]
+    expect(first.map((t) => t.id)).toEqual([-1])
+
+    // toggling a category afterwards must not drop the sentinel from the payload
+    await wrapper.find('#t1').setValue(true)
+    expect([...store.selectedTypeIds].sort((a, b) => a - b)).toEqual([-1, 1])
+    const second = wrapper.emitted('changed')?.at(-1)?.[0] as Type[]
+    expect(second.map((t) => t.id).sort((a, b) => a - b)).toEqual([-1, 1])
+    wrapper.unmount()
+  })
 })

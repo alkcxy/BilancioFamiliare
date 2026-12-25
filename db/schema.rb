@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_20_054028) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_093835) do
   create_table "accounts", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.string "name", null: false
     t.datetime "created_at", null: false
@@ -38,6 +38,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_054028) do
     t.datetime "expires_at"
     t.index ["token_digest"], name: "index_api_tokens_on_token_digest", unique: true
     t.index ["user_id"], name: "index_api_tokens_on_user_id"
+  end
+
+  create_table "movements", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+    t.bigint "from_account_id"
+    t.bigint "to_account_id"
+    t.bigint "type_id"
+    t.bigint "user_id", null: false
+    t.decimal "amount", precision: 12, scale: 2, null: false
+    t.date "date", null: false
+    t.integer "year", null: false
+    t.integer "month", null: false
+    t.integer "day", null: false
+    t.text "note"
+    t.text "raw_note"
+    t.bigint "source_movement_id"
+    t.string "sign"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["date"], name: "index_movements_on_date"
+    t.index ["from_account_id"], name: "index_movements_on_from_account_id"
+    t.index ["month"], name: "index_movements_on_month"
+    t.index ["source_movement_id", "date"], name: "index_movements_on_source_movement_id_and_date", unique: true
+    t.index ["to_account_id"], name: "index_movements_on_to_account_id"
+    t.index ["type_id"], name: "index_movements_on_type_id"
+    t.index ["user_id"], name: "index_movements_on_user_id"
+    t.index ["year"], name: "index_movements_on_year"
   end
 
   create_table "operations", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
@@ -145,11 +171,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_054028) do
 
   add_foreign_key "accounts", "users"
   add_foreign_key "api_tokens", "users", on_delete: :cascade
-  add_foreign_key "operations", "accounts"
-  add_foreign_key "operations", "types"
-  add_foreign_key "operations", "users"
-  add_foreign_key "recurrence_rules", "operations"
-  add_foreign_key "transfers", "accounts", column: "from_account_id"
-  add_foreign_key "transfers", "accounts", column: "to_account_id"
-  add_foreign_key "transfers", "users"
+  add_foreign_key "movements", "accounts", column: "from_account_id"
+  add_foreign_key "movements", "accounts", column: "to_account_id"
+  add_foreign_key "movements", "types"
+  add_foreign_key "movements", "users"
 end

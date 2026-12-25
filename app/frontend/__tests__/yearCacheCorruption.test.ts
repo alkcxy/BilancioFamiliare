@@ -11,6 +11,13 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { year: '2026', month: '3' } }),
 }))
 
+vi.mock('../services/transferService', () => ({
+  transferService: {
+    calendarMonth: vi.fn().mockResolvedValue([]),
+    calendarYear: vi.fn().mockResolvedValue([]),
+  },
+}))
+
 vi.mock('../services/typeService', () => ({
   typeService: { getList: () => Promise.resolve([]) },
 }))

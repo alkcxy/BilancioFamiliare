@@ -21,11 +21,21 @@ export interface OperationAccount {
   description?: string | null
 }
 
+// Cash direction computed by the backend (Movement.direction_of): income is
+// money entering from null, cost is money leaving toward null, invested is
+// spendable toward an investment account, disinvested the way back, internal
+// any flow between own accounts that crosses no perimeter.
+export type Direction = 'income' | 'cost' | 'invested' | 'disinvested' | 'internal'
+
 export interface Operation {
   id: number
   note: string
   sign: '+' | '-'
   amount: number
+  // net signed amount computed by the backend (Movement.signed_amount):
+  // costs positive, refunds negative, internal giroconti zero
+  signed_amount: number
+  direction: Direction
   type_id: number
   user_id: number
   account_id: number | null
@@ -140,6 +150,7 @@ export interface Transfer {
   id: number
   from_account_id: number | null
   to_account_id: number | null
+  type_id: number | null
   adjustment: boolean
   amount: number
   date: string
@@ -150,8 +161,41 @@ export interface Transfer {
   from_account: { id: number; name: string; kind: AccountKind } | null
   to_account: { id: number; name: string; kind: AccountKind } | null
   user: { id: number; name: string } | null
+  type?: { id: number; name: string } | null
+  source_movement_id?: number | null
   created_at: string
   updated_at: string
+  repeat?: number
+  interval_repeat?: number | null
+  type_repeat?: string
+  week_repeat?: string
+  wday_repeat?: string
+  day_of_month_repeat?: string
+  last_date_repeat?: string
+  suppressed?: string[]
+  realized?: { id: number; date: string }[]
+}
+
+export interface CalendarTransfer {
+  id: number | null
+  date: string
+  year: number
+  month: number
+  day: number
+  amount: number
+  note: string | null
+  adjustment: boolean
+  sign?: string | null
+  direction: Direction
+  // net signed amount computed by the backend (Movement.signed_amount):
+  // costs positive, refunds negative, internal giroconti zero
+  signed_amount: number
+  from_account: { id: number; name: string; kind: AccountKind } | null
+  to_account: { id: number; name: string; kind: AccountKind } | null
+  user?: { id: number; name: string } | null
+  type?: { id: number; name: string } | null
+  planned?: boolean
+  master_id?: number
 }
 
 export interface AccountSummaryRow {
@@ -287,6 +331,7 @@ export interface SpendingLimitStatus {
   avg_month: number
   limit: { amount: number; from: string } | null
   roof: number | null
+  direction: Direction
 }
 
 export interface CablePayload {
@@ -346,6 +391,14 @@ export interface ForecastTypeEntry {
   recurrence: number
 }
 
+export interface ForecastExtraEntry {
+  key: string
+  name: string
+  amount: number
+  average: number
+  recurrence: number
+}
+
 export interface ForecastMonth {
   year: number
   month: number
@@ -353,6 +406,7 @@ export interface ForecastMonth {
   recurrences: number
   averages: number
   by_type: ForecastTypeEntry[]
+  extra?: { spending: ForecastExtraEntry[]; income: ForecastExtraEntry[] }
   income: number
   income_recurrences: number
   income_averages: number

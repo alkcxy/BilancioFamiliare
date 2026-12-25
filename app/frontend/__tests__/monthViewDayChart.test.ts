@@ -17,6 +17,13 @@ vi.mock('vue-router', () => ({
 
 const typeA = { id: 1, name: 'Casa' } as Type
 
+vi.mock('../services/transferService', () => ({
+  transferService: {
+    calendarMonth: vi.fn().mockResolvedValue([]),
+    calendarYear: vi.fn().mockResolvedValue([]),
+  },
+}))
+
 vi.mock('../services/typeService', () => ({
   typeService: { getList: () => Promise.resolve([typeA]) },
 }))
@@ -77,7 +84,7 @@ describe('MonthView per-day chart', () => {
     const wrapper = mount(MonthView, { global: { stubs: STUBS } })
     await flushPromises()
 
-    expect(chartDataMock).toHaveBeenCalledWith([2026], undefined, 3)
+    expect(chartDataMock).toHaveBeenCalledWith([2026], undefined, 3, false)
     const bar = wrapper.findComponent(BarChart)
     expect(bar.exists()).toBe(true)
     expect(bar.props('data')).toEqual(PER_DAY)
@@ -93,7 +100,24 @@ describe('MonthView per-day chart', () => {
     wrapper.findComponent(FilterTypes).vm.$emit('changed', [typeA])
     await sleep(400)
     await flushPromises()
-    expect(chartDataMock).toHaveBeenCalledWith([2026], [1], 3)
+    expect(chartDataMock).toHaveBeenCalledWith([2026], [1], 3, false)
+    wrapper.unmount()
+  })
+
+  it('reloads the chart with the uncategorized flag when the sentinel filter is selected', async () => {
+    const wrapper = mount(MonthView, { global: { stubs: STUBS } })
+    await flushPromises()
+    chartDataMock.mockClear()
+
+    await wrapper.find('#t-uncategorized-transfers').setValue(true)
+    await sleep(400)
+    await flushPromises()
+    expect(chartDataMock).toHaveBeenCalledWith([2026], undefined, 3, true)
+
+    await wrapper.find('#t1').setValue(true)
+    await sleep(400)
+    await flushPromises()
+    expect(chartDataMock).toHaveBeenCalledWith([2026], [1], 3, true)
     wrapper.unmount()
   })
 })
