@@ -26,3 +26,4 @@ if transfer.recurrence_rule
   json.suppressed r[:suppressed] || []
   json.realized transfer.realized_movements.sort_by(&:date).map { |m| { id: m.id, date: m.date.iso8601 } }
 end
+json.partial! "movements/recurrence_group", movement: transfer

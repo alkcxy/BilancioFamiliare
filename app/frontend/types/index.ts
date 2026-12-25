@@ -27,6 +27,16 @@ export interface OperationAccount {
 // any flow between own accounts that crosses no perimeter.
 export type Direction = 'income' | 'cost' | 'invested' | 'disinvested' | 'internal'
 
+// recurrence group emitted by the shared jbuilder partial on the detail pages
+// of both facades; sign is null on transfer occurrences
+export interface RecurrenceGroup {
+  master_id: number
+  master_date?: string
+  siblings: { id: number; date: string; amount: number; sign: '+' | '-' | null }[]
+  planned: { date: string; amount: number; sign: '+' | '-' | null }[]
+  suppressed: string[]
+}
+
 export interface Operation {
   id: number
   note: string
@@ -61,13 +71,10 @@ export interface Operation {
   last_date_repeat?: string
   suppressed?: string[]
   realized?: { id: number; date: string }[]
-  recurrence?: {
-    master_id: number
-    master_date?: string
-    siblings: { id: number; date: string; amount: number; sign: '+' | '-' }[]
-    planned: { date: string; amount: number; sign: '+' | '-' }[]
-    suppressed: string[]
-  }
+  recurrence?: RecurrenceGroup
+  from_account?: { id: number; name: string; kind: AccountKind } | null
+  to_account?: { id: number; name: string; kind: AccountKind } | null
+  adjustment?: boolean
 }
 
 export interface PlannedEntry {
@@ -174,6 +181,8 @@ export interface Transfer {
   last_date_repeat?: string
   suppressed?: string[]
   realized?: { id: number; date: string }[]
+  sign?: '+' | '-' | null
+  recurrence?: RecurrenceGroup
 }
 
 export interface CalendarTransfer {

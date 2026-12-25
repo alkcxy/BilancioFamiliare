@@ -75,6 +75,15 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @operation.id, JSON.parse(response.body)["recurrence"]["master_id"]
   end
 
+  test "show emits both account sides and the adjustment flag" do
+    get operation_path(id: @operation.id), headers: @headers, as: :json
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert_equal accounts(:one).id, body["from_account"]["id"]
+    assert_nil body["to_account"]
+    assert_equal false, body["adjustment"]
+  end
+
   test "should get edit" do
     get edit_operation_path(id: @operation.id), headers: @headers, as: :json
     assert_response :success

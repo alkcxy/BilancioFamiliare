@@ -274,4 +274,36 @@ class AccountsBalanceTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
     assert_equal @cash.id, transfer.reload.to_account_id
   end
+
+  test "show emits the recurrence group for a master with an active rule" do
+    master = Movement.create!(from_account: @bank, to_account: @cash, amount: 100, date: Date.new(2027, 1, 5), user: @user)
+    RecurrenceRule.create!(operation_id: master.id, active: true,
+                           rule: { "interval" => 1, "type" => 3, "day_of_month" => 5 })
+    get transfer_path(master), headers: @headers, as: :json
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert_equal master.id, body["recurrence"]["master_id"]
+    assert body["recurrence"].key?("planned")
+    assert body["recurrence"].key?("suppressed")
+  end
+
+  test "show omits the recurrence group for a master with an inactive rule" do
+    master = Movement.create!(from_account: @bank, to_account: @cash, amount: 100, date: Date.new(2027, 1, 5), user: @user)
+    RecurrenceRule.create!(operation_id: master.id, active: false,
+                           rule: { "interval" => 1, "type" => 3, "day_of_month" => 5 })
+    get transfer_path(master), headers: @headers, as: :json
+    assert_response :success
+    assert_nil JSON.parse(response.body)["recurrence"]
+  end
+
+  test "show emits the recurrence group for a realized child of an inactive rule" do
+    master = Movement.create!(from_account: @bank, to_account: @cash, amount: 100, date: Date.new(2027, 1, 5), user: @user)
+    RecurrenceRule.create!(operation_id: master.id, active: false,
+                           rule: { "interval" => 1, "type" => 3, "day_of_month" => 5 })
+    child = Movement.create!(from_account: @bank, to_account: @cash, amount: 100, date: Date.new(2027, 2, 5),
+                             user: @user, source_movement_id: master.id)
+    get transfer_path(child), headers: @headers, as: :json
+    assert_response :success
+    assert_equal master.id, JSON.parse(response.body)["recurrence"]["master_id"]
+  end
 end
