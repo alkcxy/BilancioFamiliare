@@ -297,6 +297,11 @@ class Movement < ApplicationRecord
     month ? (year > today.year || (year == today.year && month > today.month)) : year > today.year
   end
 
+  # Account side JSON for the facade payloads and the jbuilder partials.
+  def self.facade_account_json(account)
+    account && { id: account.id, name: account.name, kind: account.kind }
+  end
+
   # Operation-shaped JSON for the broadcast payloads and the API consumers:
   # the facade readers replace the side columns so the frontend store keeps
   # working on the legacy field names.
@@ -306,6 +311,8 @@ class Movement < ApplicationRecord
     json["account_id"] = movement.account_id
     json["account"] = movement.account && { id: movement.account.id, name: movement.account.name,
                                             iban: movement.account.iban, kind: movement.account.kind }
+    json["from_account"] = facade_account_json(movement.from_account)
+    json["to_account"] = facade_account_json(movement.to_account)
     json["source_operation_id"] = movement.source_movement_id
     json["signed_amount"] = signed_amount(movement)
     json["direction"] = movement.direction

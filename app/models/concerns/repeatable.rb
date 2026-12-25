@@ -72,11 +72,7 @@ module Repeatable
     interval = r[:interval].to_i
     return [] if interval < 1 || !REPEAT_TYPES.include?(r[:type].to_i)
 
-    last_date = begin
-      Date.parse(r[:last_date].to_s)
-    rescue ArgumentError, TypeError
-      nil
-    end
+    last_date = InputParsing.parse_date_strict(r[:last_date])
     suppressed = parse_date_list(r[:suppressed])
     dates = []
     i = 1
@@ -144,7 +140,8 @@ module Repeatable
       # occurrences whose date has already passed become real immediately
       self.class.materialize_due!
     elsif recurrence_rule&.active?
-      recurrence_rule.update!(active: false)
+      # the master is being saved here, so its cache fragments already invalidate
+      recurrence_rule.deactivate!(touch_master: false)
     end
   end
 

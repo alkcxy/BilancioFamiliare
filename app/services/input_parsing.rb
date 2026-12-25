@@ -19,6 +19,16 @@ module InputParsing
     nil
   end
 
+  # Strict variant for params that require an explicit valid date: blank or
+  # unparseable input yields nil, never a default.
+  def parse_date_strict(raw)
+    return nil if raw.blank?
+
+    Date.parse(raw.to_s)
+  rescue ArgumentError, TypeError
+    nil
+  end
+
   def parse_integer(raw)
     Integer(raw, exception: false)
   end

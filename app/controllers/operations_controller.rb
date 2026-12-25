@@ -76,11 +76,7 @@ class OperationsController < ApplicationController
   # GET /operations/spending_limit_status.json?type_id=1&date=2026-06-12&amount=50&sign=-
   def spending_limit_status
     type = Type.find_by(id: params[:type_id])
-    date = begin
-      Date.parse(params[:date].to_s)
-    rescue ArgumentError, TypeError
-      nil
-    end
+    date = InputParsing.parse_date_strict(params[:date])
     amount = params[:amount].present? ? params[:amount].to_f : nil
     sign = params[:sign].to_s
     return render json: { error: "invalid params" }, status: :unprocessable_content if type.nil? || date.nil? || amount.nil? || !%w[+ -].include?(sign)
@@ -150,11 +146,7 @@ class OperationsController < ApplicationController
   def check_duplicates
     rows = params.require(:rows).map { |r| r.permit(:date, :amount, :type_id, :note) }
     matches = rows.each_with_index.filter_map do |row, i|
-      date = begin
-        Date.parse(row[:date].to_s)
-      rescue StandardError
-        nil
-      end
+      date = InputParsing.parse_date_strict(row[:date])
       next unless date
 
       probable_range = (date - 1.day)..date
@@ -212,11 +204,7 @@ class OperationsController < ApplicationController
   # POST /operations/check_contextual.json
   def check_contextual
     row = params.require(:row).permit(:date, :amount, :type_id, :note)
-    date = begin
-      Date.parse(row[:date].to_s)
-    rescue StandardError
-      nil
-    end
+    date = InputParsing.parse_date_strict(row[:date])
     return render json: [] unless date
 
     amount = row[:amount].to_f
@@ -389,11 +377,7 @@ class OperationsController < ApplicationController
   # an embedded amount sign is only a fallback when both sides are missing.
   def normalize_extracted_row(t, accounts, statement_account)
     row = t.is_a?(Hash) ? t : {}
-    date = begin
-      Date.parse(row["date"].to_s).iso8601
-    rescue ArgumentError, TypeError
-      nil
-    end
+    date = InputParsing.parse_date_strict(row["date"])&.iso8601
     amount = nil
     embedded_sign = nil
     raw_amount = row["amount"].presence

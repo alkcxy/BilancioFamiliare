@@ -57,6 +57,15 @@ class RecurrenceRule < ApplicationRecord
     end
   end
 
+  # Stops the rule: future occurrences are no longer generated, the movements
+  # already realized stay untouched. The master is touched so its cached JSON
+  # fragments, which embed the rule state, are invalidated; callers that are
+  # already saving the master pass touch_master: false.
+  def deactivate!(touch_master: true)
+    update!(active: false)
+    movement&.touch if touch_master
+  end
+
   # JSON row for the recurrences index: master data, summary, next occurrence,
   # end date, suppressed dates and the planned occurrences within the horizon.
   # Inactive rules and orphaned masters yield no occurrences; occurrences
@@ -76,34 +85,12 @@ class RecurrenceRule < ApplicationRecord
       id: id,
       active: active?,
       kind: master && (master.operation? ? "operation" : "transfer"),
-      master: master && master_json(master),
+      master: master && Movement.facade_json(master).merge("amount" => master.amount.to_f),
       summary: summary,
       next_occurrence: future.find { |d| !suppressed.include?(d) }&.iso8601,
-      end_date: parse_end_date(r[:last_date]),
+      end_date: InputParsing.parse_date_strict(r[:last_date])&.iso8601,
       suppressed: suppressed.map(&:iso8601).sort,
       planned: future.map { |d| { date: d.iso8601, suppressed: suppressed.include?(d) } }
     }
-  end
-
-  private
-
-  def master_json(master)
-    {
-      id: master.id,
-      date: master.date&.iso8601,
-      amount: master.amount.to_f,
-      note: master.note,
-      direction: master.direction,
-      type: master.type && { id: master.type.id, name: master.type.name },
-      from_account: master.from_account && { id: master.from_account.id, name: master.from_account.name },
-      to_account: master.to_account && { id: master.to_account.id, name: master.to_account.name },
-      user: master.user && { id: master.user.id, name: master.user.name }
-    }
-  end
-
-  def parse_end_date(raw)
-    Date.parse(raw.to_s).iso8601 if raw.present?
-  rescue ArgumentError, TypeError
-    nil
   end
 end

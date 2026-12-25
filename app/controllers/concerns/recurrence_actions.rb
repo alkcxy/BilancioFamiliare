@@ -25,9 +25,7 @@ module RecurrenceActions
   end
 
   def parse_date_param(raw)
-    Date.parse(raw.to_s)
-  rescue ArgumentError, TypeError
-    nil
+    InputParsing.parse_date_strict(raw)
   end
 
   # Occurrences of active rules whose date has passed become real movements.

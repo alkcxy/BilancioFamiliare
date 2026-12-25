@@ -21,11 +21,7 @@ class RecurrencesController < ApplicationController
     rule = RecurrenceRule.find_by(id: params[:id])
     return render json: { error: "not found" }, status: :not_found if rule.nil?
 
-    if rule.active?
-      rule.update!(active: false)
-      # the master's cached JSON fragments embed the rule state
-      rule.movement&.touch
-    end
+    rule.deactivate! if rule.active?
     render json: rule.facade_json
   end
 
