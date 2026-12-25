@@ -79,12 +79,6 @@ const previewShown = computed(() => preview.value.slice(0, PREVIEW_LIMIT))
 const suppressedDates = computed(() => props.suppressed ?? [])
 const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMIT))
 
-function onMonthlyWdayChange(event: Event) {
-  const value = (event.target as HTMLSelectElement).value
-  emit('update:wdayRepeat', value)
-  if (value === '') emit('update:weekRepeat', '')
-}
-
 function movementDay(): string {
   const day = new Date(props.date).getDate()
   return Number.isNaN(day) ? '1' : String(day)
@@ -181,7 +175,6 @@ function onTypeRepeatChange(event: Event) {
               id="rep-week-monthly"
               class="form-control" style="max-width:130px"
               :value="weekRepeat"
-              :disabled="!wdayRepeat"
               @change="emit('update:weekRepeat', ($event.target as HTMLSelectElement).value)"
             >
               <option value=""></option>
@@ -191,7 +184,7 @@ function onTypeRepeatChange(event: Event) {
               id="rep-wday-monthly"
               class="form-control" style="max-width:130px"
               :value="wdayRepeat"
-              @change="onMonthlyWdayChange"
+              @change="emit('update:wdayRepeat', ($event.target as HTMLSelectElement).value)"
             >
               <option value=""></option>
               <option v-for="d in wdaysRepeat" :key="d.id" :value="d.id">{{ d.name }}</option>

@@ -88,20 +88,23 @@ describe('FormRepeater date preview', () => {
 describe('FormRepeater monthly weekday mode', () => {
   const monthlyProps = { ...baseProps, dayOfMonthRepeat: '', weekRepeat: '', wdayRepeat: '' }
 
-  it('disables the week number select until a weekday is chosen', () => {
+  it('allows selecting the week number before the weekday', () => {
     const wrapper = mount(FormRepeater, { props: monthlyProps })
-    expect(wrapper.find('#rep-week-monthly').attributes('disabled')).toBeDefined()
-  })
-
-  it('enables the week number select when a weekday is chosen', () => {
-    const wrapper = mount(FormRepeater, { props: { ...monthlyProps, wdayRepeat: '1' } })
     expect(wrapper.find('#rep-week-monthly').attributes('disabled')).toBeUndefined()
   })
 
-  it('clears the week number when the weekday is cleared', async () => {
+  it('shows the preview once both week and weekday are set, in any order', async () => {
+    const wrapper = mount(FormRepeater, { props: { ...monthlyProps, weekRepeat: '2' } })
+    // week selected first, weekday still missing: no dates and no freeze
+    expect(wrapper.findAll('.badge').length).toBe(0)
+    await wrapper.setProps({ wdayRepeat: '1' })
+    expect(wrapper.findAll('.badge').length).toBeGreaterThan(0)
+  })
+
+  it('keeps the week number when the weekday is cleared', async () => {
     const wrapper = mount(FormRepeater, { props: { ...monthlyProps, weekRepeat: '2', wdayRepeat: '1' } })
     await wrapper.find('#rep-wday-monthly').setValue('')
-    expect(wrapper.emitted('update:weekRepeat')).toEqual([['']])
+    expect(wrapper.emitted('update:weekRepeat')).toBeUndefined()
   })
 
   it('defaults the monthly day to the movement day when choosing Mesi', async () => {
