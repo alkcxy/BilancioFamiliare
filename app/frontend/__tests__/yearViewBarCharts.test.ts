@@ -95,7 +95,7 @@ describe('YearView monthly per-type charts', () => {
     const wrapper = mount(YearView, { global: { stubs: STUBS } })
     await flushPromises()
 
-    expect(chartDataMock).toHaveBeenCalledWith([2026], undefined)
+    expect(chartDataMock).toHaveBeenCalledWith([2026], undefined, undefined, false)
     expect(wrapper.findComponent(BarChart).exists()).toBe(true)
     expect(wrapper.findComponent(LineChart).exists()).toBe(false)
     const bar = wrapper.findComponent(BarChart)
@@ -113,19 +113,19 @@ describe('YearView monthly per-type charts', () => {
     wrapper.findComponent(FilterTypes).vm.$emit('changed', [typeA])
     await sleep(400)
     await flushPromises()
-    expect(chartDataMock).toHaveBeenCalledWith([2026], [1])
+    expect(chartDataMock).toHaveBeenCalledWith([2026], [1], undefined, false)
 
     // typeB is not used in 2026, so it is discarded from the effective filter
     wrapper.findComponent(FilterTypes).vm.$emit('changed', [typeA, typeB])
     await sleep(400)
     await flushPromises()
-    expect(chartDataMock).toHaveBeenLastCalledWith([2026], [1])
+    expect(chartDataMock).toHaveBeenLastCalledWith([2026], [1], undefined, false)
 
     // clearing the filter loads all types again (no type_ids param)
     wrapper.findComponent(FilterTypes).vm.$emit('changed', [])
     await sleep(400)
     await flushPromises()
-    expect(chartDataMock).toHaveBeenLastCalledWith([2026], undefined)
+    expect(chartDataMock).toHaveBeenLastCalledWith([2026], undefined, undefined, false)
     wrapper.unmount()
   })
 })

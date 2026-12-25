@@ -57,10 +57,9 @@ async function loadSummary() {
 
 async function loadCharts() {
   const years = selectedYears.value.length ? selectedYears.value : [currentYear]
-  // the uncategorized-transfers sentinel has no meaning here (no transfer
-  // list on Home) and must not reach the backend as a category id
   const typeIds = selectedTypes.value.filter((id) => id !== UNCATEGORIZED_TRANSFERS_TYPE_ID)
-  charts.value = await operationService.chartData(years, typeIds.length ? typeIds : undefined)
+  const uncategorized = selectedTypes.value.includes(UNCATEGORIZED_TRANSFERS_TYPE_ID)
+  charts.value = await operationService.chartData(years, typeIds.length ? typeIds : undefined, undefined, uncategorized)
 }
 
 async function loadAccountsSummary() {

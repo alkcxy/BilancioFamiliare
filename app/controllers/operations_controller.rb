@@ -67,8 +67,9 @@ class OperationsController < ApplicationController
     type_ids = params[:type_ids].to_s.split(",").map(&:to_i).uniq
     month = params[:month].to_i
     month = nil unless month.between?(1, 12)
+    uncategorized = ActiveModel::Type::Boolean.new.cast(params[:uncategorized])
     respond_to do |format|
-      format.json { render json: cached_json(["chart-data", years.sort, type_ids.sort, month, Movement.where(year: years).cache_stamp, Type.cache_stamp, User.cache_stamp]) { Movement.chart_data(years, type_ids: type_ids, month: month) } }
+      format.json { render json: cached_json(["chart-data", years.sort, type_ids.sort, month, uncategorized, Movement.where(year: years).cache_stamp, Type.cache_stamp, User.cache_stamp]) { Movement.chart_data(years, type_ids: type_ids, month: month, uncategorized: uncategorized) } }
     end
   end
 

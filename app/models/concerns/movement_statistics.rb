@@ -393,9 +393,15 @@ module MovementStatistics
     # averages). Rows are grouped by direction: cost movements are "Uscite",
     # income movements "Entrate", internal movements never appear. When month
     # is given (single year), per_day holds the total per calendar day.
-    def chart_data(years, type_ids: [], month: nil, today: Date.current)
-      scope = where(year: years).where.not(type_id: nil)
-      scope = scope.where(type_id: type_ids) if type_ids.any?
+    def chart_data(years, type_ids: [], month: nil, uncategorized: false, today: Date.current)
+      scope = where(year: years)
+      scope = if uncategorized
+                type_ids.any? ? scope.where(type_id: type_ids).or(scope.where(type_id: nil)) : scope.where(type_id: nil)
+              elsif type_ids.any?
+                scope.where(type_id: type_ids)
+              else
+                scope.where.not(type_id: nil)
+              end
       ops = scope.includes(:type, :from_account, :to_account).order(:date).to_a
       by_sign = ops.group_by do |o|
         s = signed_amount(o)
@@ -422,7 +428,7 @@ module MovementStatistics
 
       per_day_by_sign = by_sign.sort.map do |sign, sign_ops|
         cat = sign == "-" ? "Uscite" : "Entrate"
-        by_type = sign_ops.group_by { |o| o.type.name }
+        by_type = sign_ops.group_by { |o| chart_type_name(o) }
         entries = by_type.sort.map do |type_name, type_ops|
           min_year = type_ops.map(&:year).min
           max_date = type_ops.map(&:date).max
@@ -441,7 +447,7 @@ module MovementStatistics
 
       per_month_by_sign = by_sign.sort.map do |sign, sign_ops|
         cat = sign == "-" ? "Uscite" : "Entrate"
-        by_type = sign_ops.group_by { |o| o.type.name }
+        by_type = sign_ops.group_by { |o| chart_type_name(o) }
         year_map = Hash.new { |h, k| h[k] = [] }
         by_type.sort.each_with_index do |(type_name, type_ops), i|
           color = CHART_COLORS[i % CHART_COLORS.size]
@@ -636,6 +642,11 @@ module MovementStatistics
     end
 
     private
+
+    # Chart grouping label: rows without a category get their own bucket.
+    def chart_type_name(movement)
+      movement.type&.name || "Senza categoria"
+    end
 
     # Extra bucket of an uncategorized movement, derived from its cash direction
     # (Movement#direction is the single Ruby precedence source). Nil for

@@ -34,7 +34,7 @@ const chartDay = computed(() => charts.value?.per_day ?? null)
 
 function loadCharts() {
   const typeIds = selectedTypes.value.map((t) => t.id)
-  return operationService.chartData([year.value], typeIds.length ? typeIds : undefined, month.value).then((c) => {
+  return operationService.chartData([year.value], typeIds.length ? typeIds : undefined, month.value, uncategorizedSelected.value).then((c) => {
     charts.value = c
   })
 }
@@ -112,9 +112,9 @@ function loadTransfers() {
 // (the initial getMax does not bump version, so it does not refire this watch)
 watch(() => store.version, loadAll)
 
-// reload the day chart when the type filter changes (debounced like the other views)
+// reload the day chart when the effective filter changes (sentinel included), debounced
 let chartsTimer: ReturnType<typeof setTimeout> | null = null
-watch(() => selectedTypes.value.map((t) => t.id).join(','), () => {
+watch(() => effectiveFilterIds.value.join(','), () => {
   if (chartsTimer) clearTimeout(chartsTimer)
   chartsTimer = setTimeout(() => {
     chartsTimer = null

@@ -107,4 +107,48 @@ class OperationsChartDataTest < ActionDispatch::IntegrationTest
     uscite = json["per_year"]["datasets"].find { |d| d["label"] == "Uscite" }
     assert_equal [50.0], uscite["data"].map(&:to_f)
   end
+
+  test "chart_data with uncategorized includes null-category rows under Senza categoria" do
+    Movement.delete_all
+    t_a = Type.create!(name: "Spesa A")
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: t_a, user: @user, amount: 100, date: Date.new(2026, 6, 10))
+    Movement.create!(from_account: accounts(:one), to_account: nil, user: @user, amount: 40, date: Date.new(2026, 6, 11))
+    Movement.create!(from_account: nil, to_account: accounts(:one), user: @user, amount: 25, date: Date.new(2026, 6, 12))
+
+    # without the flag the uncategorized rows stay out (current default)
+    get chart_data_operations_path(years: "2026"), headers: @headers, as: :json
+    json = JSON.parse(response.body)
+    uscite = json["per_year"]["datasets"].find { |d| d["label"] == "Uscite" }
+    assert_equal [100.0], uscite["data"].map(&:to_f)
+
+    # with the flag alone only the uncategorized rows are selected, like the
+    # table does with the sentinel filter alone
+    get chart_data_operations_path(years: "2026", uncategorized: 1), headers: @headers, as: :json
+    json = JSON.parse(response.body)
+    uscite = json["per_year"]["datasets"].find { |d| d["label"] == "Uscite" }
+    entrate = json["per_year"]["datasets"].find { |d| d["label"] == "Entrate" }
+    assert_equal [40.0], uscite["data"].map(&:to_f)
+    assert_equal [25.0], entrate["data"].map(&:to_f)
+    per_day = json["per_day_by_sign"].find { |c| c["cat"] == "Uscite" }
+    assert_includes per_day["data"]["labels"], "Senza categoria"
+    assert_not_includes per_day["data"]["labels"], "Spesa A"
+  end
+
+  test "chart_data combines type_ids with the uncategorized flag" do
+    Movement.delete_all
+    t_a = Type.create!(name: "Spesa A")
+    t_b = Type.create!(name: "Spesa B")
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: t_a, user: @user, amount: 100, date: Date.new(2026, 6, 10))
+    Movement.create!(from_account: accounts(:one), to_account: nil, type: t_b, user: @user, amount: 70, date: Date.new(2026, 6, 10))
+    Movement.create!(from_account: accounts(:one), to_account: nil, user: @user, amount: 40, date: Date.new(2026, 6, 11))
+
+    get chart_data_operations_path(years: "2026", type_ids: t_a.id, uncategorized: 1), headers: @headers, as: :json
+    json = JSON.parse(response.body)
+    uscite = json["per_year"]["datasets"].find { |d| d["label"] == "Uscite" }
+    assert_equal [140.0], uscite["data"].map(&:to_f) # Spesa A 100 + uncategorized 40, Spesa B excluded
+    per_day = json["per_day_by_sign"].find { |c| c["cat"] == "Uscite" }
+    assert_includes per_day["data"]["labels"], "Spesa A"
+    assert_includes per_day["data"]["labels"], "Senza categoria"
+    assert_not_includes per_day["data"]["labels"], "Spesa B"
+  end
 end
