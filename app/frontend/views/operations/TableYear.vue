@@ -38,31 +38,50 @@ interface YearSection {
   key: string
   title: string
   sign: '-' | '+' | null
+  totalTitle: string | null
+  signed: boolean
   rows: YearRow[]
 }
 
-function buildRow(label: string, ops: Operation[], transfers: CalendarTransfer[]): YearRow {
+function buildRow(label: string, ops: Operation[], transfers: CalendarTransfer[], signed: boolean): YearRow {
   const monthTotals: Record<number, number> = {}
   for (let m = 1; m <= 12; m++) {
     monthTotals[m] =
       ops.filter((o) => o.month === m).reduce((acc, o) => acc + Number(o.amount), 0) +
-      transfers.filter((t) => t.month === m).reduce((acc, t) => acc + Number(t.amount), 0)
+      transfers
+        .filter((t) => t.month === m)
+        .reduce((acc, t) => acc + (signed ? signedAmountOfTransfer(t) : Number(t.amount)), 0)
   }
   const total = Object.values(monthTotals).reduce((acc, v) => acc + v, 0)
   return { label, ops, transfers, monthTotals, total }
 }
 
-// One matrix, three sections by cash direction. Operations keep their sign
+// One matrix, four sections by cash direction. Operations keep their sign
 // section; transfers join the row of their category inside the section of
 // their direction, or get their own account-pair row when uncategorized.
-// Invested flows sit in the Spese section and disinvested flows in the
-// Entrate section. Planned occurrences sum into the cells like planned
-// operations already do.
+// The Investiti section holds the flows to and from investment accounts:
+// its cells are net signed, so disinvested flows subtract. Planned
+// occurrences sum into the cells like planned operations already do.
 const sections = computed<YearSection[]>(() => {
-  const defs: { key: string; title: string; sign: '-' | '+' | null; directions: Direction[] }[] = [
-    { key: 'cost', title: `Spese del ${props.year}`, sign: '-', directions: ['cost', 'invested'] },
-    { key: 'income', title: `Entrate del ${props.year}`, sign: '+', directions: ['income', 'disinvested'] },
-    { key: 'internal', title: `Giroconti interni del ${props.year}`, sign: null, directions: ['internal'] },
+  const defs: {
+    key: string
+    title: string
+    sign: '-' | '+' | null
+    directions: Direction[]
+    totalTitle: string | null
+    signed: boolean
+  }[] = [
+    { key: 'cost', title: `Spese del ${props.year}`, sign: '-', directions: ['cost'], totalTitle: 'Totale Spese', signed: false },
+    { key: 'income', title: `Entrate del ${props.year}`, sign: '+', directions: ['income'], totalTitle: 'Totale Entrate', signed: false },
+    {
+      key: 'invested',
+      title: `Investiti del ${props.year}`,
+      sign: null,
+      directions: ['invested', 'disinvested'],
+      totalTitle: 'Totale Investiti',
+      signed: true,
+    },
+    { key: 'internal', title: `Giroconti interni del ${props.year}`, sign: null, directions: ['internal'], totalTitle: null, signed: false },
   ]
   const result: YearSection[] = []
   for (const def of defs) {
@@ -82,9 +101,18 @@ const sections = computed<YearSection[]>(() => {
     }
     const labels = new Set([...opsByLabel.keys(), ...transfersByLabel.keys()])
     const rows = [...labels]
-      .map((label) => buildRow(label, opsByLabel.get(label) ?? [], transfersByLabel.get(label) ?? []))
+      .map((label) => buildRow(label, opsByLabel.get(label) ?? [], transfersByLabel.get(label) ?? [], def.signed))
       .sort((a, b) => a.label.localeCompare(b.label))
-    if (rows.length) result.push({ key: def.key, title: def.title, sign: def.sign, rows })
+    if (rows.length) {
+      result.push({
+        key: def.key,
+        title: def.title,
+        sign: def.sign,
+        totalTitle: def.totalTitle,
+        signed: def.signed,
+        rows,
+      })
+    }
   }
   return result
 })
@@ -98,12 +126,17 @@ function prevMonthDiff(row: YearRow, monthId: number): number | null {
 }
 
 // limit highlighting on the cell total, which counts the merged transfers too,
-// like the group subtotal of the month table
+// like the group subtotal of the month table. The limit counts cost and
+// invested flows of the category: the invested transfers sit in their own
+// section, so they are added back to the cell total.
 function spendingLimitClass(row: YearRow, monthId: number): string {
   const monthOps = row.ops.filter((op) => op.month === monthId)
   if (!monthOps.length || monthOps[0].sign !== '-') return ''
   const op = monthOps[0]
-  const total = row.monthTotals[monthId]
+  const invested = props.transfers
+    .filter((t) => t.month === monthId && t.type?.name === op.type.name && t.direction === 'invested')
+    .reduce((acc, t) => acc + Number(t.amount), 0)
+  const total = row.monthTotals[monthId] + invested
   const entry = op.type.spending_limit ? limitAmount(op.type.spending_limit, op.date) : undefined
   if (entry) return entry.amount < total ? 'table-danger' : ''
   return op.type.spending_roof != null && op.type.spending_roof < total ? 'table-warning' : ''
@@ -170,14 +203,15 @@ function yearPatrimonio(ops: Operation[], transfers: CalendarTransfer[]): number
 }
 
 // section totals sum the row cells, so the transfers of the section count
-// too, like the footer of the month table (internal sections have no total row)
+// too, like the footer of the month table (sections without a total title,
+// like the internal giroconti, have no total row)
 function sectionMonthSum(section: YearSection, monthId: number): number {
-  if (!section.sign) return 0
+  if (!section.totalTitle) return 0
   return section.rows.reduce((acc, row) => acc + (row.monthTotals[monthId] ?? 0), 0)
 }
 
 function sectionYearSum(section: YearSection): number {
-  if (!section.sign) return 0
+  if (!section.totalTitle) return 0
   return section.rows.reduce((acc, row) => acc + row.total, 0)
 }
 
@@ -217,7 +251,7 @@ const QUARTERS = [1, 4, 7, 10]
           <td>{{ currency(row.total) }}</td>
           <td>{{ currency(row.total / 12) }}</td>
         </tr>
-        <template v-if="section.sign">
+        <template v-if="section.totalTitle">
           <tr>
             <th>{{ section.title }}</th>
             <th v-for="m in MONTHS" :key="m._id">
@@ -227,7 +261,7 @@ const QUARTERS = [1, 4, 7, 10]
             <th>Media</th>
           </tr>
           <tr>
-            <th>Totale {{ section.sign === '-' ? 'Spese' : 'Entrate' }}</th>
+            <th>{{ section.totalTitle }}</th>
             <th v-for="m in MONTHS" :key="m._id">
               {{ currency(sectionMonthSum(section, m._id)) }}
             </th>

@@ -85,23 +85,23 @@ function cellTexts(tr: Row): string[] {
 }
 
 describe('TableYear with transfers', () => {
-  it('keeps the three sections by cash direction', () => {
+  it('keeps the four sections by cash direction', () => {
     const wrapper = mountTable()
     const text = wrapper.text()
     expect(text).toContain('Spese del 2026')
     expect(text).toContain('Entrate del 2026')
+    expect(text).toContain('Investiti del 2026')
     expect(text).toContain('Giroconti interni del 2026')
   })
 
-  it('merges categorized transfers into their category row of the right section', () => {
+  it('merges categorized invested and disinvested transfers into one net row of the Investiti section', () => {
     const wrapper = mountTable()
     const rows = wrapper.findAll('tr').filter((tr) => firstCellText(tr).startsWith('Investimenti'))
-    // one row in Spese (the 300 versamento) and one in Entrate (the 50 prelievo)
-    expect(rows).toHaveLength(2)
-    const speseRow = rows.find((tr) => cellTexts(tr)[2].includes('300,00'))
-    expect(speseRow).toBeDefined()
-    const entrateRow = rows.find((tr) => cellTexts(tr)[6].includes('50,00'))
-    expect(entrateRow).toBeDefined()
+    expect(rows).toHaveLength(1)
+    const cells = cellTexts(rows[0])
+    expect(cells[2]).toContain('300,00') // febbraio: versamento investito
+    expect(cells[6]).toContain('-50,00') // giugno: disinvestimento sottrae
+    expect(cells[13]).toContain('250,00') // totale di riga netto
   })
 
   it('gives uncategorized transfers their own account-pair rows', () => {
@@ -115,7 +115,7 @@ describe('TableYear with transfers', () => {
 
     const prelievo = rowByLabel(wrapper, 'Moneyfarm → Conto UniCredit')
     expect(prelievo).toBeDefined()
-    expect(cellTexts(prelievo!)[4]).toContain('80,00') // aprile
+    expect(cellTexts(prelievo!)[4]).toContain('-80,00') // aprile: disinvestimento in segno negativo
 
     const adjustment = rowByLabel(wrapper, 'Conto UniCredit → —')
     expect(adjustment).toBeDefined()
@@ -132,15 +132,20 @@ describe('TableYear with transfers', () => {
     expect(totaleSpese).toBeDefined()
     const cells = cellTexts(totaleSpese!)
     expect(cells[1]).toContain('100,00') // gennaio: solo la operation
-    expect(cells[2]).toContain('300,00') // febbraio: il versamento conta
-    expect(cells[5]).toContain('0,00') // maggio: il girconto interno non conta
-    expect(cells[13]).toContain('670,00') // anno: 100 + 300 + 150 + 20 + 100 planned
+    expect(cells[7]).toContain('20,00') // luglio: aggiustamento in uscita
+    expect(cells[13]).toContain('120,00') // anno: 100 + 20, i versamenti investiti stanno nella loro sezione
 
     const totaleEntrate = rowByLabel(wrapper, 'Totale Entrate')
     expect(totaleEntrate).toBeDefined()
-    const entrateCells = cellTexts(totaleEntrate!)
-    expect(entrateCells[5]).toContain('0,00') // maggio: il girconto interno non conta
-    expect(entrateCells[13]).toContain('1330,00') // anno: 1200 + 80 + 50
+    expect(cellTexts(totaleEntrate!)[13]).toContain('1200,00') // anno: solo lo stipendio
+
+    const totaleInvestiti = rowByLabel(wrapper, 'Totale Investiti')
+    expect(totaleInvestiti).toBeDefined()
+    const investitiCells = cellTexts(totaleInvestiti!)
+    expect(investitiCells[2]).toContain('300,00') // febbraio
+    expect(investitiCells[4]).toContain('-80,00') // aprile: disinvestimento sottrae
+    expect(investitiCells[5]).toContain('0,00') // maggio: il girconto interno non conta
+    expect(investitiCells[13]).toContain('420,00') // anno: 300 + 150 + 100 - 80 - 50
   })
 
   it('shows the spendable balance and the patrimonio balance on the signed amounts', () => {
@@ -170,6 +175,7 @@ describe('TableYear with transfers', () => {
     const text = wrapper.text()
     expect(text).toContain('Spese del 2026')
     expect(text).toContain('Entrate del 2026')
+    expect(text).not.toContain('Investiti del 2026')
     expect(text).not.toContain('Giroconti interni del 2026')
     expect(text).not.toContain('Moneyfarm')
   })
