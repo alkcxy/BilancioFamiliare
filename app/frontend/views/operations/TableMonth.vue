@@ -301,12 +301,6 @@ function rowId(r: Row): number | null {
             <template v-else-if="isPlanned(r) && masterId(r) != null">
               <span class="badge text-bg-secondary" title="Occorrenza prevista dalla ricorrenza">prevista</span>
               <router-link
-                v-if="ruleId(r) != null"
-                class="btn btn-outline-secondary btn-sm"
-                title="Modifica la ricorrenza"
-                :to="`/recurrences/${ruleId(r)}/edit`"
-              >🔁</router-link>
-              <router-link
                 v-if="r.kind === 'operation'"
                 class="btn btn-warning btn-sm"
                 title="Modifica dettagli e conferma questa occorrenza"
@@ -324,6 +318,12 @@ function rowId(r: Row): number | null {
                 title="Elimina questa occorrenza prevista"
                 @click="r.kind === 'operation' ? emit('suppress', { id: masterId(r)!, date: rowDate(r) }) : emit('suppress-transfer', { id: masterId(r)!, date: rowDate(r) })"
               >🗑</button>
+              <router-link
+                v-if="ruleId(r) != null"
+                class="btn btn-outline-secondary btn-sm"
+                title="Modifica la ricorrenza"
+                :to="`/recurrences/${ruleId(r)}/edit`"
+              >✏</router-link>
             </template>
           </div>
         </td>

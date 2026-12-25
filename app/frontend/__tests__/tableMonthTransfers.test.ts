@@ -180,6 +180,15 @@ describe('TableMonth a gruppi alfabetici', () => {
     expect(planned.text()).toContain('Moneyfarm')
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
     expect(hrefs).toContain('/recurrences/7/edit')
+    const actions = planned
+      .findAll('button, a')
+      .map((el) => el.attributes('title'))
+      .filter((t): t is string => t != null)
+    expect(actions).toEqual([
+      'Conferma come trasferimento reale',
+      'Elimina questa occorrenza prevista',
+      'Modifica la ricorrenza',
+    ])
   })
 
   it('has a + button on every group that prefills a similar movement', () => {
