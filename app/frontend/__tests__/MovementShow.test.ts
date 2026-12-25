@@ -148,9 +148,10 @@ describe('MovementShow lato operazioni', () => {
     const strongs = wrapper.findAll('strong').map((s) => s.text())
     expect(strongs).toContain('Creato da:')
     const html = wrapper.html()
-    expect(html).toContain('Creato da:</strong>&nbsp;')
-    expect(html).toContain('Occorrenze create:</strong>&nbsp;')
-    expect(html).toContain('Prossime occorrenze previste:</strong>&nbsp;')
+    expect(html).toContain('Creato da:</strong> <a')
+    expect(html).toContain('Occorrenze create:</strong> <a')
+    expect(html).not.toMatch(/<\/strong>\s{2}/)
+    expect(html).toContain('Prossime occorrenze previste:</strong> <span')
   })
 
   it('shows the removed (suppressed) dates in the recurrence card', async () => {
