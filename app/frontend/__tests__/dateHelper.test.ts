@@ -77,3 +77,19 @@ describe('DateHelper#dateRepeatPreview weekday-based monthly (regression)', () =
     expect(results).toHaveLength(0)
   })
 })
+
+describe('DateHelper#dateRepeatPreview with a non positive interval', () => {
+  it('returns empty array with a zero interval', () => {
+    const helper = new DateHelper('2026-01-15')
+    const lastDate = new Date(2026, 6, 15)
+    const results = helper.dateRepeatPreview(0, '1', '', '', lastDate)
+    expect(results).toHaveLength(0)
+  })
+
+  it('returns empty array with a negative interval', () => {
+    const helper = new DateHelper('2026-01-15')
+    const lastDate = new Date(2026, 6, 15)
+    const results = helper.dateRepeatPreview(-5, '1', '', '', lastDate)
+    expect(results).toHaveLength(0)
+  })
+})

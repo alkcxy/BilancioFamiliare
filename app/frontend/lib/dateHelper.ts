@@ -33,6 +33,7 @@ class DateHelper {
   }
 
   dateRepeatPreview(interval_repeat: any, type_repeat: any, week_repeat: any, wday_repeat: any, last_date_repeat: any, day_of_month_repeat: any = ''): DateHelper[] {
+    if (!(interval_repeat > 0)) return [];
     let final_repeat;
     if (type_repeat === "1") {
       final_repeat = interval_repeat;
