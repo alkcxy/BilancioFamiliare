@@ -31,7 +31,7 @@ export type Direction = 'income' | 'cost' | 'invested' | 'disinvested' | 'intern
 // of both facades; sign is null on transfer occurrences
 export interface RecurrenceGroup {
   master_id: number
-  master_date?: string
+  master_date: string
   siblings: { id: number; date: string; amount: number; sign: '+' | '-' | null }[]
   planned: { date: string; amount: number; sign: '+' | '-' | null }[]
   suppressed: string[]

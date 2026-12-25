@@ -27,11 +27,6 @@ const title = computed(() => {
   return movement.value.adjustment ? `Aggiustamento numero ${movement.value.id}` : `Trasferimento numero ${movement.value.id}`
 })
 
-const noun = computed(() => {
-  if (props.kind === 'operation') return 'operazione'
-  return movement.value?.adjustment ? 'aggiustamento' : 'trasferimento'
-})
-
 const similarTo = computed(() => {
   const m = movement.value
   if (!m) return null
@@ -78,7 +73,7 @@ async function destroy() {
       <div class="card-body">
         <p v-if="movement.recurrence.master_id !== movement.id" class="mb-2">
           Creato dalla ricorrenza:
-          <router-link :to="`${basePath}/${movement.recurrence.master_id}`" class="badge text-bg-success me-1 text-decoration-none">{{ noun }} n. {{ movement.recurrence.master_id }}{{ movement.recurrence.master_date ? ` del ${formatDate(movement.recurrence.master_date)}` : '' }}</router-link>
+          <router-link :to="`${basePath}/${movement.recurrence.master_id}`" class="badge text-bg-success me-1 text-decoration-none">{{ formatDate(movement.recurrence.master_date) }}</router-link>
         </p>
         <div v-if="movement.recurrence.siblings.length">
           <strong>Occorrenze create dalla ricorrenza:</strong>

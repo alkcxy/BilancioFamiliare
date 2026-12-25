@@ -134,7 +134,6 @@ describe('MovementShow lato operazioni', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Ricorrenza')
-    expect(wrapper.text()).toContain('operazione n. 3 del 01/01/2026')
     expect(wrapper.text()).toContain('Occorrenze create dalla ricorrenza')
     expect(wrapper.text()).toContain('Prossime occorrenze previste')
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
@@ -143,6 +142,7 @@ describe('MovementShow lato operazioni', () => {
     const masterLink = wrapper.findAll('a').find((a) => a.attributes('href') === '/operations/3')
     expect(masterLink?.classes()).toContain('badge')
     expect(masterLink?.classes()).toContain('text-bg-success')
+    expect(masterLink?.text()).toBe('01/01/2026')
   })
 
   it('shows the removed (suppressed) dates in the recurrence card', async () => {
@@ -150,6 +150,7 @@ describe('MovementShow lato operazioni', () => {
       ...BASE_OP,
       recurrence: {
         master_id: 7,
+        master_date: '2026-01-11',
         siblings: [],
         planned: [{ date: '2026-04-15', amount: 800, sign: '-' }],
         suppressed: ['2026-03-15'],
@@ -265,12 +266,13 @@ describe('MovementShow lato trasferimenti', () => {
     const wrapper = mountShow('transfer')
     await flushPromises()
 
-    expect(wrapper.text()).toContain('trasferimento n. 3')
+    expect(wrapper.text()).toContain('Ricorrenza')
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
     expect(hrefs).toContain('/transfers/3')
     const masterLink = wrapper.findAll('a').find((a) => a.attributes('href') === '/transfers/3')
     expect(masterLink?.classes()).toContain('badge')
     expect(masterLink?.classes()).toContain('text-bg-success')
+    expect(masterLink?.text()).toBe('01/01/2026')
   })
 
   it('destroys the transfer and returns to the list', async () => {
