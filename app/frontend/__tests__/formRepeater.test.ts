@@ -103,4 +103,16 @@ describe('FormRepeater monthly weekday mode', () => {
     await wrapper.find('#rep-wday-monthly').setValue('')
     expect(wrapper.emitted('update:weekRepeat')).toEqual([['']])
   })
+
+  it('defaults the monthly day to the movement day when choosing Mesi', async () => {
+    const wrapper = mount(FormRepeater, { props: { ...baseProps, typeRepeat: '', dayOfMonthRepeat: '' } })
+    await wrapper.find('#rep-type').setValue('3')
+    expect(wrapper.emitted('update:dayOfMonthRepeat')).toEqual([['15']])
+  })
+
+  it('uses the movement day in the day-of-month radio instead of 1', async () => {
+    const wrapper = mount(FormRepeater, { props: { ...baseProps, dayOfMonthRepeat: '' } })
+    await wrapper.find('#monthModeDay').setValue(true)
+    expect(wrapper.emitted('update:dayOfMonthRepeat')).toEqual([['15']])
+  })
 })

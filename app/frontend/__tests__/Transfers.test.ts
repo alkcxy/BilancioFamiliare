@@ -435,7 +435,7 @@ describe('TransferForm', () => {
       repeat: 1,
       interval_repeat: 1,
       type_repeat: '3',
-      day_of_month_repeat: '1',
+      day_of_month_repeat: '15',
       last_date_repeat: '2027-12-31',
     }))
   })

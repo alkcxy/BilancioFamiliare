@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import DateHelper from '../lib/dateHelper'
+import DateHelper, { defaultHorizon } from '../lib/dateHelper'
 
 describe('DateHelper#dayOfMonthExact', () => {
   it('sets the date to the exact day of the target month', () => {
@@ -91,5 +91,21 @@ describe('DateHelper#dateRepeatPreview with a non positive interval', () => {
     const lastDate = new Date(2026, 6, 15)
     const results = helper.dateRepeatPreview(-5, '1', '', '', lastDate)
     expect(results).toHaveLength(0)
+  })
+})
+
+describe('defaultHorizon', () => {
+  it('adds 12 months clamping the day to the target month length', () => {
+    const h = defaultHorizon('2024-02-29')
+    expect(h.getFullYear()).toBe(2025)
+    expect(h.getMonth()).toBe(1) // February
+    expect(h.getDate()).toBe(28)
+  })
+
+  it('keeps the same day when the target month is long enough', () => {
+    const h = defaultHorizon('2026-03-15')
+    expect(h.getFullYear()).toBe(2027)
+    expect(h.getMonth()).toBe(2)
+    expect(h.getDate()).toBe(15)
   })
 })

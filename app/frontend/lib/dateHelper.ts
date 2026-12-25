@@ -1,3 +1,13 @@
+export function defaultHorizon(date: string): Date {
+  const d = new Date(date)
+  const day = d.getDate()
+  d.setDate(1)
+  d.setMonth(d.getMonth() + 12)
+  const maxDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
+  d.setDate(Math.min(day, maxDay))
+  return d
+}
+
 class DateHelper {
   date_time: Date
 
