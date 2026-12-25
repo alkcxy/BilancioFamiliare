@@ -49,7 +49,7 @@ class DateHelper {
       const start_date_parse = new Date(this.date_time);
       if (type_repeat === "3" && day_of_month_repeat !== '') {
         this.dayOfMonthExact(start_date_parse, final_repeat * i, parseInt(day_of_month_repeat));
-      } else if (type_repeat === "3" && week_repeat !== "") {
+      } else if (type_repeat === "3" && week_repeat !== "" && wday_repeat !== "") {
         this.dayInMonth(start_date_parse, final_repeat * i, week_repeat, wday_repeat);
       } else {
         if (type_repeat === "3") { break; }

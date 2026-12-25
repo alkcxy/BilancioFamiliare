@@ -69,4 +69,11 @@ describe('DateHelper#dateRepeatPreview weekday-based monthly (regression)', () =
     const results = helper.dateRepeatPreview('1', '3', '', '', lastDate, '')
     expect(results).toHaveLength(0)
   })
+
+  it('returns empty array when week_repeat is set but wday_repeat is missing', () => {
+    const helper = new DateHelper('2026-01-15')
+    const lastDate = new Date(2026, 6, 15)
+    const results = helper.dateRepeatPreview('1', '3', '1', '', lastDate, '')
+    expect(results).toHaveLength(0)
+  })
 })

@@ -84,3 +84,23 @@ describe('FormRepeater date preview', () => {
     expect(wrapper.text()).toContain('+ 5 altre')
   })
 })
+
+describe('FormRepeater monthly weekday mode', () => {
+  const monthlyProps = { ...baseProps, dayOfMonthRepeat: '', weekRepeat: '', wdayRepeat: '' }
+
+  it('disables the week number select until a weekday is chosen', () => {
+    const wrapper = mount(FormRepeater, { props: monthlyProps })
+    expect(wrapper.find('#rep-week-monthly').attributes('disabled')).toBeDefined()
+  })
+
+  it('enables the week number select when a weekday is chosen', () => {
+    const wrapper = mount(FormRepeater, { props: { ...monthlyProps, wdayRepeat: '1' } })
+    expect(wrapper.find('#rep-week-monthly').attributes('disabled')).toBeUndefined()
+  })
+
+  it('clears the week number when the weekday is cleared', async () => {
+    const wrapper = mount(FormRepeater, { props: { ...monthlyProps, weekRepeat: '2', wdayRepeat: '1' } })
+    await wrapper.find('#rep-wday-monthly').setValue('')
+    expect(wrapper.emitted('update:weekRepeat')).toEqual([['']])
+  })
+})

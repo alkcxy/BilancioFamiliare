@@ -87,6 +87,12 @@ const preview = computed(() => {
 const previewShown = computed(() => preview.value.slice(0, PREVIEW_LIMIT))
 const suppressedDates = computed(() => props.suppressed ?? [])
 const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMIT))
+
+function onMonthlyWdayChange(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  emit('update:wdayRepeat', value)
+  if (value === '') emit('update:weekRepeat', '')
+}
 </script>
 
 <template>
@@ -166,17 +172,20 @@ const realizedList = computed(() => (props.realized ?? []).slice(0, PREVIEW_LIMI
           </div>
           <div v-else class="d-flex gap-2">
             <select
+              id="rep-week-monthly"
               class="form-control" style="max-width:130px"
               :value="weekRepeat"
+              :disabled="!wdayRepeat"
               @change="emit('update:weekRepeat', ($event.target as HTMLSelectElement).value)"
             >
               <option value=""></option>
               <option v-for="w in weeksRepeat" :key="w.id" :value="w.id">{{ w.name }}</option>
             </select>
             <select
+              id="rep-wday-monthly"
               class="form-control" style="max-width:130px"
               :value="wdayRepeat"
-              @change="emit('update:wdayRepeat', ($event.target as HTMLSelectElement).value)"
+              @change="onMonthlyWdayChange"
             >
               <option value=""></option>
               <option v-for="d in wdaysRepeat" :key="d.id" :value="d.id">{{ d.name }}</option>
