@@ -151,7 +151,8 @@ async function stopRule(row: RecurrenceRow) {
         <div v-if="showInactive" class="inactive-section mt-2">
           <div v-for="row in inactiveRows" :key="row.id" class="card recurrence-card mb-2" :data-rule-id="row.id">
             <div class="card-body py-2">
-              <router-link :to="masterPath(row)">{{ row.master.note || '(senza nota)' }}</router-link>
+              <router-link :to="masterPath(row)">{{ row.master.type ? row.master.type.name : (row.master.note || '(senza nota)') }}</router-link>
+              <span v-if="row.master.type && row.master.note" class="text-muted"> · {{ row.master.note }}</span>
               <span class="text-muted"> · {{ row.summary }} · interrotta</span>
               <router-link :to="`/recurrences/${row.id}/edit`" class="ms-2" title="Modifica ricorrenza">✏</router-link>
             </div>

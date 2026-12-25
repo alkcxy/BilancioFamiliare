@@ -273,4 +273,15 @@ describe('RecurrencesView', () => {
     const inactive = wrapper.find('.inactive-section')
     expect(inactive.findAll('a').map((l) => l.attributes('href'))).toContain('/recurrences/3/edit')
   })
+
+  it('shows the category as title in the stopped section, with the note after when not empty', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.find('.toggle-inactive').trigger('click')
+    const row = wrapper.find('.inactive-section .recurrence-card[data-rule-id="3"]')
+    const title = row.find('a')
+    expect(title.text()).toBe('Bollette')
+    expect(title.attributes('href')).toBe('/operations/12')
+    expect(row.text()).toContain('vecchia regola')
+  })
 })
