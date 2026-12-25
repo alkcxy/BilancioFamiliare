@@ -143,6 +143,10 @@ describe('MovementShow lato operazioni', () => {
     expect(masterLink?.classes()).toContain('badge')
     expect(masterLink?.classes()).toContain('text-bg-success')
     expect(masterLink?.text()).toBe('01/01/2026')
+    expect(wrapper.text()).toContain('Creato da:')
+    expect(wrapper.text()).not.toContain('Creato dalla ricorrenza')
+    const strongs = wrapper.findAll('strong').map((s) => s.text())
+    expect(strongs).toContain('Creato da:')
   })
 
   it('shows the removed (suppressed) dates in the recurrence card', async () => {
@@ -273,6 +277,10 @@ describe('MovementShow lato trasferimenti', () => {
     expect(masterLink?.classes()).toContain('badge')
     expect(masterLink?.classes()).toContain('text-bg-success')
     expect(masterLink?.text()).toBe('01/01/2026')
+    expect(wrapper.text()).toContain('Creato da:')
+    expect(wrapper.text()).not.toContain('Creato dalla ricorrenza')
+    const strongs = wrapper.findAll('strong').map((s) => s.text())
+    expect(strongs).toContain('Creato da:')
   })
 
   it('destroys the transfer and returns to the list', async () => {

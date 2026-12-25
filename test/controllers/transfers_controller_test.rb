@@ -306,4 +306,18 @@ class AccountsBalanceTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal master.id, JSON.parse(response.body)["recurrence"]["master_id"]
   end
+
+  test "show lists the other realized occurrences in the group, omitting itself" do
+    master = Movement.create!(from_account: @bank, to_account: @cash, amount: 100, date: Date.new(2027, 1, 5), user: @user)
+    RecurrenceRule.create!(operation_id: master.id, active: true,
+                           rule: { "interval" => 1, "type" => 3, "day_of_month" => 5 })
+    first = Movement.create!(from_account: @bank, to_account: @cash, amount: 100, date: Date.new(2027, 2, 5),
+                             user: @user, source_movement_id: master.id)
+    second = Movement.create!(from_account: @bank, to_account: @cash, amount: 100, date: Date.new(2027, 3, 5),
+                              user: @user, source_movement_id: master.id)
+    get transfer_path(first), headers: @headers, as: :json
+    assert_response :success
+    siblings = JSON.parse(response.body)["recurrence"]["siblings"]
+    assert_equal([second.id], siblings.map { |s| s["id"] })
+  end
 end
