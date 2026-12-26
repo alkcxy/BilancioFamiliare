@@ -15,7 +15,7 @@ class OperationsController < ApplicationController
     @operations.where!(month: params[:month]) if params[:month]
     @operations.where!(type_id: params[:type_id]) if params[:type_id]
     if params[:q]
-      key = "%#{params[:q]}%"
+      key = "%#{ActiveRecord::Base.sanitize_sql_like(params[:q])}%"
       type_ids = Type.where("name like ?", key).select(:id)
       user_ids = User.where("name like ?", key).select(:id)
       @operations.where!("movements.note like :key or movements.amount like :key or movements.type_id in (:t) or movements.user_id in (:u)", key: key,

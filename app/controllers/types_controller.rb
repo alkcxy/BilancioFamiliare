@@ -7,7 +7,7 @@ class TypesController < ApplicationController
   def index
     @types = Type.includes(:master_type).order("name ASC")
     if params[:q].present?
-      key = "%#{params[:q]}%"
+      key = "%#{ActiveRecord::Base.sanitize_sql_like(params[:q])}%"
       @types = @types.where("name like :key or description like :key", key: key)
     end
     @types = paginate_list(@types)

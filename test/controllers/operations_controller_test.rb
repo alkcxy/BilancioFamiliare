@@ -168,8 +168,23 @@ class OperationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index filters by search query" do
-    get operations_path(q: "300"), headers: @headers, as: :json
+    Movement.create!(amount: 10, date: Date.today, from_account: accounts(:one), to_account: nil, type: @operation.type, user: @user, note: "zzq filtrata")
+    Movement.create!(amount: 10, date: Date.today, from_account: accounts(:one), to_account: nil, type: @operation.type, user: @user, note: "altra nota")
+    get operations_path(q: "zzq filtrata"), headers: @headers, as: :json
     assert_response :success
+    notes = JSON.parse(response.body)["operations"].map { |o| o["note"] }
+    assert_includes notes, "zzq filtrata"
+    assert_not_includes notes, "altra nota"
+  end
+
+  test "index with q treats % and _ as literal characters" do
+    Movement.create!(amount: 10, date: Date.today, from_account: accounts(:one), to_account: nil, type: @operation.type, user: @user, note: "sconto 100% reale")
+    Movement.create!(amount: 10, date: Date.today, from_account: accounts(:one), to_account: nil, type: @operation.type, user: @user, note: "100 euro buoni")
+    get operations_path(q: "100%"), headers: @headers, as: :json
+    assert_response :success
+    notes = JSON.parse(response.body)["operations"].map { |o| o["note"] }
+    assert_includes notes, "sconto 100% reale"
+    assert_not_includes notes, "100 euro buoni"
   end
 
   test "index paginates with 30 per page by default and exposes total" do

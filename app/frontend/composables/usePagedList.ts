@@ -11,8 +11,14 @@ export function usePagedList<T>(loader: (page: number) => Promise<ListPage<T>>) 
   const total = ref(0)
   const totalPages = computed(() => Math.max(1, Math.ceil(total.value / perPage.value)))
 
+  // Live search fires overlapping loads: a stale response must not overwrite
+  // the results of a newer request.
+  let seq = 0
+
   async function load() {
+    const my = ++seq
     const res = await loader(page.value)
+    if (my !== seq) return
     items.value = res.items
     total.value = res.total
     page.value = res.page

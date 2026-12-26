@@ -9,7 +9,7 @@ class TransfersController < ApplicationController
   def index
     @transfers = Movement.transfers.includes(:from_account, :to_account, :user, :type, :recurrence_rule, :realized_movements).order(date: :desc, id: :desc)
     if params[:q].present?
-      key = "%#{params[:q]}%"
+      key = "%#{ActiveRecord::Base.sanitize_sql_like(params[:q])}%"
       account_ids = Account.where("name like ?", key).select(:id)
       type_ids = Type.where("name like ?", key).select(:id)
       @transfers = @transfers.where("movements.note like :key or movements.from_account_id in (:a) or movements.to_account_id in (:a) or movements.type_id in (:t)",

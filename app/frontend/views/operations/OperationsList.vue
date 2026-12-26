@@ -4,19 +4,20 @@ import { useOperationsStore } from '../../stores/operations'
 import { operationService } from '../../services/operationService'
 import PaginationBar from '../../components/PaginationBar.vue'
 import { usePagedList } from '../../composables/usePagedList'
-import { useLiveSearch, LIVE_SEARCH_MIN_CHARS } from '../../composables/useLiveSearch'
+import { useLiveSearch } from '../../composables/useLiveSearch'
 import { currency } from '../../utils/format'
 
 const store = useOperationsStore()
-const key = ref('')
-const { items: localOps, page, total, totalPages, load, goTo } = usePagedList((p) =>
-  operationService.getList(key.value.length >= LIVE_SEARCH_MIN_CHARS ? key.value : undefined, p),
+const query = ref('')
+const { activeQuery } = useLiveSearch(
+  query,
+  () => {
+    page.value = 1
+    load()
+  },
+  { persist: 'operations' },
 )
-
-useLiveSearch(key, () => {
-  page.value = 1
-  load()
-})
+const { items: localOps, page, total, totalPages, load, goTo } = usePagedList((p) => operationService.getList(activeQuery.value, p))
 
 onMounted(load)
 
@@ -39,7 +40,7 @@ async function destroy(id: number) {
 <template>
   <div>
     <h1>Ricerca</h1>
-    <input v-model="key" type="search" class="form-control mb-3" placeholder="Ricerca" />
+    <input v-model="query" type="search" class="form-control mb-3" placeholder="Ricerca" />
     <PaginationBar :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <div class="table-responsive">
     <table class="table table-striped table-hover">

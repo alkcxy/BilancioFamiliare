@@ -199,13 +199,13 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index with q filters by from/to account name" do
-    Movement.create!(from_account: @bank, to_account: @cash, amount: 10, date: Date.new(2027, 1, 5), user: @user, note: "zzq da unicredit")
-    Movement.create!(from_account: accounts(:two), to_account: @cash, amount: 10, date: Date.new(2027, 1, 6), user: @user, note: "zzq da revolut")
+    Movement.create!(from_account: @bank, to_account: @cash, amount: 10, date: Date.new(2027, 1, 5), user: @user, note: "zzq primo")
+    Movement.create!(from_account: accounts(:two), to_account: @cash, amount: 10, date: Date.new(2027, 1, 6), user: @user, note: "zzq secondo")
     get transfers_path(q: "UniCredit"), headers: @headers, as: :json
     assert_response :success
     notes = JSON.parse(response.body)["transfers"].map { |t| t["note"] }
-    assert_includes notes, "zzq da unicredit"
-    assert_not_includes notes, "zzq da revolut"
+    assert_includes notes, "zzq primo"
+    assert_not_includes notes, "zzq secondo"
   end
 
   test "index with q filters by category name" do
@@ -226,6 +226,47 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     json = JSON.parse(response.body)
     assert_equal 0, json["total"]
     assert_equal [], json["transfers"]
+  end
+
+  test "index with q treats % and _ as literal characters" do
+    Movement.create!(from_account: @bank, to_account: @cash, amount: 10, date: Date.new(2027, 1, 5), user: @user, note: "sconto 100% reale")
+    Movement.create!(from_account: @bank, to_account: @cash, amount: 10, date: Date.new(2027, 1, 6), user: @user, note: "100 euro buoni")
+    get transfers_path(q: "100%"), headers: @headers, as: :json
+    assert_response :success
+    notes = JSON.parse(response.body)["transfers"].map { |t| t["note"] }
+    assert_includes notes, "sconto 100% reale"
+    assert_not_includes notes, "100 euro buoni"
+  end
+
+  test "index with empty q returns the full list" do
+    Movement.create!(from_account: @bank, to_account: @cash, amount: 10, date: Date.new(2027, 1, 5), user: @user, note: "zzq")
+    get transfers_path(q: ""), headers: @headers, as: :json
+    assert_response :success
+    assert_equal Movement.transfers.count, JSON.parse(response.body)["total"]
+  end
+
+  test "index with q paginates the filtered results" do
+    35.times { |i| Movement.create!(from_account: @bank, to_account: @cash, amount: 1, date: Date.new(2027, 1, 1) + i.days, user: @user, note: "ZZQPag #{i}") }
+    get transfers_path(q: "ZZQPag", page: 1), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal 35, json["total"]
+    assert_equal 30, json["transfers"].size
+
+    get transfers_path(q: "ZZQPag", page: 2), headers: @headers, as: :json
+    assert_response :success
+    json2 = JSON.parse(response.body)
+    assert_equal 2, json2["page"]
+    assert_equal 35, json2["total"]
+    assert_equal 5, json2["transfers"].size
+  end
+
+  test "index with q shows the same shared data to every authenticated user" do
+    Movement.create!(from_account: @bank, to_account: @cash, amount: 10, date: Date.new(2027, 1, 5), user: @user, note: "zzq condivisa")
+    get transfers_path(q: "zzq condivisa"), headers: auth_headers(users(:two)), as: :json
+    assert_response :success
+    notes = JSON.parse(response.body)["transfers"].map { |t| t["note"] }
+    assert_includes notes, "zzq condivisa"
   end
 end
 

@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import OperationsList from '../views/operations/OperationsList.vue'
 import { useOperationsStore } from '../stores/operations'
+import { LIVE_SEARCH_DEBOUNCE_MS } from '../composables/useLiveSearch'
 
 const mocks = vi.hoisted(() => ({
   getList: vi.fn(),
@@ -27,8 +28,13 @@ function ops(n: number) {
 }
 
 describe('OperationsList pagination', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   beforeEach(() => {
     setActivePinia(createPinia())
+    sessionStorage.clear()
     vi.clearAllMocks()
     mocks.getList.mockResolvedValue({ items: [], page: 1, per_page: 30, total: 0 })
   })
@@ -72,7 +78,7 @@ describe('OperationsList pagination', () => {
     await flushPromises()
     expect(wrapper.find('button.btn-info').exists()).toBe(false)
     await wrapper.find('input[type="search"]').setValue('caffe')
-    vi.advanceTimersByTime(300)
+    vi.advanceTimersByTime(LIVE_SEARCH_DEBOUNCE_MS)
     await flushPromises()
     expect(mocks.getList).toHaveBeenLastCalledWith('caffe', 1)
     vi.useRealTimers()
@@ -87,17 +93,70 @@ describe('OperationsList pagination', () => {
     await flushPromises()
     const input = wrapper.find('input[type="search"]')
     await input.setValue('ca')
-    vi.advanceTimersByTime(300)
+    vi.advanceTimersByTime(LIVE_SEARCH_DEBOUNCE_MS)
     await flushPromises()
     expect(mocks.getList).toHaveBeenLastCalledWith(undefined, 1)
     await input.setValue('caffe')
-    vi.advanceTimersByTime(300)
+    vi.advanceTimersByTime(LIVE_SEARCH_DEBOUNCE_MS)
     await flushPromises()
     expect(mocks.getList).toHaveBeenLastCalledWith('caffe', 1)
     await input.setValue('')
-    vi.advanceTimersByTime(300)
+    vi.advanceTimersByTime(LIVE_SEARCH_DEBOUNCE_MS)
     await flushPromises()
     expect(mocks.getList).toHaveBeenLastCalledWith(undefined, 1)
+    vi.useRealTimers()
+  })
+
+  it('restores the last search when the page is mounted again', async () => {
+    vi.useFakeTimers()
+    mocks.getList.mockImplementation((key: string | undefined, page: number) =>
+      Promise.resolve({ items: ops(1), page, per_page: 30, total: 31 }),
+    )
+    const first = mount(OperationsList, { global: GLOBAL_STUBS })
+    await flushPromises()
+    await first.find('input[type="search"]').setValue('caffe')
+    vi.advanceTimersByTime(LIVE_SEARCH_DEBOUNCE_MS)
+    await flushPromises()
+    first.unmount()
+    mocks.getList.mockClear()
+    const second = mount(OperationsList, { global: GLOBAL_STUBS })
+    await flushPromises()
+    expect((second.find('input[type="search"]').element as HTMLInputElement).value).toBe('caffe')
+    expect(mocks.getList).toHaveBeenLastCalledWith('caffe', 1)
+    vi.useRealTimers()
+  })
+
+  it('resets to page 1 when a new search starts from another page', async () => {
+    vi.useFakeTimers()
+    mocks.getList.mockImplementation((key: string | undefined, page: number) =>
+      Promise.resolve({ items: ops(25), page, per_page: 30, total: 55 }),
+    )
+    const wrapper = mount(OperationsList, { global: GLOBAL_STUBS })
+    await flushPromises()
+    await wrapper.findAll('[data-testid="page-next"]')[0].trigger('click')
+    await flushPromises()
+    expect(mocks.getList).toHaveBeenLastCalledWith(undefined, 2)
+    await wrapper.find('input[type="search"]').setValue('caffe')
+    vi.advanceTimersByTime(LIVE_SEARCH_DEBOUNCE_MS)
+    await flushPromises()
+    expect(mocks.getList).toHaveBeenLastCalledWith('caffe', 1)
+    vi.useRealTimers()
+  })
+
+  it('keeps the filter when changing page during a search', async () => {
+    vi.useFakeTimers()
+    mocks.getList.mockImplementation((key: string | undefined, page: number) =>
+      Promise.resolve({ items: ops(25), page, per_page: 30, total: 55 }),
+    )
+    const wrapper = mount(OperationsList, { global: GLOBAL_STUBS })
+    await flushPromises()
+    await wrapper.find('input[type="search"]').setValue('caffe')
+    vi.advanceTimersByTime(LIVE_SEARCH_DEBOUNCE_MS)
+    await flushPromises()
+    expect(mocks.getList).toHaveBeenLastCalledWith('caffe', 1)
+    await wrapper.findAll('[data-testid="page-next"]')[0].trigger('click')
+    await flushPromises()
+    expect(mocks.getList).toHaveBeenLastCalledWith('caffe', 2)
     vi.useRealTimers()
   })
 
