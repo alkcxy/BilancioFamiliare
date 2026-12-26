@@ -186,8 +186,8 @@ describe('TableMonth a gruppi alfabetici', () => {
       .filter((t): t is string => t != null)
     expect(actions).toEqual([
       'Conferma come trasferimento reale',
-      'Elimina questa occorrenza prevista',
       'Modifica la ricorrenza',
+      'Elimina questa occorrenza prevista',
     ])
   })
 

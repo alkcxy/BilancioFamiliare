@@ -312,18 +312,18 @@ function rowId(r: Row): number | null {
                 :title="r.kind === 'operation' ? 'Conferma come operazione reale' : 'Conferma come trasferimento reale'"
                 @click="r.kind === 'operation' ? emit('realize', { id: masterId(r)!, date: rowDate(r) }) : emit('realize-transfer', { id: masterId(r)!, date: rowDate(r) })"
               >✓</button>
-              <button
-                type="button"
-                class="btn btn-danger btn-sm"
-                title="Elimina questa occorrenza prevista"
-                @click="r.kind === 'operation' ? emit('suppress', { id: masterId(r)!, date: rowDate(r) }) : emit('suppress-transfer', { id: masterId(r)!, date: rowDate(r) })"
-              >🗑</button>
               <router-link
                 v-if="ruleId(r) != null"
                 class="btn btn-warning btn-sm"
                 title="Modifica la ricorrenza"
                 :to="`/recurrences/${ruleId(r)}/edit`"
               >✏</router-link>
+              <button
+                type="button"
+                class="btn btn-danger btn-sm"
+                title="Elimina questa occorrenza prevista"
+                @click="r.kind === 'operation' ? emit('suppress', { id: masterId(r)!, date: rowDate(r) }) : emit('suppress-transfer', { id: masterId(r)!, date: rowDate(r) })"
+              >🗑</button>
             </template>
           </div>
         </td>
