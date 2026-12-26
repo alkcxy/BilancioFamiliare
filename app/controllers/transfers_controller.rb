@@ -5,9 +5,17 @@ class TransfersController < ApplicationController
   before_action :set_transfer, only: %i[show update destroy]
   before_action :materialize_due_occurrences, only: %i[index calendar_month calendar_year]
 
-  # GET /transfers.json?page=1&per_page=30
+  # GET /transfers.json?page=1&per_page=30&q=...
   def index
-    @transfers = paginate_list(Movement.transfers.includes(:from_account, :to_account, :user, :type, :recurrence_rule, :realized_movements).order(date: :desc, id: :desc))
+    @transfers = Movement.transfers.includes(:from_account, :to_account, :user, :type, :recurrence_rule, :realized_movements).order(date: :desc, id: :desc)
+    if params[:q].present?
+      key = "%#{params[:q]}%"
+      account_ids = Account.where("name like ?", key).select(:id)
+      type_ids = Type.where("name like ?", key).select(:id)
+      @transfers = @transfers.where("movements.note like :key or movements.from_account_id in (:a) or movements.to_account_id in (:a) or movements.type_id in (:t)",
+                                    key: key, a: account_ids, t: type_ids)
+    end
+    @transfers = paginate_list(@transfers)
   end
 
   # GET /transfers/1.json

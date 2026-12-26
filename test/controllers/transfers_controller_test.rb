@@ -187,6 +187,46 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_equal @bank.id, t.from_account_id
     assert_nil t.to_account_id
   end
+
+  test "index with q filters by note" do
+    Movement.create!(from_account: @bank, to_account: @cash, amount: 10, date: Date.new(2027, 1, 5), user: @user, note: "girocontozzq")
+    Movement.create!(from_account: @bank, to_account: @cash, amount: 10, date: Date.new(2027, 1, 6), user: @user, note: "altra nota")
+    get transfers_path(q: "girocontozzq"), headers: @headers, as: :json
+    assert_response :success
+    notes = JSON.parse(response.body)["transfers"].map { |t| t["note"] }
+    assert_includes notes, "girocontozzq"
+    assert_not_includes notes, "altra nota"
+  end
+
+  test "index with q filters by from/to account name" do
+    Movement.create!(from_account: @bank, to_account: @cash, amount: 10, date: Date.new(2027, 1, 5), user: @user, note: "zzq da unicredit")
+    Movement.create!(from_account: accounts(:two), to_account: @cash, amount: 10, date: Date.new(2027, 1, 6), user: @user, note: "zzq da revolut")
+    get transfers_path(q: "UniCredit"), headers: @headers, as: :json
+    assert_response :success
+    notes = JSON.parse(response.body)["transfers"].map { |t| t["note"] }
+    assert_includes notes, "zzq da unicredit"
+    assert_not_includes notes, "zzq da revolut"
+  end
+
+  test "index with q filters by category name" do
+    cat = Type.create!(name: "ZZQCategoriaTrasferimenti")
+    Movement.create!(from_account: @bank, to_account: @cash, amount: 10, date: Date.new(2027, 1, 5), user: @user, note: "zzq con cat", type: cat)
+    Movement.create!(from_account: @bank, to_account: @cash, amount: 10, date: Date.new(2027, 1, 6), user: @user, note: "zzq senza cat")
+    get transfers_path(q: "ZZQCategoriaTrasferimenti"), headers: @headers, as: :json
+    assert_response :success
+    notes = JSON.parse(response.body)["transfers"].map { |t| t["note"] }
+    assert_includes notes, "zzq con cat"
+    assert_not_includes notes, "zzq senza cat"
+  end
+
+  test "index with q matching nothing returns an empty list" do
+    Movement.create!(from_account: @bank, to_account: @cash, amount: 10, date: Date.new(2027, 1, 5), user: @user, note: "zzq presente")
+    get transfers_path(q: "ZZQNessunMatchPossibile"), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal 0, json["total"]
+    assert_equal [], json["transfers"]
+  end
 end
 
 class AccountsBalanceTest < ActionDispatch::IntegrationTest

@@ -23,11 +23,11 @@ Il token in chiaro viene mostrato **una sola volta**. Scope disponibili:
 | `operations:update` | `PATCH /operations/:id.json`, `POST /operations/:id/realize`, `suppress`, `unsuppress` |
 | `operations:read` | `GET /operations.json`, calendario mese/anno, `period_summary`, `forecast`, `chart_data`, `spending_limit_status` |
 | `types:create` / `types:update` | `POST /types.json`, `PATCH /types/:id.json` |
-| `types:read` | `GET /types.json` |
+| `types:read` | `GET /types.json` (param opzionale `q`: filtra per nome o descrizione) |
 | `accounts:create` / `accounts:update` | `POST /accounts.json`, `PATCH /accounts/:id.json` |
 | `accounts:read` | `GET /accounts.json`, `GET /accounts/:id.json`, `GET /accounts/summary.json`, `GET /accounts/flows.json`, `GET /accounts/:id/movements.json`, `GET /accounts/:id/balance.json` |
 | `transfers:create` / `transfers:update` | `POST /transfers.json`, `PATCH /transfers/:id.json`, `POST /transfers/:id/realize`, `suppress`, `unsuppress` |
-| `transfers:read` | `GET /transfers.json`, `GET /transfers/:id.json`, `GET /transfers/calendar/:year/:month.json`, `GET /transfers/calendar/year/:year.json` |
+| `transfers:read` | `GET /transfers.json` (param opzionale `q`: filtra per nota, nome dei conti di uscita/entrata, nome categoria), `GET /transfers/:id.json`, `GET /transfers/calendar/:year/:month.json`, `GET /transfers/calendar/year/:year.json` |
 | `recurrences:read` | `GET /recurrences.json` (elenco regole di ricorrenza con occorrenze pianificate) |
 | `recurrences:update` | `POST /recurrences/:id/deactivate.json` (interrompe una ricorrenza) |
 | `users:read` | `GET /users.json` |

@@ -3,9 +3,14 @@ class TypesController < ApplicationController
   before_action :set_type, only: %i[show edit update destroy]
   before_action :types_list, only: %i[new create edit update]
 
-  # GET /types.json?page=1&per_page=30
+  # GET /types.json?page=1&per_page=30&q=...
   def index
-    @types = paginate_list(Type.includes(:master_type).order("name ASC"))
+    @types = Type.includes(:master_type).order("name ASC")
+    if params[:q].present?
+      key = "%#{params[:q]}%"
+      @types = @types.where("name like :key or description like :key", key: key)
+    end
+    @types = paginate_list(@types)
   end
 
   # GET /types/1.json

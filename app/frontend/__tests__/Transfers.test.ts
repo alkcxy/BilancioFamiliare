@@ -129,6 +129,22 @@ describe('TransfersList', () => {
     expect(detail.classes()).toContain('btn-primary')
     expect(detail.classes()).not.toContain('btn-info')
   })
+
+  it('searches live after 3 characters and restores the full list when cleared', async () => {
+    vi.useFakeTimers()
+    const wrapper = mount(TransfersList, { global: { stubs: { RouterLink: routerLinkStub } } })
+    await flushPromises()
+    const input = wrapper.find('input[type="search"]')
+    await input.setValue('prelievo')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+    expect(mocks.getPage).toHaveBeenLastCalledWith(1, 'prelievo')
+    await input.setValue('')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+    expect(mocks.getPage).toHaveBeenLastCalledWith(1, undefined)
+    vi.useRealTimers()
+  })
 })
 
 describe('TransferForm', () => {

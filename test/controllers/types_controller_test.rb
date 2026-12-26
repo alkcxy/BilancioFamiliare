@@ -182,4 +182,39 @@ class TypesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal true, Type.order(:id).last.disabled
   end
+
+  test "index with q filters by name" do
+    Type.create!(name: "ZZQAlimentari")
+    Type.create!(name: "ZZQBolle")
+    get types_path(q: "ZZQAlim"), headers: @headers, as: :json
+    assert_response :success
+    names = JSON.parse(response.body)["types"].map { |t| t["name"] }
+    assert_includes names, "ZZQAlimentari"
+    assert_not_includes names, "ZZQBolle"
+  end
+
+  test "index with q filters by description" do
+    Type.create!(name: "ZZQNomeA", description: "spesa quotidianazzq")
+    Type.create!(name: "ZZQNomeB", description: "altra cosa")
+    get types_path(q: "quotidianazzq"), headers: @headers, as: :json
+    assert_response :success
+    names = JSON.parse(response.body)["types"].map { |t| t["name"] }
+    assert_includes names, "ZZQNomeA"
+    assert_not_includes names, "ZZQNomeB"
+  end
+
+  test "index with q matching nothing returns an empty list" do
+    get types_path(q: "ZZQNessunMatchPossibile"), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal 0, json["total"]
+    assert_equal [], json["types"]
+  end
+
+  test "index without q returns the full list" do
+    Type.create!(name: "ZZQConteggioUno")
+    get types_path, headers: @headers, as: :json
+    assert_response :success
+    assert_equal Type.count, JSON.parse(response.body)["total"]
+  end
 end

@@ -25,9 +25,13 @@ export function makePagedList<T, K extends string>(url: string, collectionKey: K
   let cache: { at: number; data: T[] } | null = null
   let pending: Promise<T[]> | null = null
   let generation = 0
-  const pageUrl = (page: number) => `${url}?page=${page}&per_page=${PER_PAGE}`
-  const getPage = (page: number): Promise<ListPage<T>> =>
-    api.get<RawPage<T, K>>(pageUrl(page)).then((res) => ({
+  const pageUrl = (page: number, q?: string) => {
+    const params = new URLSearchParams({ page: String(page), per_page: String(PER_PAGE) })
+    if (q) params.set('q', q)
+    return `${url}?${params.toString()}`
+  }
+  const getPage = (page: number, q?: string): Promise<ListPage<T>> =>
+    api.get<RawPage<T, K>>(pageUrl(page, q)).then((res) => ({
       items: res[collectionKey],
       page: res.page,
       per_page: res.per_page,

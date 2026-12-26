@@ -63,23 +63,47 @@ describe('OperationsList pagination', () => {
     expect(wrapper.text()).toContain('Pagina 2 di 2')
   })
 
-  it('resets to page 1 on a new search', async () => {
+  it('searches live after 3 characters, with no search button', async () => {
+    vi.useFakeTimers()
     mocks.getList.mockImplementation((key: string | undefined, page: number) =>
       Promise.resolve({ items: ops(1), page, per_page: 30, total: 31 }),
     )
     const wrapper = mount(OperationsList, { global: GLOBAL_STUBS })
     await flushPromises()
-    await wrapper.findAll('[data-testid="page-next"]')[0].trigger('click')
-    await flushPromises()
+    expect(wrapper.find('button.btn-info').exists()).toBe(false)
     await wrapper.find('input[type="search"]').setValue('caffe')
-    await wrapper.find('button.btn-info').trigger('click')
+    vi.advanceTimersByTime(300)
     await flushPromises()
     expect(mocks.getList).toHaveBeenLastCalledWith('caffe', 1)
+    vi.useRealTimers()
+  })
+
+  it('does not filter below 3 characters and restores the full list when cleared', async () => {
+    vi.useFakeTimers()
+    mocks.getList.mockImplementation((key: string | undefined, page: number) =>
+      Promise.resolve({ items: ops(1), page, per_page: 30, total: 31 }),
+    )
+    const wrapper = mount(OperationsList, { global: GLOBAL_STUBS })
+    await flushPromises()
+    const input = wrapper.find('input[type="search"]')
+    await input.setValue('ca')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+    expect(mocks.getList).toHaveBeenLastCalledWith(undefined, 1)
+    await input.setValue('caffe')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+    expect(mocks.getList).toHaveBeenLastCalledWith('caffe', 1)
+    await input.setValue('')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+    expect(mocks.getList).toHaveBeenLastCalledWith(undefined, 1)
+    vi.useRealTimers()
   })
 
   it('reloads the current page when the operations store version changes', async () => {
     mocks.getList.mockResolvedValue({ items: ops(30), page: 1, per_page: 30, total: 55 })
-    const wrapper = mount(OperationsList, { global: GLOBAL_STUBS })
+    mount(OperationsList, { global: GLOBAL_STUBS })
     await flushPromises()
     expect(mocks.getList).toHaveBeenCalledTimes(1)
     useOperationsStore().version++
