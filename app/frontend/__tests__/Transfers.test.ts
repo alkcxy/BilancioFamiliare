@@ -8,8 +8,9 @@ import AccountMovements from '../views/accounts/AccountMovements.vue'
 
 const TRANSFERS = [
   {
-    id: 1, from_account_id: 1, to_account_id: 2, adjustment: false, amount: 200, date: '2027-01-05',
+    id: 1, from_account_id: 1, to_account_id: 2, type_id: 6, adjustment: false, amount: 200, date: '2027-01-05',
     year: 2027, month: 1, day: 5, note: 'prelievo bancomat',
+    type: { id: 6, name: 'Risparmio' },
     from_account: { id: 1, name: 'Conto UniCredit', kind: 'bank' },
     to_account: { id: 2, name: 'Contanti', kind: 'cash' },
     user: { id: 1, name: 'User One' }, created_at: '', updated_at: '',
@@ -114,6 +115,11 @@ describe('TransfersList', () => {
     expect(text).toContain('Contanti')
     expect(text).toContain('prelievo bancomat')
     expect(text).toContain('200,00')
+    // type and user columns like the operations list; the adjustment row has no type
+    expect(text).toContain('Risparmio')
+    expect(text).toContain('User One')
+    expect(wrapper.findAll('thead th').map((th) => th.text())).toContain('Tipo')
+    expect(wrapper.findAll('thead th').map((th) => th.text())).toContain('Utente')
     expect(wrapper.findAll('tbody tr')).toHaveLength(2)
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('to'))
     expect(hrefs).toContain('/transfers/1')

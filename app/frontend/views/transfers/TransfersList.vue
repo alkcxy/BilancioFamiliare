@@ -25,12 +25,14 @@ async function destroy(id: number) {
       <table class="table table-striped table-hover">
         <thead>
           <tr>
-            <th>Data</th><th>Da</th><th>A</th><th>Importo</th><th>Note</th><th colspan="3"></th>
+            <th>Data</th><th>Tipo</th><th>Utente</th><th>Da</th><th>A</th><th>Importo</th><th>Note</th><th colspan="3"></th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="t in transfers" :key="t.id">
             <td>{{ t.date }}</td>
+            <td>{{ t.type?.name ?? '' }}</td>
+            <td>{{ t.user?.name ?? '' }}</td>
             <td>{{ t.from_account?.name ?? '— (esterno)' }}</td>
             <td>{{ t.to_account?.name ?? '— (esterno)' }}</td>
             <td>{{ currency(t.amount) }}</td>
