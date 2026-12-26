@@ -118,6 +118,10 @@ describe('TransfersList', () => {
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('to'))
     expect(hrefs).toContain('/transfers/1')
     expect(hrefs).toContain('/transfers/1/edit')
+    // the detail button must look like the operations one: solid primary, not info
+    const detail = wrapper.findAll('a').find((a) => a.attributes('to') === '/transfers/1')!
+    expect(detail.classes()).toContain('btn-primary')
+    expect(detail.classes()).not.toContain('btn-info')
   })
 })
 

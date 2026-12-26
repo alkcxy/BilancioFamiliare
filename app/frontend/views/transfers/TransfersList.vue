@@ -35,7 +35,7 @@ async function destroy(id: number) {
             <td>{{ t.to_account?.name ?? '— (esterno)' }}</td>
             <td>{{ currency(t.amount) }}</td>
             <td>{{ t.note }}</td>
-            <td><router-link :to="`/transfers/${t.id}`" class="btn btn-sm btn-info">ℹ</router-link></td>
+            <td><router-link :to="`/transfers/${t.id}`" class="btn btn-sm btn-primary">&#9432;</router-link></td>
             <td><router-link :to="`/transfers/${t.id}/edit`" class="btn btn-sm btn-warning">✏</router-link></td>
             <td><button type="button" class="btn btn-sm btn-danger" @click="destroy(t.id)">🗑</button></td>
           </tr>
