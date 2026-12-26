@@ -118,14 +118,14 @@ async function stopRule(row: RecurrenceRow) {
               </div>
             </div>
             <div class="text-end text-nowrap">
-              <router-link :to="`/recurrences/${row.id}/edit`" class="btn btn-sm btn-outline-secondary me-1" title="Modifica ricorrenza">✏</router-link>
-              <button v-if="confirmStopId !== row.id" class="btn btn-sm btn-outline-danger stop-rule" @click="confirmStopId = row.id">
+              <router-link :to="`/recurrences/${row.id}/edit`" class="btn btn-sm btn-warning me-1" title="Modifica ricorrenza">✏</router-link>
+              <button v-if="confirmStopId !== row.id" class="btn btn-sm btn-danger stop-rule" @click="confirmStopId = row.id">
                 Interrompi
               </button>
               <div v-else class="confirm-stop">
                 <span class="me-1">Confermi?</span>
                 <button class="btn btn-sm btn-danger confirm-yes" @click="stopRule(row)">Sì, interrompi</button>
-                <button class="btn btn-sm btn-outline-secondary confirm-no ms-1" @click="confirmStopId = null">Annulla</button>
+                <button class="btn btn-sm btn-secondary confirm-no ms-1" @click="confirmStopId = null">Annulla</button>
               </div>
             </div>
           </div>
@@ -145,7 +145,7 @@ async function stopRule(row: RecurrenceRow) {
       </div>
 
       <div v-if="inactiveRows.length" class="mt-4">
-        <button class="btn btn-sm btn-outline-secondary toggle-inactive" @click="showInactive = !showInactive">
+        <button class="btn btn-sm btn-secondary toggle-inactive" @click="showInactive = !showInactive">
           {{ showInactive ? 'Nascondi' : 'Mostra' }} ricorrenze interrotte ({{ inactiveRows.length }})
         </button>
         <div v-if="showInactive" class="inactive-section mt-2">
@@ -154,7 +154,7 @@ async function stopRule(row: RecurrenceRow) {
               <router-link :to="masterPath(row)">{{ row.master.type ? row.master.type.name : (row.master.note || '(senza nota)') }}</router-link>
               <span v-if="row.master.type && row.master.note" class="text-muted"> · {{ row.master.note }}</span>
               <span class="text-muted"> · {{ row.summary }} · interrotta</span>
-              <router-link :to="`/recurrences/${row.id}/edit`" class="ms-2" title="Modifica ricorrenza">✏</router-link>
+              <router-link :to="`/recurrences/${row.id}/edit`" class="btn btn-sm btn-warning ms-2" title="Modifica ricorrenza">✏</router-link>
             </div>
           </div>
         </div>

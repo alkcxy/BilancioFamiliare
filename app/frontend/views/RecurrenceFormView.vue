@@ -155,7 +155,7 @@ async function save() {
       />
 
       <button class="btn btn-primary save-button" :disabled="saving" @click="save">Salva</button>
-      <router-link to="/recurrences" class="btn btn-outline-secondary ms-2">Annulla</router-link>
+      <router-link to="/recurrences" class="btn btn-secondary ms-2">Annulla</router-link>
     </template>
   </div>
 </template>
