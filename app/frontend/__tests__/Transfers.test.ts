@@ -1,7 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
+import { setActivePinia, createPinia } from 'pinia'
 import TransfersList from '../views/transfers/TransfersList.vue'
+import { LIVE_SEARCH_DEBOUNCE_MS } from '../composables/useLiveSearch'
 import TransferForm from '../views/transfers/TransferForm.vue'
 import AccountsList from '../views/accounts/AccountsList.vue'
 import AccountMovements from '../views/accounts/AccountMovements.vue'
@@ -100,7 +102,13 @@ vi.mock('../services/operationService', () => ({
 const routerLinkStub = { template: '<a><slot /></a>' }
 
 describe('TransfersList', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   beforeEach(() => {
+    setActivePinia(createPinia())
+    sessionStorage.clear()
     vi.clearAllMocks()
     mocks.getPage.mockImplementation((page = 1) =>
       Promise.resolve({ items: TRANSFERS, page, per_page: 30, total: TRANSFERS.length }),
@@ -128,6 +136,58 @@ describe('TransfersList', () => {
     const detail = wrapper.findAll('a').find((a) => a.attributes('to') === '/transfers/1')!
     expect(detail.classes()).toContain('btn-primary')
     expect(detail.classes()).not.toContain('btn-info')
+  })
+
+  it('searches live after 3 characters and restores the full list when cleared', async () => {
+    vi.useFakeTimers()
+    const wrapper = mount(TransfersList, { global: { stubs: { RouterLink: routerLinkStub } } })
+    await flushPromises()
+    const input = wrapper.find('input[type="search"]')
+    await input.setValue('prelievo')
+    vi.advanceTimersByTime(LIVE_SEARCH_DEBOUNCE_MS)
+    await flushPromises()
+    expect(mocks.getPage).toHaveBeenLastCalledWith(1, 'prelievo')
+    await input.setValue('')
+    vi.advanceTimersByTime(LIVE_SEARCH_DEBOUNCE_MS)
+    await flushPromises()
+    expect(mocks.getPage).toHaveBeenLastCalledWith(1, undefined)
+    vi.useRealTimers()
+  })
+
+  it('restores the last search when the page is mounted again', async () => {
+    vi.useFakeTimers()
+    const first = mount(TransfersList, { global: { stubs: { RouterLink: routerLinkStub } } })
+    await flushPromises()
+    await first.find('input[type="search"]').setValue('prelievo')
+    vi.advanceTimersByTime(LIVE_SEARCH_DEBOUNCE_MS)
+    await flushPromises()
+    first.unmount()
+    mocks.getPage.mockClear()
+    const second = mount(TransfersList, { global: { stubs: { RouterLink: routerLinkStub } } })
+    await flushPromises()
+    expect((second.find('input[type="search"]').element as HTMLInputElement).value).toBe('prelievo')
+    expect(mocks.getPage).toHaveBeenLastCalledWith(1, 'prelievo')
+    vi.useRealTimers()
+  })
+
+  it('resets to page 1 on a new search and keeps the filter on page change', async () => {
+    vi.useFakeTimers()
+    mocks.getPage.mockImplementation((page = 1) =>
+      Promise.resolve({ items: TRANSFERS, page, per_page: 30, total: 55 }),
+    )
+    const wrapper = mount(TransfersList, { global: { stubs: { RouterLink: routerLinkStub } } })
+    await flushPromises()
+    await wrapper.findAll('[data-testid="page-next"]')[0].trigger('click')
+    await flushPromises()
+    expect(mocks.getPage).toHaveBeenLastCalledWith(2, undefined)
+    await wrapper.find('input[type="search"]').setValue('prelievo')
+    vi.advanceTimersByTime(LIVE_SEARCH_DEBOUNCE_MS)
+    await flushPromises()
+    expect(mocks.getPage).toHaveBeenLastCalledWith(1, 'prelievo')
+    await wrapper.findAll('[data-testid="page-next"]')[0].trigger('click')
+    await flushPromises()
+    expect(mocks.getPage).toHaveBeenLastCalledWith(2, 'prelievo')
+    vi.useRealTimers()
   })
 })
 

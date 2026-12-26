@@ -1,12 +1,21 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { typeService } from '../../services/typeService'
 import { currency } from '../../utils/format'
 import PaginationBar from '../../components/PaginationBar.vue'
 import { usePagedList } from '../../composables/usePagedList'
-import type { Type } from '../../types'
+import { useLiveSearch } from '../../composables/useLiveSearch'
 
-const { items: types, page, total, totalPages, load, goTo } = usePagedList(typeService.getPage)
+const query = ref('')
+const { activeQuery } = useLiveSearch(
+  query,
+  () => {
+    page.value = 1
+    load()
+  },
+  { persist: 'types' },
+)
+const { items: types, page, total, totalPages, load, goTo } = usePagedList((p) => typeService.getPage(p, activeQuery.value))
 
 onMounted(load)
 
@@ -20,6 +29,7 @@ async function destroy(id: number) {
 <template>
   <div>
     <h1>Categorie</h1>
+    <input v-model="query" type="search" class="form-control mb-3" placeholder="Ricerca" />
     <PaginationBar :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <div class="table-responsive">
     <table class="table table-striped table-hover">

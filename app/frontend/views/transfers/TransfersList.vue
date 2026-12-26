@@ -1,11 +1,21 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { transferService } from '../../services/transferService'
 import { currency } from '../../utils/format'
 import PaginationBar from '../../components/PaginationBar.vue'
 import { usePagedList } from '../../composables/usePagedList'
+import { useLiveSearch } from '../../composables/useLiveSearch'
 
-const { items: transfers, page, total, totalPages, load, goTo } = usePagedList(transferService.getPage)
+const query = ref('')
+const { activeQuery } = useLiveSearch(
+  query,
+  () => {
+    page.value = 1
+    load()
+  },
+  { persist: 'transfers' },
+)
+const { items: transfers, page, total, totalPages, load, goTo } = usePagedList((p) => transferService.getPage(p, activeQuery.value))
 
 onMounted(load)
 
@@ -20,6 +30,7 @@ async function destroy(id: number) {
   <div>
     <h1>Trasferimenti</h1>
     <p class="text-muted">Giroconti fra i tuoi conti, versamenti/prelievi su broker e aggiustamenti di saldo (non contano né come entrate né come spese).</p>
+    <input v-model="query" type="search" class="form-control mb-3" placeholder="Ricerca" />
     <PaginationBar :page="page" :total-pages="totalPages" :total="total" @go-to="goTo" />
     <div class="table-responsive">
       <table class="table table-striped table-hover">

@@ -46,4 +46,22 @@ describe('usePagedList', () => {
     await list.load()
     expect(list.totalPages.value).toBe(1)
   })
+
+  it('ignores a stale response that resolves after a newer load', async () => {
+    let resolveFirst!: (value: ListPage<{ id: number }>) => void
+    let resolveSecond!: (value: ListPage<{ id: number }>) => void
+    const loader = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<ListPage<{ id: number }>>((res) => { resolveFirst = res }))
+      .mockImplementationOnce(() => new Promise<ListPage<{ id: number }>>((res) => { resolveSecond = res }))
+    const list = usePagedList(loader)
+    const first = list.load()
+    const second = list.load()
+    resolveSecond(page([{ id: 2 }], 1, 2))
+    await second
+    resolveFirst(page([{ id: 1 }], 1, 1))
+    await first
+    expect(list.items.value).toEqual([{ id: 2 }])
+    expect(list.total.value).toBe(2)
+  })
 })

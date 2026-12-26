@@ -182,4 +182,72 @@ class TypesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal true, Type.order(:id).last.disabled
   end
+
+  test "index with q filters by name" do
+    Type.create!(name: "ZZQAlimentari")
+    Type.create!(name: "ZZQBolle")
+    get types_path(q: "ZZQAlim"), headers: @headers, as: :json
+    assert_response :success
+    names = JSON.parse(response.body)["types"].map { |t| t["name"] }
+    assert_includes names, "ZZQAlimentari"
+    assert_not_includes names, "ZZQBolle"
+  end
+
+  test "index with q filters by description" do
+    Type.create!(name: "ZZQNomeA", description: "spesa quotidianazzq")
+    Type.create!(name: "ZZQNomeB", description: "altra cosa")
+    get types_path(q: "quotidianazzq"), headers: @headers, as: :json
+    assert_response :success
+    names = JSON.parse(response.body)["types"].map { |t| t["name"] }
+    assert_includes names, "ZZQNomeA"
+    assert_not_includes names, "ZZQNomeB"
+  end
+
+  test "index with q matching nothing returns an empty list" do
+    get types_path(q: "ZZQNessunMatchPossibile"), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal 0, json["total"]
+    assert_equal [], json["types"]
+  end
+
+  test "index with empty q returns the full list" do
+    get types_path(q: ""), headers: @headers, as: :json
+    assert_response :success
+    assert_equal Type.count, JSON.parse(response.body)["total"]
+  end
+
+  test "index with q paginates the filtered results" do
+    35.times { |i| Type.create!(name: "ZZQPag #{i}") }
+    get types_path(q: "ZZQPag", page: 1), headers: @headers, as: :json
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal 35, json["total"]
+    assert_equal 30, json["types"].size
+
+    get types_path(q: "ZZQPag", page: 2), headers: @headers, as: :json
+    assert_response :success
+    json2 = JSON.parse(response.body)
+    assert_equal 2, json2["page"]
+    assert_equal 35, json2["total"]
+    assert_equal 5, json2["types"].size
+  end
+
+  test "index with q shows the same shared data to every authenticated user" do
+    Type.create!(name: "ZZQCondivisa")
+    get types_path(q: "ZZQCondivisa"), headers: auth_headers(users(:two)), as: :json
+    assert_response :success
+    names = JSON.parse(response.body)["types"].map { |t| t["name"] }
+    assert_includes names, "ZZQCondivisa"
+  end
+
+  test "index with q treats % and _ as literal characters" do
+    Type.create!(name: "Sconto 100% reale")
+    Type.create!(name: "100 euro buoni")
+    get types_path(q: "100%"), headers: @headers, as: :json
+    assert_response :success
+    names = JSON.parse(response.body)["types"].map { |t| t["name"] }
+    assert_includes names, "Sconto 100% reale"
+    assert_not_includes names, "100 euro buoni"
+  end
 end
