@@ -185,3 +185,27 @@ class TransfersCalendarTest < ActionDispatch::IntegrationTest
     assert_equal "internal", rows[internal.id]["direction"]
   end
 end
+
+class TransfersPlannedRuleIdTest < ActionDispatch::IntegrationTest
+  setup do
+    @user = users(:one)
+    @headers = auth_headers(@user)
+    Movement.delete_all
+    RecurrenceRule.delete_all
+    @master = Movement.create!(from_account: accounts(:one), to_account: accounts(:two), user: @user, amount: 200, date: Date.new(2026, 1, 15))
+    @rule = @master.create_recurrence_rule!(rule: {
+                                              "interval" => 1, "type" => 3, "week" => nil, "wday" => nil, "day_of_month" => 15, "last_date" => nil
+                                            }, active: true)
+  end
+
+  test "calendar planned rows carry the rule id for the recurrence edit link" do
+    travel_to Date.new(2026, 6, 15) do
+      get calendar_month_transfers_path(year: 2026, month: 8), headers: @headers, as: :json
+      assert_response :success
+      planned = JSON.parse(response.body).select { |t| t["planned"] == true }
+      assert_equal 1, planned.size
+      assert_equal @master.id, planned.first["master_id"]
+      assert_equal @rule.id, planned.first["rule_id"]
+    end
+  end
+end

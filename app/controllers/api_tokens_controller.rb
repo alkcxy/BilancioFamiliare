@@ -38,11 +38,7 @@ class ApiTokensController < ApplicationController
   def parse_expires_at(raw)
     return nil if raw.blank?
 
-    date = begin
-      Date.parse(raw.to_s)
-    rescue StandardError
-      nil
-    end
+    date = InputParsing.parse_date_strict(raw)
     unless date
       render json: { expires_at: ["data non valida (usa YYYY-MM-DD)"] }, status: :unprocessable_content
       return :invalid

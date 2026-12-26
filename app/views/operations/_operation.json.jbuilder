@@ -9,6 +9,7 @@ json.cache! cache_key do
   if operation.planned?
     json.planned true
     json.master_id operation.recurrence_master_id
+    json.rule_id operation.recurrence_rule_id
   end
   if !operation.planned? && operation.recurrence_rule
     r = operation.recurrence_rule.rule.with_indifferent_access
@@ -44,8 +45,8 @@ json.cache! cache_key do
       json.cash operation.account&.cash?
     end
   end
-  json.from_account operation.from_account ? { id: operation.from_account.id, name: operation.from_account.name, kind: operation.from_account.kind } : nil
-  json.to_account operation.to_account ? { id: operation.to_account.id, name: operation.to_account.name, kind: operation.to_account.kind } : nil
+  json.from_account Movement.facade_account_json(operation.from_account)
+  json.to_account Movement.facade_account_json(operation.to_account)
   json.adjustment operation.adjustment?
   json.amount operation.amount.to_f
   # net signed amount for display subtotals: costs positive, refunds negative,

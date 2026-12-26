@@ -11,8 +11,8 @@ json.source_movement_id transfer.source_movement_id
 json.adjustment transfer.adjustment?
 json.direction transfer.direction
 json.signed_amount Movement.signed_amount(transfer)
-json.from_account transfer.from_account ? { id: transfer.from_account.id, name: transfer.from_account.name, kind: transfer.from_account.kind } : nil
-json.to_account transfer.to_account ? { id: transfer.to_account.id, name: transfer.to_account.name, kind: transfer.to_account.kind } : nil
+json.from_account Movement.facade_account_json(transfer.from_account)
+json.to_account Movement.facade_account_json(transfer.to_account)
 json.user transfer.user ? { id: transfer.user.id, name: transfer.user.name } : nil
 if transfer.recurrence_rule
   r = transfer.recurrence_rule.rule.with_indifferent_access

@@ -281,3 +281,28 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
     end
   end
 end
+
+class OperationsPlannedRuleIdTest < ActionDispatch::IntegrationTest
+  setup do
+    @user = users(:one)
+    @headers = auth_headers(@user)
+    Movement.delete_all
+    RecurrenceRule.delete_all
+    @type = Type.create!(name: "Affitto")
+    @master = Movement.create!(from_account: accounts(:one), to_account: nil, type: @type, user: @user, amount: 800, date: Date.new(2026, 1, 1))
+    @rule = @master.create_recurrence_rule!(rule: {
+                                              "interval" => 1, "type" => 3, "week" => nil, "wday" => nil, "day_of_month" => 1, "last_date" => nil
+                                            }, active: true)
+  end
+
+  test "calendar planned rows carry the rule id for the recurrence edit link" do
+    travel_to Date.new(2026, 6, 15) do
+      get calendar_month_operations_path(year: 2026, month: 8), headers: @headers, as: :json
+      assert_response :success
+      planned = JSON.parse(response.body).select { |o| o["planned"] == true }
+      assert_equal 1, planned.size
+      assert_equal @master.id, planned.first["master_id"]
+      assert_equal @rule.id, planned.first["rule_id"]
+    end
+  end
+end

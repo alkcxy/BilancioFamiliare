@@ -211,9 +211,11 @@ describe('ApiTokensView', () => {
     await wrapper.find('#token-create').trigger('click')
     await flushPromises()
     const scopes = mocks.post.mock.calls[0][1] as string[]
-    expect(scopes).toHaveLength(13)
+    expect(scopes).toHaveLength(15)
     expect(scopes).toContain('users:read')
     expect(scopes).toContain('transfers:update')
+    expect(scopes).toContain('recurrences:read')
+    expect(scopes).toContain('recurrences:update')
 
     await wrapper.find('#scope-all').setValue(false)
     expect((wrapper.find('#scope-all').element as HTMLInputElement).checked).toBe(false)

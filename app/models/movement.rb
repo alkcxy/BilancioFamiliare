@@ -250,6 +250,7 @@ class Movement < ApplicationRecord
         occ.day = d.day
         occ.planned = true
         occ.recurrence_master_id = master.id
+        occ.recurrence_rule_id = rule.id
         occ
       end
     end
@@ -297,6 +298,38 @@ class Movement < ApplicationRecord
     month ? (year > today.year || (year == today.year && month > today.month)) : year > today.year
   end
 
+  # Account side JSON for the facade payloads and the jbuilder partials.
+  def self.facade_account_json(account)
+    account && { id: account.id, name: account.name, kind: account.kind }
+  end
+
+  # Recurrence group of this master: created occurrences (siblings), planned
+  # occurrences and removed dates, in the same shape the detail pages emit.
+  # Shared by the detail partial and the recurrences index so both render
+  # identical data. except_movement_id excludes one realized occurrence from
+  # the siblings (the child being viewed on its detail page).
+  def recurrence_group(today: Date.current, except_movement_id: nil)
+    rule = recurrence_rule
+    realized = realized_movements.sort_by(&:date)
+    realized_dates = realized.map(&:date).to_set
+    suppressed = Repeatable.parse_date_list(rule&.rule&.[]("suppressed"))
+    active = rule&.active?
+    planned = if active
+                Repeatable.occurrence_dates(rule.rule, start_date, today >> 12).filter_map do |d|
+                  { date: d.iso8601, amount: amount.to_f, sign: sign } if d >= today && !realized_dates.include?(d) && !suppressed.include?(d)
+                end
+              else
+                []
+              end
+    {
+      master_id: id,
+      master_date: date.iso8601,
+      siblings: realized.reject { |m| m.id == except_movement_id }.map { |m| { id: m.id, date: m.date.iso8601, amount: m.amount.to_f, sign: m.sign } },
+      planned: planned,
+      suppressed: active ? suppressed.map(&:iso8601).sort : []
+    }
+  end
+
   # Operation-shaped JSON for the broadcast payloads and the API consumers:
   # the facade readers replace the side columns so the frontend store keeps
   # working on the legacy field names.
@@ -306,6 +339,8 @@ class Movement < ApplicationRecord
     json["account_id"] = movement.account_id
     json["account"] = movement.account && { id: movement.account.id, name: movement.account.name,
                                             iban: movement.account.iban, kind: movement.account.kind }
+    json["from_account"] = facade_account_json(movement.from_account)
+    json["to_account"] = facade_account_json(movement.to_account)
     json["source_operation_id"] = movement.source_movement_id
     json["signed_amount"] = signed_amount(movement)
     json["direction"] = movement.direction

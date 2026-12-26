@@ -65,5 +65,10 @@ Rails.application.routes.draw do
       post "check_contextual"
     end
   end
+  resources :recurrences, only: %i[index update] do
+    member do
+      post "deactivate"
+    end
+  end
   resources :users, except: :destroy
 end

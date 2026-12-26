@@ -4,5 +4,6 @@ json.array! @transfers do |transfer|
   if transfer.planned?
     json.planned true
     json.master_id transfer.recurrence_master_id
+    json.rule_id transfer.recurrence_rule_id
   end
 end

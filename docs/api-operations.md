@@ -28,7 +28,11 @@ Il token in chiaro viene mostrato **una sola volta**. Scope disponibili:
 | `accounts:read` | `GET /accounts.json`, `GET /accounts/:id.json`, `GET /accounts/summary.json`, `GET /accounts/flows.json`, `GET /accounts/:id/movements.json`, `GET /accounts/:id/balance.json` |
 | `transfers:create` / `transfers:update` | `POST /transfers.json`, `PATCH /transfers/:id.json`, `POST /transfers/:id/realize`, `suppress`, `unsuppress` |
 | `transfers:read` | `GET /transfers.json`, `GET /transfers/:id.json`, `GET /transfers/calendar/:year/:month.json`, `GET /transfers/calendar/year/:year.json` |
+| `recurrences:read` | `GET /recurrences.json` (elenco regole di ricorrenza con occorrenze pianificate) |
+| `recurrences:update` | `POST /recurrences/:id/deactivate.json` (interrompe una ricorrenza) |
 | `users:read` | `GET /users.json` |
+
+Gli scope `recurrences:*` coprono le regole di **entrambi** i kind (operazioni e trasferimenti): sono scope trasversali dedicate alla pagina Ricorrenze, distinti da `operations:*` e `transfers:*` che restano validi solo per i rispettivi endpoint di facade.
 
 Un token senza lo scope richiesto risponde **403**. Il JWT di sessione ha sempre accesso completo. **Default: solo lettura** (`types:read`, `users:read`, `operations:read`); la scrittura va aggiunta esplicitamente. **Niente scope di cancellazione**: non esiste alcuno scope `*:destroy` — `DELETE` su accounts, transfers, operations (e ogni altra risorsa) risponde sempre **403** per gli API token; la distruzione resta possibile solo con il JWT di sessione.
 

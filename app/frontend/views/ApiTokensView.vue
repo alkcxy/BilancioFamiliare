@@ -8,6 +8,7 @@ const SCOPE_GROUPS = [
   { key: 'types', label: 'Categorie', scopes: ['types:create', 'types:update', 'types:read'] },
   { key: 'accounts', label: 'Conti', scopes: ['accounts:create', 'accounts:update', 'accounts:read'] },
   { key: 'transfers', label: 'Trasferimenti', scopes: ['transfers:create', 'transfers:update', 'transfers:read'] },
+  { key: 'recurrences', label: 'Ricorrenze', scopes: ['recurrences:read', 'recurrences:update'] },
   { key: 'users', label: 'Utenti', scopes: ['users:read'] },
 ]
 const ALL_SCOPES = SCOPE_GROUPS.flatMap((g) => g.scopes)
