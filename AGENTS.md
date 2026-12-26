@@ -93,6 +93,7 @@ The Rails 5.2 → 8.1 upgrade and the AngularJS → Vue 3/Vite rewrite (PR #84) 
 - `strong_migrations` blocks unsafe migrations at runtime in development and production. If it blocks one, make the migration safe (or use `safety_assured` only after checking it really is safe on MariaDB 10.5) — never disable the gem.
 - The production image is built by GHA from `Dockerfile.prod`, whose entrypoint (`entrypoint.prod.sh`) runs `bundle exec rails db:migrate` before `rails s`. `docker-compose.prod.yml` must not override the `as` service `command`, or migrations are skipped again. After pulling master on the server, restart the `as` container and check `bin/rails db:migrate:status` shows no `down`.
 - After every migration, `db/schema.rb` must be committed and match `db:migrate` output; the CI `migration-guard` job verifies this by loading master's `db/schema.rb` (which marks master's migration versions as applied) and running only the PR's new migrations, then diffing the resulting dump.
+- The CI schema check fails with an explicit message when a new migration is not newer than master's schema version (regenerate it with a fresh timestamp), or when the branch is behind `origin/master` and `db/schema.rb` changed on master (merge `origin/master` into the branch and push again).
 
 ## Gotchas
 

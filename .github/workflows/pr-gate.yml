@@ -231,11 +231,30 @@ jobs:
         run: bin/check-migrations origin/master
 
       - name: Apply the PR's new migrations on top of master schema and check schema.rb is up to date
+        env:
+          PR_BRANCH: ${{ github.head_ref }}
         run: |
           # Loading master's schema marks all its migration versions as applied,
           # so db:migrate executes only the migrations added by this PR.
+          [ "${RAILS_ENV:-}" = "test" ] || { echo "set RAILS_ENV=test: this step drops and recreates the test database"; exit 1; }
           mkdir -p tmp
           git show origin/master:db/schema.rb > tmp/master_schema.rb
+          master_version=$(grep -m1 -oE 'define\(version: [0-9_]+' tmp/master_schema.rb | grep -oE '[0-9_]+' | tr -d '_')
+          [ -n "$master_version" ] || { echo "cannot read the schema version from origin/master:db/schema.rb"; exit 1; }
+          while IFS= read -r file; do
+            version=$(basename "$file" | cut -c1-14)
+            if [ "$version" -le "$master_version" ]; then
+              echo "new migration $file is not newer than the origin/master schema version $master_version: regenerate it with a fresh timestamp"
+              exit 1
+            fi
+          done < <(git diff --name-only --diff-filter=A origin/master...HEAD -- db/migrate/)
+          if [ -n "${PR_BRANCH:-}" ] && git rev-parse --verify --quiet "origin/$PR_BRANCH" >/dev/null; then
+            base=$(git merge-base "origin/$PR_BRANCH" origin/master)
+            if ! git merge-base --is-ancestor origin/master "origin/$PR_BRANCH" && ! git diff --quiet "$base" origin/master -- db/schema.rb; then
+              echo "db/schema.rb changed on origin/master since this branch diverged: merge origin/master into the branch and push again"
+              exit 1
+            fi
+          fi
           SCHEMA=tmp/master_schema.rb bin/rails db:drop db:create db:schema:load
           bin/rails db:migrate
           git diff --exit-code db/schema.rb

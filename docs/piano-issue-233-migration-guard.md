@@ -26,6 +26,18 @@ Sostituire il passo 2 in `.github/workflows/pr-gate.yml` con:
 sul comando `db:schema:load`, non su `db:migrate` (altrimenti il dump finirebbe
 in tmp/master_schema.rb invece che in db/schema.rb).
 
+Tre guard aggiunti in review avversativa (finding del subagent coverage):
+
+- **RAILS_ENV=test obbligatorio**: lo step fa db:drop; senza il guard un'esecuzione
+  locale senza RAILS_ENV cancellerebbe il DB di sviluppo.
+- **Migrazione backdated**: una migrazione nuova con timestamp ≤ versione dello
+  schema di master verrebbe marcata come applicata dal load e mai eseguita
+  (race: un'altra PR mergia una migrazione più nuova nel frattempo). Il guard
+  fallisce con messaggio esplicito di rigenerarla con timestamp fresco.
+- **Branch indietro su master con schema.rb cambiato**: il diff finale fallirebbe
+  per deriva non attribuibile alla PR. Il guard (via `github.head_ref`) fallisce
+  chiedendo il merge di origin/master nel branch.
+
 ## Verifiche di config già eseguite
 
 - `ENV["SCHEMA"]` è rispettato da `schema_dump_path` (database_tasks.rb:472),
