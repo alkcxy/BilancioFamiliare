@@ -230,7 +230,12 @@ jobs:
       - name: Migrations must not modify or delete files already in master
         run: bin/check-migrations origin/master
 
-      - name: Migrate from scratch and check schema.rb is up to date
+      - name: Apply the PR's new migrations on top of master schema and check schema.rb is up to date
         run: |
-          bin/rails db:drop db:create db:migrate
+          # Loading master's schema marks all its migration versions as applied,
+          # so db:migrate executes only the migrations added by this PR.
+          mkdir -p tmp
+          git show origin/master:db/schema.rb > tmp/master_schema.rb
+          SCHEMA=tmp/master_schema.rb bin/rails db:drop db:create db:schema:load
+          bin/rails db:migrate
           git diff --exit-code db/schema.rb

@@ -68,7 +68,7 @@ yarn vite dev   # frontend HMR dev server
 - **Before tagging a release, the local default branch must be clean and in sync**: `git fetch origin`, then `git status` clean and `git rev-parse HEAD` == `git rev-parse origin/master`. After tagging, verify `git rev-parse vX.Y.Z^{commit}` points at the intended merge commit. Never tag from a stale or dirty checkout — a tag on the wrong commit publishes a wrong image.
 - The production image is built by the `docker-build.yml` GitHub Actions workflow from **`Dockerfile.prod`** (pushed to Docker Hub as `alkcxy/bilancio:<tag>` on push to `master`, tags `v*`, or PRs labeled `build-docker`).
 - Production runs via `docker compose -f docker-compose.yml -f docker-compose.prod.yml up` with `BILANCIO_VERSION` set. The `as` service must keep the image default CMD (`entrypoint.prod.sh`, which runs `db:migrate` before `rails s`) — see the Migrations section. **Image change = deploy**: bump `BILANCIO_VERSION`, `pull`, `up -d as`; migrations run automatically at container start. Never set `command:` on `as` in any compose file (the image has no ENTRYPOINT, so `command:` would replace the CMD and skip `db:migrate` — this already happened on the fahrenhe stack). After an up, verify `docker compose logs as | grep "DB MIGRATION"` and `db:migrate:status` shows no `down`.
-- `pr-gate.yml` runs on every PR to `master`: Rails tests, frontend tests, Dockerfile base-image check, and the `migration-guard` job (`bin/check-migrations origin/master` + migrate-from-scratch schema diff).
+- `pr-gate.yml` runs on every PR to `master`: Rails tests, frontend tests, Dockerfile base-image check, and the `migration-guard` job (`bin/check-migrations origin/master` + applies only the PR's new migrations on top of master's schema, then diffs `db/schema.rb`).
 - Work on each story in its own git worktree under `.worktrees/<story-name>/` (e.g. `.worktrees/harden-migrations`), keeping the main checkout on its own branch; never stash/checkout the main tree to switch stories.
 
 ## Migration history
@@ -92,7 +92,7 @@ The Rails 5.2 → 8.1 upgrade and the AngularJS → Vue 3/Vite rewrite (PR #84) 
 - Always generate migrations with `bin/rails generate migration` so the timestamp is valid; never hand-write future timestamps (Rails raises `InvalidMigrationTimestampError`).
 - `strong_migrations` blocks unsafe migrations at runtime in development and production. If it blocks one, make the migration safe (or use `safety_assured` only after checking it really is safe on MariaDB 10.5) — never disable the gem.
 - The production image is built by GHA from `Dockerfile.prod`, whose entrypoint (`entrypoint.prod.sh`) runs `bundle exec rails db:migrate` before `rails s`. `docker-compose.prod.yml` must not override the `as` service `command`, or migrations are skipped again. After pulling master on the server, restart the `as` container and check `bin/rails db:migrate:status` shows no `down`.
-- After every migration, `db/schema.rb` must be committed and match `db:migrate` output; the CI `migration-guard` job verifies this by migrating from scratch.
+- After every migration, `db/schema.rb` must be committed and match `db:migrate` output; the CI `migration-guard` job verifies this by loading master's `db/schema.rb` (which marks master's migration versions as applied) and running only the PR's new migrations, then diffing the resulting dump.
 
 ## Gotchas
 
