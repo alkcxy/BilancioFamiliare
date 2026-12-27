@@ -85,7 +85,20 @@ class RecurrencesController < ApplicationController
       new_rule["last_date"] = last_date.iso8601
     end
 
+    amount, amount_error = validated_amount_param
+    return [nil, amount_error] if amount_error
+
+    new_rule["amount"] = amount
     [new_rule, nil]
+  end
+
+  def validated_amount_param
+    return [nil, nil] if params[:amount].blank?
+
+    amount = RecurrenceRule.parse_amount_override(params[:amount])
+    return [nil, "importo non valido"] if amount.nil?
+
+    [amount.to_f, nil]
   end
 
   def parse_months

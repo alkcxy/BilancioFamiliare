@@ -198,4 +198,17 @@ class TransfersRecurrenceTest < ActionDispatch::IntegrationTest
     post "/transfers/#{@master.id}/unsuppress.json", params: { date: "2026-08-15" }, headers: { authorization: "Bearer #{update_token}" }, as: :json
     assert_response :success
   end
+
+  test "POST realize applies the rule amount override and leaves the master untouched" do
+    @master.recurrence_rule.update!(rule: @master.recurrence_rule.rule.merge("amount" => 33.3))
+    travel_to Date.new(2026, 6, 15) do
+      post "/transfers/#{@master.id}/realize.json", params: { date: "2026-08-15" }, headers: @headers, as: :json
+      assert_response :created
+      json = JSON.parse(response.body)
+      child = Movement.find(json["id"])
+      assert_equal 33.3, child.amount.to_f
+      assert_equal 33.3, json["amount"].to_f
+      assert_equal 200, @master.reload.amount, "the master keeps its own amount"
+    end
+  end
 end

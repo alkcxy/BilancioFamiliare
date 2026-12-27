@@ -286,8 +286,8 @@ class OperationsController < ApplicationController
   # POST /operations/:id/realize.json?date=2027-03-01
   # Turns a planned occurrence of the master's recurrence rule into a real movement.
   def realize
-    with_active_rule_and_date(occurrence_message: "date is not a planned occurrence of this operation") do |master, _rule, date|
-      @operation = Movement.build_occurrence(master, date)
+    with_active_rule_and_date(occurrence_message: "date is not a planned occurrence of this operation") do |master, rule, date|
+      @operation = Movement.build_occurrence(master, date, amount: rule.effective_amount)
       respond_to do |format|
         if @operation.save
           Movement.broadcast_change(@operation, "create")

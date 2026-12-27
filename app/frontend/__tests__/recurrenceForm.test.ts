@@ -11,6 +11,8 @@ const ROW = {
     user: { id: 1, name: 'User One' },
   },
   summary: 'ogni mese il giorno 1',
+  amount_override: null,
+  effective_amount: 800,
   next_occurrence: '2026-07-01',
   end_date: null,
   suppressed: ['2026-03-01'],
@@ -99,9 +101,40 @@ describe('RecurrenceFormView', () => {
     await wrapper.find('.save-button').trigger('click')
     await flushPromises()
     expect(mocks.update).toHaveBeenCalledWith(1, {
-      repeat: 1, interval: 2, type: '3', week: '', wday: '', day_of_month: '1', last_date: '',
+      repeat: 1, interval: 2, type: '3', week: '', wday: '', day_of_month: '1', last_date: '', amount: '',
     })
     expect(mocks.push).toHaveBeenCalledWith('/recurrences')
+  })
+
+  it('pre-fills the future amount from the rule override, empty without one', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    const input = wrapper.find('#recurrence-amount')
+    expect(input.exists()).toBe(true)
+    expect((input.element as HTMLInputElement).value).toBe('')
+
+    mocks.index.mockResolvedValue([{ ...ROW, amount_override: 12.5, effective_amount: 12.5 }])
+    const withOverride = mountView()
+    await flushPromises()
+    expect((withOverride.find('#recurrence-amount').element as HTMLInputElement).value).toBe('12.5')
+  })
+
+  it('saves the future amount override and clears it when emptied', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.find('#recurrence-amount').setValue('12.50')
+    await wrapper.find('.save-button').trigger('click')
+    await flushPromises()
+    expect(mocks.update).toHaveBeenCalledWith(1, expect.objectContaining({ amount: 12.5 }))
+
+    mocks.index.mockResolvedValue([{ ...ROW, amount_override: 12.5, effective_amount: 12.5 }])
+    mocks.update.mockClear()
+    const withOverride = mountView()
+    await flushPromises()
+    await withOverride.find('#recurrence-amount').setValue('')
+    await withOverride.find('.save-button').trigger('click')
+    await flushPromises()
+    expect(mocks.update).toHaveBeenCalledWith(1, expect.objectContaining({ amount: '' }))
   })
 
   it('sends repeat=0 when the repeat checkbox is unchecked', async () => {

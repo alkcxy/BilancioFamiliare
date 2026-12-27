@@ -18,6 +18,7 @@ export const recurrenceService = {
     wday?: string
     day_of_month?: string
     last_date?: string
+    amount?: number | ''
   }): Promise<RecurrenceRow> {
     return api.patch<RecurrenceRow>(`/recurrences/${id}.json`, params)
   },

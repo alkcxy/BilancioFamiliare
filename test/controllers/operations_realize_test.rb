@@ -260,6 +260,18 @@ class OperationsRealizeTest < ActionDispatch::IntegrationTest
     assert_response :created
   end
 
+  test "POST realize applies the rule amount override and leaves the master untouched" do
+    @master.recurrence_rule.update!(rule: @master.recurrence_rule.rule.merge("amount" => 12.5))
+    travel_to Date.new(2026, 6, 15) do
+      post "/operations/#{@master.id}/realize.json", params: { date: "2026-08-01" }, headers: @headers, as: :json
+      assert_response :created
+      json = JSON.parse(response.body)
+      assert_equal 12.5, json["amount"].to_f
+      assert_equal 12.5, Movement.find(json["id"]).amount.to_f
+      assert_equal 800, @master.reload.amount, "the master keeps its own amount"
+    end
+  end
+
   test "realize and materialize of an orphan master keep the stored sign on the children" do
     orphan = Movement.create!(from_account: nil, to_account: nil, sign: "-", type: @type, user: @user,
                               amount: 50, date: Date.new(2026, 1, 1), note: "orfano")

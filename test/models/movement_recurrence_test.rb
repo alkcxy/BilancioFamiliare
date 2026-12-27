@@ -153,4 +153,69 @@ class MovementRecurrenceTest < ActiveSupport::TestCase
     assert_nil orphan.account
     assert orphan.orphan?
   end
+
+  test "materialize_due applies the rule amount override only to new occurrences" do
+    m = create_master
+    m.recurrence_rule.update!(rule: m.recurrence_rule.rule.merge("amount" => 25))
+    travel_to Date.new(2026, 3, 20) do
+      created = Movement.materialize_due!
+      assert_equal %w[2026-02-15 2026-03-15], created.map { |c| c.date.to_s }.sort
+      assert(created.all? { |c| c.amount == 25 })
+    end
+    assert_equal 100, m.reload.amount, "the master keeps its own amount"
+  end
+
+  test "occurrences realized before the override keep their original amount" do
+    m = create_master
+    travel_to(Date.new(2026, 2, 20)) { Movement.materialize_due! }
+    realized = Movement.find_by(source_movement_id: m.id, date: Date.new(2026, 2, 15))
+    assert_equal 100, realized.amount
+
+    m.recurrence_rule.update!(rule: m.recurrence_rule.rule.merge("amount" => 25))
+    travel_to(Date.new(2026, 3, 20)) { Movement.materialize_due! }
+    assert_equal 100, realized.reload.amount, "already realized occurrences are untouched"
+    assert_equal 25, Movement.find_by(source_movement_id: m.id, date: Date.new(2026, 3, 15)).amount
+  end
+
+  test "planned_occurrences carry the rule amount override" do
+    m = create_master
+    m.recurrence_rule.update!(rule: m.recurrence_rule.rule.merge("amount" => 25))
+    planned = Movement.planned_occurrences(from_date: Date.new(2026, 2, 1), to_date: Date.new(2026, 12, 31))
+    assert planned.any?
+    assert(planned.all? { |o| o.amount == 25 })
+    assert(planned.all? { |o| o.recurrence_master_id == m.id })
+  end
+
+  test "planned_occurrences keep the master amount without an override" do
+    create_master
+    planned = Movement.planned_occurrences(from_date: Date.new(2026, 2, 1), to_date: Date.new(2026, 12, 31))
+    assert planned.any?
+    assert(planned.all? { |o| o.amount == 100 })
+  end
+
+  test "recurrence_group planned entries carry the effective amount" do
+    m = create_master
+    group = m.reload.recurrence_group(today: Date.new(2026, 2, 1))
+    assert(group[:planned].any? { |p| p[:amount] == 100.0 })
+
+    m.recurrence_rule.update!(rule: m.recurrence_rule.rule.merge("amount" => 25))
+    group = m.reload.recurrence_group(today: Date.new(2026, 2, 1))
+    assert group[:planned].any?
+    assert(group[:planned].all? { |p| p[:amount] == 25.0 })
+  end
+
+  test "materialize_due ignores a stored override beyond the column limit" do
+    m = create_master
+    m.recurrence_rule.update!(rule: m.recurrence_rule.rule.merge("amount" => 100_000_000_000))
+    travel_to Date.new(2026, 3, 20) do
+      created = Movement.materialize_due!
+      assert created.any?
+      assert(created.all? { |c| c.amount == 100 }, "the out-of-range override is ignored, occurrences use the master amount")
+    end
+  end
+
+  test "build_occurrence requires the resolved amount" do
+    m = create_master
+    assert_raises(ArgumentError) { Movement.build_occurrence(m, Date.new(2026, 2, 15)) }
+  end
 end

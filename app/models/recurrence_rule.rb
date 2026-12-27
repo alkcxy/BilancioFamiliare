@@ -73,6 +73,23 @@ class RecurrenceRule < ApplicationRecord
     movement&.touch
   end
 
+  # Positive amount within the movements.amount column limit, nil when invalid.
+  def self.parse_amount_override(raw)
+    value = BigDecimal(raw.to_s, exception: false)
+    return nil if value.nil? || !value.finite? || value <= 0 || value > Movement::MAX_TARGET
+
+    value
+  end
+
+  def amount_override
+    self.class.parse_amount_override(rule.with_indifferent_access[:amount])
+  end
+
+  # Amount for future occurrences: the rule override or the master's amount.
+  def effective_amount
+    amount_override || movement&.amount
+  end
+
   # JSON row for the recurrences index: master data, summary, next occurrence,
   # end date, suppressed dates, the planned occurrences within the horizon and
   # the recurrence group in the same shape as the movement detail pages (only
@@ -96,6 +113,8 @@ class RecurrenceRule < ApplicationRecord
       kind: master && (master.operation? ? "operation" : "transfer"),
       master: master && Movement.facade_json(master).merge("amount" => master.amount.to_f),
       summary: summary,
+      amount_override: amount_override&.to_f,
+      effective_amount: effective_amount&.to_f,
       next_occurrence: future.find { |d| !suppressed.include?(d) }&.iso8601,
       end_date: InputParsing.parse_date_strict(r[:last_date])&.iso8601,
       recurrence: master && active? ? master.recurrence_group(today: today) : nil,

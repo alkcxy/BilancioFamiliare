@@ -114,9 +114,9 @@ class Movement < ApplicationRecord
 
   # Builds the realized occurrence of a recurring master at a date, copying
   # every propagated attribute. Used by materialize_due! and by realize.
-  def self.build_occurrence(master, date)
+  def self.build_occurrence(master, date, amount:)
     occurrence = new(
-      note: master.note, raw_note: master.raw_note, amount: master.amount,
+      note: master.note, raw_note: master.raw_note, amount: amount,
       type_id: master.type_id, user_id: master.user_id,
       from_account_id: master.from_account_id, to_account_id: master.to_account_id,
       sign: master.orphan? ? master[:sign] : nil,
@@ -208,7 +208,7 @@ class Movement < ApplicationRecord
       Repeatable.occurrence_dates(rule.rule, master.start_date, today).each do |d|
         next if realized.include?([master.id, d])
 
-        movement = build_occurrence(master, d)
+        movement = build_occurrence(master, d, amount: rule.effective_amount)
         begin
           if movement.save
             created << movement
@@ -244,6 +244,7 @@ class Movement < ApplicationRecord
         occ.user = master.user
         occ.from_account = master.from_account
         occ.to_account = master.to_account
+        occ.amount = rule.effective_amount
         occ.date = d
         occ.year = d.year
         occ.month = d.month
@@ -316,7 +317,7 @@ class Movement < ApplicationRecord
     active = rule&.active?
     planned = if active
                 Repeatable.occurrence_dates(rule.rule, start_date, today >> 12).filter_map do |d|
-                  { date: d.iso8601, amount: amount.to_f, sign: sign } if d >= today && !realized_dates.include?(d) && !suppressed.include?(d)
+                  { date: d.iso8601, amount: rule.effective_amount.to_f, sign: sign } if d >= today && !realized_dates.include?(d) && !suppressed.include?(d)
                 end
               else
                 []

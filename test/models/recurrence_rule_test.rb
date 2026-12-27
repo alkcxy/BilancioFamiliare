@@ -66,9 +66,57 @@ class RecurrenceRuleTest < ActiveSupport::TestCase
 
   test "facade_json excludes occurrences already realized as real movements" do
     rule = build_rule("interval" => 1, "type" => 3, "day_of_month" => 1)
-    Movement.build_occurrence(@master, Date.new(2026, 2, 1)).save!
+    Movement.build_occurrence(@master, Date.new(2026, 2, 1), amount: rule.effective_amount).save!
     json = rule.facade_json(today: Date.new(2026, 1, 15))
     assert_equal "2026-03-01", json[:next_occurrence]
     assert_not_includes json[:planned].map { |p| p[:date] }, "2026-02-01"
+  end
+
+  test "effective_amount falls back to the master amount without an override" do
+    rule = build_rule("interval" => 1, "type" => 1)
+    assert_equal 100, rule.effective_amount
+    assert_nil rule.facade_json[:amount_override]
+    assert_equal 100.0, rule.facade_json[:effective_amount]
+  end
+
+  test "effective_amount uses a positive rule override" do
+    rule = build_rule("interval" => 1, "type" => 1, "amount" => 12.5)
+    assert_equal 12.5, rule.effective_amount
+    json = rule.facade_json
+    assert_equal 12.5, json[:amount_override]
+    assert_equal 12.5, json[:effective_amount]
+    assert_equal 100.0, json[:master]["amount"].to_f, "the master amount is untouched"
+  end
+
+  test "effective_amount ignores overrides that are not positive numbers" do
+    rule = build_rule("interval" => 1, "type" => 1, "amount" => -5)
+    assert_equal 100, rule.effective_amount
+    rule.update!(rule: rule.rule.merge("amount" => "abc"))
+    assert_equal 100, rule.effective_amount
+    rule.update!(rule: rule.rule.merge("amount" => nil))
+    assert_equal 100, rule.effective_amount
+    assert_nil rule.facade_json[:amount_override]
+  end
+
+  test "parse_amount_override checks format, positivity and the column limit" do
+    assert_nil RecurrenceRule.parse_amount_override(nil)
+    assert_nil RecurrenceRule.parse_amount_override("")
+    assert_nil RecurrenceRule.parse_amount_override("abc")
+    assert_nil RecurrenceRule.parse_amount_override("-5")
+    assert_nil RecurrenceRule.parse_amount_override("0")
+    assert_nil RecurrenceRule.parse_amount_override("1e999"), "beyond the decimal(12,2) column limit"
+    assert_nil RecurrenceRule.parse_amount_override("10000000000000")
+    assert_nil RecurrenceRule.parse_amount_override("9999999999.991")
+    assert_equal BigDecimal("12.5"), RecurrenceRule.parse_amount_override("12.5")
+    assert_equal BigDecimal("9999999999.99"), RecurrenceRule.parse_amount_override("9999999999.99")
+    assert_equal BigDecimal("12.5"), RecurrenceRule.parse_amount_override(12.5)
+  end
+
+  test "amount_override ignores a stored value beyond the column limit" do
+    rule = build_rule("interval" => 1, "type" => 1, "amount" => 100_000_000_000)
+    assert_nil rule.amount_override
+    assert_equal 100, rule.effective_amount
+    assert_nil rule.facade_json[:amount_override]
+    assert_equal 100.0, rule.facade_json[:effective_amount]
   end
 end
