@@ -210,7 +210,7 @@ class MovementRecurrenceTest < ActiveSupport::TestCase
     travel_to Date.new(2026, 3, 20) do
       created = Movement.materialize_due!
       assert created.any?
-      assert(created.all? { |c| c.amount == 100 }, "the poisoned override is ignored, occurrences use the master amount")
+      assert(created.all? { |c| c.amount == 100 }, "the out-of-range override is ignored, occurrences use the master amount")
     end
   end
 

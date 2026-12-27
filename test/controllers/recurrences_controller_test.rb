@@ -367,7 +367,6 @@ class RecurrencesControllerTest < ActionDispatch::IntegrationTest
       assert_equal 12.5, body["effective_amount"]
       assert_equal 800.0, body["master"]["amount"].to_f
 
-      # update materializes due occurrences with the new amount
       realized = Movement.where(source_movement_id: @master.id)
       assert realized.any?
       assert(realized.all? { |m| m.amount == 12.5 })
@@ -385,7 +384,6 @@ class RecurrencesControllerTest < ActionDispatch::IntegrationTest
     assert_nil body["amount_override"]
     assert_equal 800.0, body["effective_amount"]
 
-    # API clients that omit the param take the same branch: the override is cleared
     @rule.update!(rule: @rule.rule.merge("amount" => 12.5))
     patch "/recurrences/#{@rule.id}.json", params: {
       repeat: 1, interval: 1, type: 3, day_of_month: 1

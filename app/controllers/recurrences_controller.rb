@@ -92,9 +92,6 @@ class RecurrencesController < ApplicationController
     [new_rule, nil]
   end
 
-  # [Float or nil, error]: a blank amount clears the override like the other
-  # keys, an invalid one is rejected. The stored JSON keeps a numeric amount;
-  # the grammar (format, positivity, column limit) lives in the model.
   def validated_amount_param
     return [nil, nil] if params[:amount].blank?
 

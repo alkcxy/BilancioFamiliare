@@ -113,9 +113,7 @@ class Movement < ApplicationRecord
   end
 
   # Builds the realized occurrence of a recurring master at a date, copying
-  # every propagated attribute. Used by materialize_due! and by realize. The
-  # amount is required and already resolved by the caller through the rule's
-  # effective amount: this method never decides which amount applies.
+  # every propagated attribute. Used by materialize_due! and by realize.
   def self.build_occurrence(master, date, amount:)
     occurrence = new(
       note: master.note, raw_note: master.raw_note, amount: amount,
