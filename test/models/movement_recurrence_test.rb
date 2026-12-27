@@ -203,4 +203,19 @@ class MovementRecurrenceTest < ActiveSupport::TestCase
     assert group[:planned].any?
     assert(group[:planned].all? { |p| p[:amount] == 25.0 })
   end
+
+  test "materialize_due ignores a stored override beyond the column limit" do
+    m = create_master
+    m.recurrence_rule.update!(rule: m.recurrence_rule.rule.merge("amount" => 100_000_000_000))
+    travel_to Date.new(2026, 3, 20) do
+      created = Movement.materialize_due!
+      assert created.any?
+      assert(created.all? { |c| c.amount == 100 }, "the poisoned override is ignored, occurrences use the master amount")
+    end
+  end
+
+  test "build_occurrence requires the resolved amount" do
+    m = create_master
+    assert_raises(ArgumentError) { Movement.build_occurrence(m, Date.new(2026, 2, 15)) }
+  end
 end

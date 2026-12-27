@@ -114,11 +114,11 @@ class Movement < ApplicationRecord
 
   # Builds the realized occurrence of a recurring master at a date, copying
   # every propagated attribute. Used by materialize_due! and by realize. The
-  # amount defaults to the master's; callers with the rule at hand pass its
-  # effective amount so a rule override applies to the new occurrence only.
-  def self.build_occurrence(master, date, amount: nil)
+  # amount is required and already resolved by the caller through the rule's
+  # effective amount: this method never decides which amount applies.
+  def self.build_occurrence(master, date, amount:)
     occurrence = new(
-      note: master.note, raw_note: master.raw_note, amount: amount || master.amount,
+      note: master.note, raw_note: master.raw_note, amount: amount,
       type_id: master.type_id, user_id: master.user_id,
       from_account_id: master.from_account_id, to_account_id: master.to_account_id,
       sign: master.orphan? ? master[:sign] : nil,

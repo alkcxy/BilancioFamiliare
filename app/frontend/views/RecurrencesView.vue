@@ -101,7 +101,7 @@ async function stopRule(row: RecurrenceRow) {
               <div v-if="row.master.type && row.master.note">{{ row.master.note }}</div>
               <div class="text-muted">{{ row.summary }}</div>
               <div v-if="row.amount_override != null">
-                {{ currency(row.effective_amount ?? row.master.amount) }}
+                {{ currency(row.effective_amount) }}
                 <span class="text-muted">per le prossime occorrenze (primo movimento: {{ currency(row.master.amount) }})</span>
               </div>
               <div v-else>{{ currency(row.master.amount) }}</div>

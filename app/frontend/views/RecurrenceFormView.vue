@@ -27,7 +27,7 @@ const lastDateRepeat = ref('')
 const dayOfMonthRepeat = ref('')
 const suppressedDates = ref<string[]>([])
 const realizedDates = ref<{ id: number; date: string }[]>([])
-const amount = ref<string | number>('')
+const amount = ref<number | ''>('')
 
 const basePath = computed(() => (row.value?.kind === 'transfer' ? '/transfers' : '/operations'))
 const masterPath = computed(() => (row.value ? `${basePath.value}/${row.value.master.id}` : '#'))
@@ -56,7 +56,7 @@ onMounted(async () => {
     dayOfMonthRepeat.value = master.day_of_month_repeat ?? ''
     suppressedDates.value = master.suppressed ?? []
     realizedDates.value = master.realized ?? []
-    amount.value = found.amount_override?.toString() ?? ''
+    amount.value = found.amount_override ?? ''
   } catch {
     failed.value = true
   } finally {
@@ -165,9 +165,9 @@ async function save() {
           v-model="amount"
           type="number"
           step="0.01"
-          min="0"
+          min="0.01"
           class="form-control"
-          :placeholder="String(row.master.amount)"
+          :placeholder="currency(row.master.amount)"
         >
         <div class="form-text">
           Lascia vuoto per usare l'importo del primo movimento ({{ currency(row.master.amount) }}).

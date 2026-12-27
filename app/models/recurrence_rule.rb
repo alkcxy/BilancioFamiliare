@@ -73,11 +73,21 @@ class RecurrenceRule < ApplicationRecord
     movement&.touch
   end
 
+  # Parses an amount override for future occurrences: a positive finite number
+  # within the movements.amount column limit, nil otherwise. Single grammar for
+  # the controller input and the stored rule JSON: a value written beyond the
+  # column range is ignored instead of breaking occurrence materialization.
+  def self.parse_amount_override(raw)
+    value = BigDecimal(raw.to_s, exception: false)
+    return nil if value.nil? || !value.finite? || value <= 0 || value > Movement::MAX_TARGET
+
+    value
+  end
+
   # Amount override stored in the rule for future occurrences: a positive
-  # number, nil when absent or invalid.
+  # number within the column limit, nil when absent or invalid.
   def amount_override
-    value = BigDecimal(rule.with_indifferent_access[:amount].to_s, exception: false)
-    value if value&.positive?
+    self.class.parse_amount_override(rule.with_indifferent_access[:amount])
   end
 
   # Amount of the occurrences not yet realized: the rule override when present,
