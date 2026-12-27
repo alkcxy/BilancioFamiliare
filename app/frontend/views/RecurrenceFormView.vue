@@ -5,6 +5,7 @@ import FormRepeater from '../components/FormRepeater.vue'
 import { recurrenceService } from '../services/recurrenceService'
 import { operationService } from '../services/operationService'
 import { transferService } from '../services/transferService'
+import { currency } from '../utils/format'
 import type { RecurrenceRow } from '../types'
 
 const route = useRoute()
@@ -26,6 +27,7 @@ const lastDateRepeat = ref('')
 const dayOfMonthRepeat = ref('')
 const suppressedDates = ref<string[]>([])
 const realizedDates = ref<{ id: number; date: string }[]>([])
+const amount = ref<string | number>('')
 
 const basePath = computed(() => (row.value?.kind === 'transfer' ? '/transfers' : '/operations'))
 const masterPath = computed(() => (row.value ? `${basePath.value}/${row.value.master.id}` : '#'))
@@ -54,6 +56,7 @@ onMounted(async () => {
     dayOfMonthRepeat.value = master.day_of_month_repeat ?? ''
     suppressedDates.value = master.suppressed ?? []
     realizedDates.value = master.realized ?? []
+    amount.value = found.amount_override?.toString() ?? ''
   } catch {
     failed.value = true
   } finally {
@@ -101,6 +104,7 @@ async function save() {
       wday: wdayRepeat.value,
       day_of_month: dayOfMonthRepeat.value,
       last_date: lastDateRepeat.value,
+      amount: amount.value,
     })
     router.push('/recurrences')
   } catch (e) {
@@ -153,6 +157,23 @@ async function save() {
         @suppress="suppressDate"
         @unsuppress="unsuppressDate"
       />
+
+      <div class="mb-3 mt-3">
+        <label for="recurrence-amount" class="form-label">Importo occorrenze future</label>
+        <input
+          id="recurrence-amount"
+          v-model="amount"
+          type="number"
+          step="0.01"
+          min="0"
+          class="form-control"
+          :placeholder="String(row.master.amount)"
+        >
+        <div class="form-text">
+          Lascia vuoto per usare l'importo del primo movimento ({{ currency(row.master.amount) }}).
+          Le occorrenze già create non cambiano.
+        </div>
+      </div>
 
       <button class="btn btn-primary save-button" :disabled="saving" @click="save">Salva</button>
       <router-link to="/recurrences" class="btn btn-secondary ms-2">Annulla</router-link>

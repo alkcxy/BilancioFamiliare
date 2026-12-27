@@ -12,6 +12,8 @@ const ROWS = vi.hoisted(() => [
       user: { id: 1, name: 'User One' },
     },
     summary: 'ogni mese il giorno 1',
+    amount_override: 12.5,
+    effective_amount: 12.5,
     next_occurrence: '2026-07-01',
     end_date: null,
     suppressed: ['2026-08-01'],
@@ -36,6 +38,8 @@ const ROWS = vi.hoisted(() => [
       user: { id: 1, name: 'User One' },
     },
     summary: 'ogni settimana il venerdì',
+    amount_override: null,
+    effective_amount: 200,
     next_occurrence: '2026-06-19',
     end_date: '2026-12-31',
     suppressed: [],
@@ -57,6 +61,8 @@ const ROWS = vi.hoisted(() => [
       user: { id: 1, name: 'User One' },
     },
     summary: 'ogni giorno',
+    amount_override: null,
+    effective_amount: 50,
     next_occurrence: null,
     end_date: null,
     suppressed: [],
@@ -283,5 +289,17 @@ describe('RecurrencesView', () => {
     expect(title.text()).toBe('Bollette')
     expect(title.attributes('href')).toBe('/operations/12')
     expect(row.text()).toContain('vecchia regola')
+  })
+
+  it('shows the effective amount with the master amount when an override is set', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    const overridden = wrapper.find('.recurrence-card[data-rule-id="1"]')
+    expect(overridden.text()).toContain('12,50')
+    expect(overridden.text()).toContain('800,00')
+
+    const plain = wrapper.find('.recurrence-card[data-rule-id="2"]')
+    expect(plain.text()).toContain('200,00')
+    expect(plain.text()).not.toContain('prossime occorrenze')
   })
 })

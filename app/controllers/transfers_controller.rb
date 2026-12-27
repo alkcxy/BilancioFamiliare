@@ -73,8 +73,8 @@ class TransfersController < ApplicationController
   # POST /transfers/:id/realize.json?date=2027-03-01
   # Turns a planned occurrence of the master's rule into a real transfer.
   def realize
-    with_active_rule_and_date(occurrence_message: "date is not a planned occurrence of this transfer") do |master, _rule, date|
-      @transfer = Movement.build_occurrence(master, date)
+    with_active_rule_and_date(occurrence_message: "date is not a planned occurrence of this transfer") do |master, rule, date|
+      @transfer = Movement.build_occurrence(master, date, amount: rule.effective_amount)
       if @transfer.save
         render :show, status: :created, location: transfer_url(@transfer.id, format: :json)
       else

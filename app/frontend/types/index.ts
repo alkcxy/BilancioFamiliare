@@ -458,6 +458,9 @@ export interface RecurrenceRow {
   kind: 'operation' | 'transfer'
   master: RecurrenceMaster
   summary: string | null
+  // rule override for future occurrences, null when they inherit the master amount
+  amount_override: number | null
+  effective_amount: number | null
   next_occurrence: string | null
   end_date: string | null
   suppressed: string[]

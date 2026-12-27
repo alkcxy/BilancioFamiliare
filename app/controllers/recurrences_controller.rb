@@ -85,6 +85,17 @@ class RecurrencesController < ApplicationController
       new_rule["last_date"] = last_date.iso8601
     end
 
+    # A blank amount clears the override, like the other keys above: future
+    # occurrences inherit the master's amount again.
+    if params[:amount].present?
+      amount = Float(params[:amount].to_s, exception: false)
+      return [nil, "importo non valido"] if amount.nil? || amount <= 0
+
+      new_rule["amount"] = amount
+    else
+      new_rule["amount"] = nil
+    end
+
     [new_rule, nil]
   end
 

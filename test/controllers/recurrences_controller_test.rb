@@ -350,4 +350,71 @@ class RecurrencesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal 3, @rule.reload.rule["interval"]
   end
+
+  test "update sets the amount override for future occurrences, master untouched" do
+    travel_to Date.new(2026, 6, 15) do
+      patch "/recurrences/#{@rule.id}.json", params: {
+        repeat: 1, interval: 1, type: 3, day_of_month: 1, amount: "12.50"
+      }, headers: @headers, as: :json
+      assert_response :success
+      assert_equal "application/json", response.media_type
+
+      assert_equal 12.5, @rule.reload.rule["amount"]
+      assert_equal 800, @master.reload.amount, "the master amount is untouched"
+
+      body = JSON.parse(response.body)
+      assert_equal 12.5, body["amount_override"]
+      assert_equal 12.5, body["effective_amount"]
+      assert_equal 800.0, body["master"]["amount"].to_f
+
+      # update materializes due occurrences with the new amount
+      realized = Movement.where(source_movement_id: @master.id)
+      assert realized.any?
+      assert(realized.all? { |m| m.amount == 12.5 })
+    end
+  end
+
+  test "update with a blank amount clears the override" do
+    @rule.update!(rule: @rule.rule.merge("amount" => 12.5))
+    patch "/recurrences/#{@rule.id}.json", params: {
+      repeat: 1, interval: 1, type: 3, day_of_month: 1, amount: ""
+    }, headers: @headers, as: :json
+    assert_response :success
+    assert_nil @rule.reload.rule["amount"]
+    body = JSON.parse(response.body)
+    assert_nil body["amount_override"]
+    assert_equal 800.0, body["effective_amount"]
+  end
+
+  test "update without the amount param clears the override like the other keys" do
+    @rule.update!(rule: @rule.rule.merge("amount" => 12.5))
+    patch "/recurrences/#{@rule.id}.json", params: {
+      repeat: 1, interval: 1, type: 3, day_of_month: 1
+    }, headers: @headers, as: :json
+    assert_response :success
+    assert_nil @rule.reload.rule["amount"]
+  end
+
+  test "update rejects invalid amounts and leaves the rule untouched" do
+    ["abc", "-5", "0"].each do |bad|
+      patch "/recurrences/#{@rule.id}.json", params: {
+        repeat: 1, interval: 1, type: 3, day_of_month: 1, amount: bad
+      }, headers: @headers, as: :json
+      assert_response :unprocessable_content, "expected 422 for amount=#{bad}"
+      assert_equal "application/json", response.media_type
+      assert response.parsed_body["error"].present?
+    end
+    assert_nil @rule.reload.rule["amount"]
+    assert_equal 1, @rule.rule["interval"]
+  end
+
+  test "index exposes the override and the effective amount" do
+    @rule.update!(rule: @rule.rule.merge("amount" => 12.5))
+    get recurrences_path, headers: @headers, as: :json
+    assert_response :success
+    row = JSON.parse(response.body).find { |r| r["id"] == @rule.id }
+    assert_equal 12.5, row["amount_override"]
+    assert_equal 12.5, row["effective_amount"]
+    assert_equal 800.0, row["master"]["amount"].to_f
+  end
 end
