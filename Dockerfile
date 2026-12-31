@@ -1,5 +1,5 @@
 # Stage 1: Ottieni Node.js e Yarn
-FROM node:20-bookworm-slim AS node
+FROM node:26-bookworm-slim AS node
 
 # Stage 2: Immagine finale Ruby
 FROM ruby:3.2-bookworm
