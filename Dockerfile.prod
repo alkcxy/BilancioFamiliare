@@ -7,7 +7,7 @@ COPY . .
 RUN RAILS_ENV=production node_modules/.bin/vite build
 
 # Stage 2: compilazione delle gem (toolchain completa, stage scartato)
-FROM ruby:3.2-bookworm AS gems
+FROM ruby:4.0-bookworm AS gems
 RUN apt-get update && apt-get install -y -qq \
     build-essential \
     default-libmysqlclient-dev \
@@ -22,7 +22,7 @@ COPY Gemfile Gemfile.lock ./
 RUN bundle install --without development test --jobs 4 --retry 3
 
 # Stage 3: immagine finale slim, solo runtime
-FROM ruby:3.2-slim-bookworm AS runtime
+FROM ruby:4.0-slim-bookworm AS runtime
 RUN apt-get update && apt-get install -y -qq \
     default-mysql-client \
     default-libmysqlclient-dev \

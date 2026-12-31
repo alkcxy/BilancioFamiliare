@@ -2,7 +2,7 @@
 FROM node:20-bookworm-slim AS node
 
 # Stage 2: Immagine finale Ruby
-FROM ruby:3.2-bookworm
+FROM ruby:4.0-bookworm
 
 COPY --from=node /usr/local/bin /usr/local/bin
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
