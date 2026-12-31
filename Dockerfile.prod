@@ -1,5 +1,5 @@
 # Stage 1: build degli asset frontend (solo Node, stage scartato)
-FROM node:20-bookworm-slim AS assets
+FROM node:26-bookworm-slim AS assets
 WORKDIR /bilancio
 COPY package.json yarn.lock ./
 RUN yarn install --frozen-lockfile
