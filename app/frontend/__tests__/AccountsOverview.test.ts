@@ -2,12 +2,14 @@ import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import AccountsOverview from '../components/AccountsOverview.vue'
 
+const RECENT_ACTIVITY = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10)
+
 const SUMMARY = {
   accounts: [
     { id: 1, name: 'Conto UniCredit', kind: 'bank' as const, balance: 800 },
     { id: 2, name: 'Contanti', kind: 'cash' as const, balance: 200 },
     { id: 3, name: 'Vuoto', kind: 'investment' as const, balance: 0, last_activity_at: null },
-    { id: 4, name: 'Broker fresco', kind: 'investment' as const, balance: 5200, last_activity_at: '2026-12-01' },
+    { id: 4, name: 'Broker fresco', kind: 'investment' as const, balance: 5200, last_activity_at: RECENT_ACTIVITY },
   ],
   total_balance: 6200,
   cash_balance: 200,
