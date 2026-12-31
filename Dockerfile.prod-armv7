@@ -1,4 +1,4 @@
-FROM arm32v7/ruby:2.5-slim
+FROM arm32v7/ruby:4.1-slim
 LABEL org.opencontainers.image.authors="Alessio Caradossi <alkcxy@gmail.com>"
 RUN mkdir /bilancio
 WORKDIR /bilancio
